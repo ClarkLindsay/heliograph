@@ -4,6 +4,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Fixed
+- **Mark as owned** no longer reports "Hardcover didn't add the book to your Owned list" for books it did add: it now
+  gives Hardcover a few seconds to show a new entry before calling it a failure.
+
 ## 0.6.5 (2026-11-27)
 
 ### Added

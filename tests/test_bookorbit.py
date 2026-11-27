@@ -589,7 +589,36 @@ def test_books_you_have_read_keep_your_hardcover_edition():
             bo.HardcoverLookup = orig
 
 
-ALL = [test_hardcover_owned_list_syncs_to_services, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
+def test_add_owned_waits_for_hardcover_to_show_it():
+    from heliograph.hardcover import HardcoverClient, HardcoverError
+
+    class HC(HardcoverClient):
+        LIST_SETTLE = (0, 0, 0)
+        def __init__(self, stale=0):
+            self.stale, self.on, self.inserts = stale, set(), 0
+        def _q(self, q, v):
+            if q.startswith("mutation"):
+                self.inserts += 1
+                self.on.add(v["o"]["book_id"])
+                return {"insert_list_book": None}                # Hardcover doesn't always hand back the id
+            shown = self.on
+            if self.inserts and self.stale:                     # reads straight after the insert lag behind
+                self.stale -= 1; shown = set()
+            return {"me": [{"lists": [{"id": 5, "list_books": [{"id": 9, "book_id": x} for x in shown]}]}]}
+
+    hc = HC()
+    assert hc.add_owned(42) is True and hc.inserts == 1
+    assert hc.add_owned(42) is False and hc.inserts == 1         # already there: nothing sent
+    hc = HC(stale=3)
+    assert hc.add_owned(7) is True and hc.inserts == 1           # shows up on the fourth read: fine, no re-insert
+    hc = HC(stale=99)
+    try:
+        hc.add_owned(8); assert False, "should have raised"
+    except HardcoverError as x:
+        assert "Owned list" in str(x) and hc.inserts == 1
+
+
+ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
        test_scan_pauses_at_hardcovers_daily_limit, test_parse_ref, test_find_on_hardcover_and_paste,
        test_apply_uses_a_ticked_suggestion_and_hardcover_url]
 

@@ -181,10 +181,16 @@ class HardcoverClient:
         obj = {"list_id": list_id, "book_id": int(book_id)}
         if edition_id:
             obj["edition_id"] = int(edition_id)
-        r = self._q("mutation($o: ListBookInput!) { insert_list_book(object: $o) { id } }", {"o": obj})
-        if not (r.get("insert_list_book") or {}).get("id") or int(book_id) not in self.owned_list()[1]:
-            raise HardcoverError("Hardcover didn't add the book to your Owned list")
-        return True
+        self._q("mutation($o: ListBookInput!) { insert_list_book(object: $o) { id } }", {"o": obj})
+        for wait in self.LIST_SETTLE:                  # Hardcover can take a moment to show the new entry
+            if int(book_id) in self.owned_list()[1]:
+                return True
+            time.sleep(wait)
+        if int(book_id) in self.owned_list()[1]:
+            return True
+        raise HardcoverError("Hardcover didn't add the book to your Owned list")
+
+    LIST_SETTLE = (1, 2, 4)                            # seconds between re-reads after adding to a list
 
     def fetch_reviewed(self):
         return self._books({"user_id": {"_eq": self.user_id}, "has_review": {"_eq": True}})
