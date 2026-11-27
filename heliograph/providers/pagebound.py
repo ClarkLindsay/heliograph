@@ -26,6 +26,12 @@ def form_date(v):
     return f"{int(m.group(2))}/{int(m.group(3))}/{m.group(1)}" if m else (str(v) if v else None)
 
 
+def iso_date(v):
+    """Pagebound's 11/20/2025 -> 2025-11-20 (None if it isn't one)."""
+    m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", str(v or ""))
+    return f"{int(m.group(3)):04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else None
+
+
 def status_payload(status, existing, finished_on=None):
     today = pb_date()
     started = existing and existing.get("started_reading_at")
@@ -215,6 +221,7 @@ class Pagebound(Provider):
             "format": (cur or {}).get("format") or ub.get("format"),
             "tracking_mode": (cur or {}).get("tracking_mode") or ub.get("tracking_mode"),
             "total_minutes": ub.get("total_minutes"), "shelves": ub.get("shelves") or [], "reading": cur,
+            "reads": [r for r in ub.get("reading_instances") or [] if r.get("finished") and r.get("id")],
         }, page_count
 
     def library(self):
@@ -240,6 +247,10 @@ class Pagebound(Provider):
         m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", str(fin or ""))
         if m:
             state["finished_dates"].add(f"{int(m.group(3)):04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}")
+        for r in (existing or {}).get("reads") or []:          # finished reads keep their dates on the read itself
+            d = iso_date(r.get("finished_reading_at_date"))
+            if d:
+                state["finished_dates"].add(d)
         if state["status"] == "read":
             state["known"].add("finished_on")
         return state
@@ -271,6 +282,30 @@ class Pagebound(Provider):
             code, _d = self._req("/api/v1/user_books", "POST", p)
         if not (code and 200 <= code < 300):
             raise ProviderError(f"Pagebound status update -> HTTP {code}")
+        if status == "read" and book.finished_on:
+            self._set_read_dates(remote_id, book)
+
+    def _set_read_dates(self, remote_id, book):
+        """Put Hardcover's start and finish dates on the finished read (Pagebound keeps them there, not on the book)."""
+        reads = (self._user_book(remote_id)[0] or {}).get("reads") or []
+        if not reads:
+            return
+        fin = book.finished_on[:10]
+        r = next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None)             or max(reads, key=lambda x: x["id"])
+        start = book.started_on and book.started_on[:10] <= fin and book.started_on[:10]
+        want = {"started_reading_at": form_date(start) if start else form_date(iso_date(r.get("started_reading_at_date"))),
+                "finished_reading_at": form_date(fin)}
+        have = {"started_reading_at": form_date(iso_date(r.get("started_reading_at_date"))),
+                "finished_reading_at": form_date(iso_date(r.get("finished_reading_at_date")))}
+        if want == have:
+            return
+        body = {k: v for k, v in want.items() if v}       # every field: a PUT here clears what it isn't sent
+        body.update({"format": r.get("format") or "print", "tracking_mode": r.get("tracking_mode") or "pages",
+                     "challenge_year": r.get("challenge_year"), "total_page_count": r.get("total_page_count"),
+                     "total_minutes": r.get("total_minutes")})
+        code, _d = self._req(f"/api/v1/reading_instances/{r['id']}", "PUT", body)
+        if not (code and 200 <= code < 300):
+            raise ProviderError(f"Pagebound read dates -> HTTP {code}")
 
     supports_favorites = True
     FAVORITES = "favorites"

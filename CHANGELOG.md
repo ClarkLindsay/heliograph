@@ -5,6 +5,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Fixed
+- **Pagebound dates:** a finished book now gets Hardcover's start date as well as its finish date. Pagebound keeps
+  them on the read itself, which Heliograph now reads too, so a finish date already there isn't re-sent.
 - **Mark as owned** no longer reports "Hardcover didn't add the book to your Owned list" for books it did add: it now
   gives Hardcover a few seconds to show a new entry before calling it a failure.
 

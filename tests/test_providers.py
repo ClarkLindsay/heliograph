@@ -756,6 +756,32 @@ def test_goodreads_favorites_shelf_that_does_not_exist_yet():
         assert g._on_shelf("favorites", "42") is True and g._on_shelf("favorites", "7") is False
 
 
+def test_pagebound_read_dates_go_on_the_read():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["pagebound"].update(enabled=True, id_token="I", refresh_token="R", api_token="A", token_expires_at=time.time() + 3000)
+        p = pb.Pagebound(c, LOG); calls = []
+        read = {"id": 41, "finished": True, "current": False, "started_reading_at_date": None,
+                "finished_reading_at_date": "11/20/2025", "format": "print", "tracking_mode": "pages"}
+        def fake(method, url, **kw):
+            path = url.replace(pb.API, ""); calls.append((method, path, kw.get("json")))
+            if path == "/api/v1/books/UU":
+                return Resp(200, {"book": {"id": 5, "uuid": "UU", "user_book": {
+                    "id": 9, "uuid": "ubu", "status": "finished", "current_reading_instance": None, "reading_instances": [read]}}})
+            if method == "PUT" and path == "/api/v1/reading_instances/41":
+                read.update(started_reading_at_date=kw["json"].get("started_reading_at"),
+                            finished_reading_at_date=kw["json"].get("finished_reading_at"))
+            return Resp(200, {})
+        b = Book(1, "Nemesis Games", status="read", started_on="2025-11-10", finished_on="2025-11-20")
+        with mock.patch("requests.request", side_effect=fake):
+            assert p.read_state("5:UU")["finished_dates"] == {"2025-11-20"}     # seen on the finished read
+            p.set_status("5:UU", "read", b)
+            sent = [j for m, u, j in calls if u == "/api/v1/reading_instances/41"]
+            assert len(sent) == 1 and sent[0]["started_reading_at"] == "11/10/2025"                 and sent[0]["finished_reading_at"] == "11/20/2025" and sent[0]["format"] == "print"
+            calls.clear()
+            p.set_status("5:UU", "read", b)                                      # dates already right: left alone
+            assert not [u for m, u, j in calls if u.startswith("/api/v1/reading_instances")]
+
+
 ALL = [test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers, test_goodreads_refresher_on_waf,
        test_goodreads_refresher_accounts, test_profile_links, test_goodreads_cools_down_after_uncleared_waf, test_goodreads_pacing_and_reuse,
        test_goodreads_bootstraps_empty_cookie_from_refresher, test_goodreads_auth_failure_without_refresher,
@@ -764,7 +790,7 @@ ALL = [test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, te
        test_storygraph_picks_the_right_edition, test_edition_problem_rules, test_goodreads_and_fable_refuse_wrong_editions,
        test_audiobook_books_get_audiobook_editions, test_state_keeps_audio_and_upgrades_old_databases,
        test_hardcover_edition_cleanup_and_set_edition,
-       test_storygraph_writes, test_storygraph_form_roundtrip, test_fable_flow, test_pagebound_flow,
+       test_storygraph_writes, test_storygraph_form_roundtrip, test_fable_flow, test_pagebound_flow, test_pagebound_read_dates_go_on_the_read,
        test_pagebound_search_candidates, test_pagebound_link_from_url, test_env_overrides]
 
 if __name__ == "__main__":
