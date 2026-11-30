@@ -1,3 +1,4 @@
+import time
 from urllib.parse import urljoin, urlparse
 from .. import smartmatch
 
@@ -172,6 +173,29 @@ class Provider:
         """Every entry on your own shelves/lists: [{"id", "title", "authors", "isbn"}], or None if the service
         can't list them. Used to link books recorded at the first run to the entries you already have."""
         return None
+
+    def on_shelves(self, remote_id):
+        """Is this record one of your entries there? True / False, or None where the service can't say."""
+        return None
+
+    def twin_on_shelves(self, remote_id, book, matcher=None):
+        """The linked record isn't on your shelves, but another entry of yours is the same book (e.g. another edition
+        you added yourself): that entry, as a suggestion to link instead of adding a second copy. Else None."""
+        if self.on_shelves(remote_id) is not False:
+            return None
+        cached = getattr(self, "_shelves_cache", None)
+        if not cached or time.time() - cached[0] > 600:               # one library read per 10 min, not per book
+            cached = self._shelves_cache = (time.time(), self.library() or [])
+        lib = [dict(x, pages=None) for x in cached[1] if str(x.get("id")) != str(remote_id)]
+        if not lib:
+            return None
+        matcher = matcher or getattr(self, "matcher", None) or smartmatch.Matcher()
+        best = next((r for r in matcher.evaluate(book.title, book.authors, lib) if r["ok"]), None)
+        if not best:
+            return None
+        c = best["cand"]
+        return {"candidate": c, "id": str(c["id"]), "title": c.get("title") or "", "authors": c.get("authors") or [],
+                "confidence": round(best["confidence"], 2), "reasons": best["reasons"], "twin": True}
 
     SEARCHES = 3          # searches find() may run per book when the first finds nothing usable (fewer where costly)
 

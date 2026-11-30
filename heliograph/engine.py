@@ -293,7 +293,21 @@ class Engine(BookOrbitJobs):
             return None
         return hashlib.sha1((review_norm(b.review) + ("|spoilers" if b.review_spoilers else "")).encode()).hexdigest()[:16]
 
-    def _sync(self, b, p, baseline, failed, dry=None, st=None, outcome=None, flag=False):
+    def _twin(self, b, p, st, rid, twin_ok):
+        """Before sending a book to a record that isn't on your shelves there: if another entry of yours there is the
+        same book, ask (link that one, or Push now to add this one anyway) instead of making a second copy."""
+        if twin_ok:
+            return False
+        twin = p.twin_on_shelves(rid, b)
+        if not twin:
+            return False
+        msg = (f"already on your {p.label} shelves as '{twin['title']}': use that one, or press Push "
+               f"current status now to add this one as well")
+        self.log.warning("%s: '%s' not sent: %s", p.label, b.title, msg)
+        self.state.save_link(b.ub_id, p.key, error=msg, error_at=time.time(), suggest=json.dumps(twin))
+        return True
+
+    def _sync(self, b, p, baseline, failed, dry=None, st=None, outcome=None, flag=False, twin_ok=False):
         dry = self.dry if dry is None else dry
         now, c = time.time(), self.common
         st = st if st is not None else self.state.link(b.ub_id, p.key)
@@ -327,6 +341,8 @@ class Engine(BookOrbitJobs):
                 rid, rpages = m.id, m.pages
             tag = "[dry-run] would: " if dry else ""
             upd, done = {}, 0
+            if status_changed and not dry and self._twin(b, p, st, rid, twin_ok):
+                return 0
             if status_changed:
                 self.log.info("%s%s: '%s' -> %s", tag, p.label, b.title, b.status)
                 if not dry:
@@ -351,7 +367,7 @@ class Engine(BookOrbitJobs):
                 upd.update(pages=b.position, unit=self.unit(b), held=None)
             if done:
                 upd["pushed_at"] = now
-            upd.update(error=None, error_at=0)
+            upd.update(error=None, error_at=0, **({"suggest": None} if self._twin_shown(b.ub_id, p.key) else {}))
             if not dry:
                 self.state.save_link(b.ub_id, p.key, **upd)
             return done
@@ -542,9 +558,17 @@ class Engine(BookOrbitJobs):
             self.state.save_link(ub_id, key, status=None, pages=None, unit=None, held=None, rating=None, pushed_at=0,
                                  link_failed_at=0)
             self._problems = 0
-            n = self._sync(b, p, False, set())
+            n = self._sync(b, p, False, set(), twin_ok=bool(self._twin_shown(ub_id, key)))
             st = self.state.link(ub_id, key)
             return {"pushed": n, "error": st["error"], "linked": bool(st["remote_id"])}
+
+    def _twin_shown(self, ub_id, key):
+        """You were already told this book is on your shelves as another entry: Push now means "add it anyway"."""
+        try:
+            s = json.loads(self.state.link(ub_id, key).get("suggest") or "null")
+        except (TypeError, ValueError):
+            return False
+        return bool(s and s.get("twin"))
 
     def book_cover(self, ub_id):
         if ub_id not in self._covers:

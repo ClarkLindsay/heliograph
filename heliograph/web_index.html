@@ -459,7 +459,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
   put(box,h('div',{class:'row'},homeIcon({key:k,label:svcLabels[k]||k,home:svcHome[k]},20),h('b',{},svcLabels[k]||k),h('span',{class:'chip '+v.state},LAB[v.state]||v.state),v.manual?h('span',{class:'small mut'},'(manual link)'):null,
     v.url?h('a',{href:v.url,target:'_blank',rel:'noopener noreferrer',class:'small'},'open ↗'):null,h('span',{class:'grow'}),v.pushed_at?h('span',{class:'small mut'},'last pushed '+ago(v.pushed_at)):null),
    v.remote_id?h('div',{class:'small mut'},'id: '+v.remote_id):null,v.error?h('div',{class:'small',style:'color:var(--bad)'},v.error):null,
-   v.suggest?h('div',{class:'msg small',style:'margin:6px 0'},h('div',{class:'row'},h('span',{class:'grow'},'Suggested: ',h('b',{},v.suggest.title),
+   v.suggest?h('div',{class:'msg small',style:'margin:6px 0'},h('div',{class:'row'},h('span',{class:'grow'},v.suggest.twin?'Already on your shelves as: ':'Suggested: ',h('b',{},v.suggest.title),
      v.suggest.authors.length?' · '+v.suggest.authors.join(', '):'',h('span',{class:'mut'},` · ${pct(v.suggest.confidence)} sure: ${v.suggest.reasons.join('; ')}`)),
      h('button',{class:'btn small pri',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{candidate:v.suggest.candidate})},'Use this'))):null,
    h('div',{class:'row',style:'margin-top:6px'},

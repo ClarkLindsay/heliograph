@@ -4,6 +4,14 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+## 0.6.6 (2026-11-30)
+
+### Added
+- **No second copies.** Before Heliograph adds a book to a service, it checks whether you already have that book there
+  as another entry (another edition you added yourself, say). If you do, it doesn't add it: the book shows **Already on
+  your shelves as …** with **Use this** to link your entry instead, or press **Push current status now** to add it
+  anyway. Works on Pagebound now; other services can follow.
+
 ### Fixed
 - **Pagebound dates:** a finished book now gets Hardcover's start date as well as its finish date. Pagebound keeps
   them on the read itself, which Heliograph now reads too, so a finish date already there isn't re-sent.

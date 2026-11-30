@@ -116,7 +116,7 @@ def link_view(link, provider):
         state = "pending"
     rid = link["remote_id"]
     suggest = None
-    if state == "nomatch" and link.get("suggest"):
+    if state in ("nomatch", "error") and link.get("suggest"):
         try:
             suggest = json.loads(link["suggest"])
         except (TypeError, ValueError):

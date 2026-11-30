@@ -224,6 +224,12 @@ class Pagebound(Provider):
             "reads": [r for r in ub.get("reading_instances") or [] if r.get("finished") and r.get("id")],
         }, page_count
 
+    def on_shelves(self, remote_id):
+        try:
+            return bool(self._user_book(remote_id)[0])
+        except ProviderError:
+            return None                                   # can't tell (e.g. the record is gone): no guess either way
+
     def library(self):
         out, page = [], 1
         while True:

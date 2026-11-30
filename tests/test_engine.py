@@ -444,8 +444,33 @@ def test_parse_audiobook():
     assert (b.timed, b.position, b.percent) == (False, 30, 10)
 
 
+def test_a_second_copy_is_not_added_when_you_already_have_the_book():
+    from heliograph.web import link_view
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="push")
+        mine = {"R-mine"}
+        p.on_shelves = lambda rid: rid in mine
+        p.library = lambda: [{"id": "R-mine", "title": "Nemesis Games", "authors": ["James S. A. Corey"], "isbn": None}]
+        hc.lib[5] = Book(5, "Nemesis Games (The Expanse Book 5)", authors=["James S.A. Corey"], status="read", rating=5)
+        eng.state.save_link(5, "goodreads", remote_id="R-other", manual=1)
+        eng.run_once()
+        assert not [c for c in p.calls if c[0] == "status"], p.calls          # nothing sent: you already have it
+        st = eng.state.link(5, "goodreads")
+        v = link_view(st, p)
+        assert v["state"] == "error" and v["suggest"]["twin"] and v["suggest"]["id"] == "R-mine", v
+        assert "already on your Fake shelves as 'Nemesis Games'" in st["error"]
+        eng.run_once()
+        assert not [c for c in p.calls if c[0] == "status"]                   # still waiting for you
+        r = eng.push_now(5, "goodreads")                                       # Push now after being told: add it
+        assert ("status", "R-other", "read") in p.calls and r["error"] is None, (p.calls, r)
+        assert eng.state.link(5, "goodreads")["suggest"] is None
+        p.calls.clear(); mine.add("R-other")                                   # on your shelves: no question asked
+        hc.lib[5].status = "reading"; eng.run_once()
+        assert ("status", "R-other", "reading") in p.calls, p.calls
+
+
 if __name__ == "__main__":
-    for t in (test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
+    for t in (test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
               test_steps_and_throttle, test_import_all_and_want_filter, test_new_service_gets_own_baseline,
               test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled, test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
               test_editions_check_and_fix, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
