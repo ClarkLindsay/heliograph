@@ -5,8 +5,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Changed
-- **New look:** a dark theme to match BookOrbit's, with neon blue and purple accents, glowing highlights on hover and
-  focus, and a matching sign-in page. Heliograph is now always dark.
+- **New look:** light and dark themes to match BookOrbit's, with neon blue and purple accents, glowing highlights on
+  hover and focus, and a matching sign-in page. It follows your device's light or dark setting; **Settings →
+  Appearance** can fix it to Light or Dark instead (remembered per browser).
 
 ## 0.6.6 (2026-11-30)
 
