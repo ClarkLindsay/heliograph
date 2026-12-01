@@ -15,7 +15,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ### Fixed
 - **Fable: "open ↗"** now works, on the book view and in *Find edition…*, like the other services. Fable's page
-  address can't be built from its id, so Heliograph looks it up the first time you click and remembers it. Pasting a
+  address can't be built from its id, so Heliograph looks it up the first time you click and remembers it. If Fable
+  is busy it asks again, and if it still can't you see Fable's error rather than "no page". Pasting a
   Fable link for a book with no ISBN (they end in a Fable code instead) now links it too.
 
 ### Changed

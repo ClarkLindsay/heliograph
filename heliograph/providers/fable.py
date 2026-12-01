@@ -97,9 +97,24 @@ class Fable(Provider):
         state = getattr(self, "state", None)
         if state is not None and state.get(key):
             return state.get(key)
-        code, d = self._req(f"/api/books/{remote_id}/")
-        r = (d or {}).get("response") if code == 200 else None
-        url = self._page(r.get("book", r) if isinstance(r, dict) else None)
+        for attempt in (0, 1):                       # once more if Fable is busy for a moment
+            code, d = self._req(f"/api/books/{remote_id}/")
+            if code == 200 or code == 404 or attempt:
+                break
+            time.sleep(1)
+        if code == 404:
+            return None
+        if code != 200:
+            self.log.warning("Fable: couldn't look up the page of %s (HTTP %s)", remote_id, code)
+            raise ProviderError(f"Fable answered HTTP {code}; try again in a moment")
+        r = (d or {}).get("response") if isinstance(d, dict) else None
+        b = r.get("book", r) if isinstance(r, dict) else {}
+        url = self._page(b)
+        if not url and (b.get("isbn") or b.get("title")):       # no address in the reply: Fable's search has one
+            hit = next((x for x in self._books(b.get("isbn") or b["title"]) if str(x.get("id")) == remote_id), None)
+            url = self._page(hit)
+        if not url:
+            self.log.warning("Fable: no page address for %s in Fable's reply", remote_id)
         if url and state is not None:
             state.set(key, url)
         return url

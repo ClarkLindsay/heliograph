@@ -7,7 +7,7 @@ from heliograph.config import Config
 from heliograph.hardcover import Book, book_from_ub
 from heliograph.state import State
 from heliograph.providers import goodreads as gr, storygraph as sg, pagebound as pb, fable as fb
-from heliograph.providers.base import AuthError, mapped_page
+from heliograph.providers.base import AuthError, ProviderError, mapped_page
 
 LOG = logging.getLogger("t")
 
@@ -652,6 +652,29 @@ def test_fable_flow():
         p.state = State(os.path.join(tmp, "fable.db"))
         with mock.patch("requests.request", side_effect=book):
             assert p.web_url(uid) == page and p.web_url(uid) == page and len(looked) == 1
+        # Fable busy for a moment: asked again; still failing: the real error, not "no page"
+        uid2, seq = "11111111-2222-3333-4444-555555555555", [503, 200]
+        def busy(method, url, **kw):
+            if url.endswith(f"/api/books/{uid2}/"):
+                return Resp(seq.pop(0) if seq else 503, {"response": {"id": uid2, "url": page}})
+            return fake(method, url, **kw)
+        with mock.patch("requests.request", side_effect=busy), mock.patch("time.sleep"):
+            assert p.web_url(uid2) == page
+            p.state.set(f"fable_url:{uid2}", "")
+            try:
+                p.web_url(uid2); assert False
+            except ProviderError as e:
+                assert "503" in str(e)
+        # no address in the reply: Fable's search for the book has it
+        uid3 = "99999999-2222-3333-4444-555555555555"
+        def bare(method, url, **kw):
+            if url.endswith(f"/api/books/{uid3}/"):
+                return Resp(200, {"response": {"id": uid3, "title": "Bare", "isbn": "9780000000002"}})
+            if "/api/books/search/" in url and "9780000000002" in url:
+                return Resp(200, {"response": {"books": [{"id": uid3, "url": page}]}})
+            return fake(method, url, **kw)
+        with mock.patch("requests.request", side_effect=bare):
+            assert p.web_url(uid3) == page
         assert p._page({"url": "https://evil.example/book/x"}) is None and p._cand({"id": 1, "url": page})["url"] == page
         with mock.patch("requests.request", side_effect=reviewed):
             assert p.read_state("B2")["rating"] == 4.0                 # Fable's rating is a string
