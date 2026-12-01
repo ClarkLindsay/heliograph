@@ -484,12 +484,25 @@ def test_import_log_flagged_books_and_retry_failed():
             E.IMPORT_ROUNDS = 2
 
 
+def test_bundled_fonts():
+    """The pages' fonts ship with the package, and every font a page asks for is one Heliograph serves."""
+    import re
+    from pathlib import Path
+    from heliograph.web import FONTS
+    assert {"space-grotesk.woff2", "jetbrains-mono.woff2"} <= set(FONTS)
+    assert all(b[:4] == b"wOF2" for b in FONTS.values())
+    pkg = Path(__file__).resolve().parent.parent / "heliograph"
+    for page in ("web_index.html", "web_login.html"):
+        used = set(re.findall(r"url\(/fonts/([^)]+)\)", (pkg / page).read_text(encoding="utf-8")))
+        assert used and used <= set(FONTS), (page, used)
+
+
 if __name__ == "__main__":
     for t in (test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_this_machine_or_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")

@@ -24,6 +24,8 @@ MANIFEST = json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_
                                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}).encode()
 # App icons are served without the web password: iOS and Android fetch them for the Home Screen without sending it,
 # and they reveal nothing. Everything else still needs the password.
+# Bundled fonts (see fonts/README.md): served from this fixed table, never from a path built from the request
+FONTS = {f.name: f.read_bytes() for f in Path(__file__).with_name("fonts").glob("*.woff2")}
 PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-512.png", "/manifest.webmanifest")
 ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
               "jpeg": "image/jpeg", "gif": "image/gif"}
@@ -564,6 +566,11 @@ def make_handler(hub, cfg, server_log):
                     return self._icon(APP_ICON_KEY)
                 if method == "GET" and path.startswith("/icons/"):
                     return self._icon(path[len("/icons/"):])
+                if method == "GET" and path.startswith("/fonts/"):         # public: the sign-in page uses them too
+                    font = FONTS.get(path[len("/fonts/"):])
+                    if not font:
+                        return self._send(404, {"error": "no such font"})
+                    return self._send(200, font, "font/woff2", extra={"Cache-Control": "public, max-age=2592000"})
                 body = {}
                 if method == "POST":
                     if self.headers.get(HEADER) != HEADER_VALUE:            # CSRF: only the page's own requests
