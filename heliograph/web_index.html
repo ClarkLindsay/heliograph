@@ -122,6 +122,16 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
  background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}
 tr:hover .bthumb,.cand:hover>.bthumb{transform:scale(1.05) rotate(-1deg);box-shadow:0 6px 18px -4px #000a,0 0 16px #6c5cff66}
 .nocovers .bthumb{display:none}
+.shelf{display:flex;align-items:flex-start;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 2px 14px;margin:0 0 6px;scrollbar-width:thin}
+.rb{flex:0 0 124px;scroll-snap-align:start;cursor:pointer;border-radius:12px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left}
+.rb .rcover{width:124px;height:186px;border-radius:10px;object-fit:cover;display:block;background:var(--card2);
+ box-shadow:0 6px 18px -6px #000a,0 0 0 1px var(--line);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.rb .rcover.ph{display:grid;place-items:center;font:600 40px/1 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#fff;text-shadow:0 2px 6px #0006;
+ background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}
+.rb:hover .rcover,.rb:focus-visible .rcover{transform:translateY(-4px) scale(1.03);box-shadow:0 14px 28px -8px #000b,0 0 0 1px #7d7bff88,0 0 22px #6c5cff77}
+.rb b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.25;margin-top:9px}
+.rb .a{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb .bar{margin-top:7px;min-width:0;height:5px}.rb .pc{font-size:12px;color:var(--mut);margin-top:3px;font-variant-numeric:tabular-nums}
 #mhead,#tabbar,#mmenu{display:none}
 @media(max-width:700px){
  body::before{content:"";position:fixed;inset:0 0 auto 0;height:70vh;pointer-events:none;z-index:-1;background:var(--stars);
@@ -184,6 +194,7 @@ tr:hover .bthumb,.cand:hover>.bthumb{transform:scale(1.05) rotate(-1deg);box-sha
  .msg{border-radius:16px}pre{border-radius:18px}
  .thumb{border-radius:8px}.cover{border-radius:10px}
  .bthumb{width:58px;height:87px;border-radius:8px}
+ .shelf{margin:0 -16px 4px;padding:6px 16px 14px;scroll-padding:0 16px;scrollbar-width:none}.shelf::-webkit-scrollbar{display:none}
  html:not(.nocovers) tbody tr:has(.bk>.bthumb){padding-left:86px;min-height:113px}
  html:not(.nocovers) tbody tr .bk>.bthumb{position:absolute;left:14px;top:13px}
 }
@@ -259,14 +270,14 @@ function closeModal(){$('#modal').replaceChildren();if(onClose)onClose()}
 
 function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
  function build(){
-  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),
+  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),reading:h('div'),readKey:null,readAt:0,
    imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
   u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',offset:0};setTab('books')}},'Review them on the Books tab'));
   u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open the Import tab'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
      h('button',{class:'btn',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/refresh-library',{});note(u.res,`Library refreshed: ${r.books} books.`,'good')}catch(x){note(u.res,x.message,'bad')}e.target.disabled=false}},'Refresh library')),
-   u.sec,u.back,u.imp,u.res,u.cnt,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
+   u.sec,u.back,u.imp,u.res,u.cnt,u.reading,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
  function cards(s){const list=[{key:'hardcover',label:'Hardcover (source)',enabled:true,counts:null,home:s.hardcover_home},...s.services];
   const keys=list.map(x=>x.key+'|'+x.home).join();
   if(keys!==ui.keys){ui.keys=keys;ui.refs={};fill(ui.cards,list.map(x=>{const r={state:h('div',{class:'small'}),counts:h('div',{class:'small mut'})};ui.refs[x.key]=r;const out=h('div',{class:'small mut'});
@@ -284,7 +295,16 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
   const nb=s.progress_back||0;ui.back.style.display=nb?'':'none';setText(ui.backText,nb?`↩ ${nb} book(s): Hardcover says your progress went backwards. It wasn't sent, so your services keep the further position until you confirm it.`:'');
   const j=s.job||{};ui.imp.style.display=j.running?'':'none';if(j.running)setText(ui.impText,`${j.dry?'Preview':'Import'} running: ${j.done}/${j.total} books — ${j.message||''}.`);
   {const st=(n,u,l)=>h('div',{},h('b',{},n,u?h('small',{},u):null),h('span',{},l));fill(ui.cnt,st(s.books??0,'','books from Hardcover'),st(s.last_end?s.examined??0:'—','','examined last cycle'),st(s.last_end?s.pushed??0:'—','','updates pushed'),st(next>0?Math.ceil(next/60):'—',next>0?'m':'','until next sync'))}cards(s);
+  if(ui.readKey!==String(s.last_end)||Date.now()-ui.readAt>60000){ui.readKey=String(s.last_end);ui.readAt=Date.now();reading()}
   return j.running?3000:8000}
+ async function reading(){let r;try{r=await api('/api/books?'+new URLSearchParams({status:'reading',limit:30}))}catch(e){return}
+  if(tok!==tabToken||!ui)return;const sig=sigOf(r.books);if(sig===ui.readSig)return;ui.readSig=sig;
+  if(!r.books.length){ui.reading.replaceChildren();return}
+  const prog=b=>b.listened?`${b.percent}% listened`:b.percent!=null?`${b.percent}%`+(b.pages!=null&&b.total_pages?` · p.${b.pages}/${b.total_pages}`:''):b.pages!=null?`p.${b.pages}`:'Just started';
+  fill(ui.reading,h('h3',{class:'sect'},'Currently reading',r.total>r.books.length?h('span',{class:'small mut',style:'font:400 13px system-ui;margin-left:8px'},`${r.books.length} of ${r.total}`):null),
+   h('div',{class:'shelf'},r.books.map(b=>h('button',{type:'button',class:'rb',title:b.title,onclick:()=>openBook(b.id)},
+    coverEl(coversOn()?b.cover:null,b.title,'rcover'),h('b',{},b.title),h('div',{class:'a'},b.authors.join(', ')),
+    b.percent!=null?h('div',{class:'bar'},h('i',{style:`width:${b.percent}%`})):null,h('div',{class:'pc'},prog(b))))))}
  dash.refresh=refresh;
  loop(async()=>{try{return await refresh()}catch(e){if(!ui)fill(m,h('div',{class:'msg bad'},e.message));else note(ui.res,e.message,'bad');return 8000}},tok)}
 
@@ -663,8 +683,8 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
 function coversOn(){try{return localStorage.getItem('heliograph-covers')!=='off'}catch(e){return true}}
 function setCovers(on){try{on?localStorage.removeItem('heliograph-covers'):localStorage.setItem('heliograph-covers','off')}catch(e){}document.documentElement.classList.toggle('nocovers',!on)}
 document.documentElement.classList.toggle('nocovers',!coversOn());
-function coverEl(src,title){const ph=()=>h('div',{class:'bthumb ph','aria-hidden':'true'},(title||'?').trim().charAt(0).toUpperCase());if(!src)return ph();
- const i=h('img',{class:'bthumb',src,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});i.addEventListener('error',()=>i.replaceWith(ph()),{once:true});return i}
+function coverEl(src,title,cls){cls=cls||'bthumb';const ph=()=>h('div',{class:cls+' ph','aria-hidden':'true'},(title||'?').trim().charAt(0).toUpperCase());if(!src)return ph();
+ const i=h('img',{class:cls,src,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});i.addEventListener('error',()=>i.replaceWith(ph()),{once:true});return i}
 function getTheme(){try{const t=localStorage.getItem('heliograph-theme');return t==='light'||t==='dark'?t:'system'}catch(e){return'system'}}
 function setTheme(t){try{t==='system'?localStorage.removeItem('heliograph-theme'):localStorage.setItem('heliograph-theme',t)}catch(e){}
  const r=document.documentElement;if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;

@@ -246,8 +246,8 @@ Every service starts **off**. Nothing is sent anywhere until you turn a service 
 
 Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
 
-- **Dashboard:** last cycle result, next run, **Sync now**, a login test for each service, and linked / no-match /
-  error counts.
+- **Dashboard:** last cycle result, next run, **Sync now**, the books you're **currently reading** (cover and
+  progress; click one to open it), a login test for each service, and linked / no-match / error counts.
 - **Books:** every Hardcover book with its cover, status, progress and a chip per service (linked, recorded, no match, error,
   skipped). Click a book to fix a service:
   - **Find edition…** does a live search on that service, or you can paste its URL or id.
