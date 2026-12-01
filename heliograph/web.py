@@ -19,7 +19,7 @@ FALLBACK_ICON = Path(__file__).with_name("heliograph.svg").read_bytes()   # buil
 TOUCH_ICON = Path(__file__).with_name("apple-touch-icon.png").read_bytes()  # 180 px, square: iOS rounds the corners
 ICON_512 = Path(__file__).with_name("icon-512.png").read_bytes()
 MANIFEST = json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_url": "/", "display": "standalone",
-                       "background_color": "#0f4c5c", "theme_color": "#0f4c5c",
+                       "background_color": "#0c0f16", "theme_color": "#0c0f16",
                        "icons": [{"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
                                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}).encode()
 # App icons are served without the web password: iOS and Android fetch them for the Home Screen without sending it,

@@ -5,23 +5,30 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Heliograph">
-<meta name="theme-color" content="#0f4c5c">
+<meta name="theme-color" content="#0c0f16">
 <style>
-:root{--bg:#f4f6f6;--fg:#1c1c1e;--mut:#5f6b6e;--line:#d8dfe0;--card:#ffffff;--acc:#0f4c5c;--accfg:#ffffff;--sun:#f5b301;--bad:#c62828;--ok:#1f8a4c}
-@media (prefers-color-scheme:dark){:root{--bg:#121617;--fg:#ececef;--mut:#9aa6a9;--line:#2a3335;--card:#1b2123;--acc:#5fb3c4;--accfg:#0d1a1d;--bad:#ff7a70;--ok:#4cc27c}}
+:root{color-scheme:dark;--bg:#121621;--fg:#f4f6ff;--mut:#99a3bd;--line:#36405a;--card:#161b27;--acc:#4d9fff;--accfg:#ffffff;--sun:#22e4ff;--bad:#ff5d7a;--ok:#3dffa8;
+--grad:linear-gradient(135deg,#3d8bff 0%,#8b5cff 55%,#d14bff 100%)}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;display:flex;align-items:flex-start;justify-content:center;
+html{background:#0c0f16}
+body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;display:flex;align-items:flex-start;justify-content:center;
+ background:radial-gradient(800px 480px at 20% -10%,#3d6bff2a,transparent 60%),radial-gradient(700px 480px at 90% 10%,#a14bff24,transparent 60%),#0c0f16;
  padding:max(48px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
 .box{width:100%;max-width:380px;display:grid;gap:18px}
-.brand{display:flex;align-items:center;gap:12px}.brand img{border-radius:12px}.brand h1{margin:0;font-size:22px}.brand p{margin:0;color:var(--mut);font-size:13px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px}
-.tabs{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px}
-.tabs button{flex:1;border:0;background:none;color:var(--mut);font:inherit;padding:7px;border-radius:7px;cursor:pointer}.tabs button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 2px #0002}
+.brand{display:flex;align-items:center;gap:12px}.brand img{border-radius:12px;box-shadow:0 0 22px #4d9fff66}
+.brand h1{margin:0;font-size:24px;font-weight:700;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px #6c7bff66)}.brand p{margin:0;color:var(--mut);font-size:13px}
+.card{background:linear-gradient(180deg,#1c2232,var(--card));border:1px solid #3a4470;border-radius:14px;padding:20px;display:grid;gap:12px;box-shadow:0 0 0 1px #6c5cff22,0 20px 60px -12px #000,0 0 40px -10px #6c5cff66}
+.tabs{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{flex:1;border:1px solid transparent;background:none;color:var(--mut);font:inherit;padding:7px;border-radius:8px;cursor:pointer;transition:color .15s,background .15s,box-shadow .15s}
+.tabs button:hover{color:var(--fg);background:#4d9fff14}
+.tabs button.on{background:linear-gradient(135deg,#3d8bff33,#a66bff33);border-color:#7d7bff66;color:#fff;box-shadow:0 0 14px #6c7bff40}
 label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
-input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
-input:focus-visible,button:focus-visible{outline:2px solid var(--sun);outline-offset:1px}
-.go{font:inherit;font-weight:600;background:var(--acc);color:var(--accfg);border:0;border-radius:8px;padding:10px;cursor:pointer}.go:disabled{opacity:.6}
-.msg{font-size:14px;padding:9px 11px;border-radius:8px;background:var(--bg)}.bad{color:var(--bad)}.note{color:var(--mut);font-size:13px;margin:0}
+input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;transition:border-color .15s,box-shadow .15s}
+input:hover{border-color:#4a5680}input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 1px #4d9fff66,0 0 18px #4d9fff40}
+input:focus-visible,button:focus-visible{outline:2px solid var(--sun);outline-offset:1px}input:focus-visible{outline:none}
+.go{font:inherit;font-weight:600;background:var(--grad);color:var(--accfg);border:0;border-radius:9px;padding:10px;cursor:pointer;text-shadow:0 1px 2px #0005;box-shadow:0 0 16px #6c5cff55;transition:box-shadow .15s,filter .15s}
+.go:hover{filter:brightness(1.12);box-shadow:0 0 0 1px #c9a8ff88,0 0 26px #8b5cff99}.go:disabled{opacity:.6;filter:none}
+.msg{font-size:14px;padding:9px 11px;border-radius:8px;background:var(--bg);border-left:3px solid var(--acc)}.bad{color:var(--bad)}.msg.bad{border-left-color:var(--bad)}.note{color:var(--mut);font-size:13px;margin:0}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="box">
