@@ -13,6 +13,11 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Profile pictures:** set one under **Account** (or **Users**, for the admin). It shows on your account button,
   in the menu and in the admin's user list.
 
+### Fixed
+- **Fable: "open ↗"** now works, on the book view and in *Find edition…*, like the other services. Fable's page
+  address can't be built from its id, so Heliograph looks it up the first time you click and remembers it. Pasting a
+  Fable link for a book with no ISBN (they end in a Fable code instead) now links it too.
+
 ### Changed
 - **New look:** light and dark themes to match BookOrbit's, with neon blue and purple accents, glowing highlights on
   hover and focus, and a matching sign-in page. It follows your device's light or dark setting; **Settings →

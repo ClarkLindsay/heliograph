@@ -86,8 +86,32 @@ class Fable(Provider):
         return ((d or {}).get("response") or {}).get("books") or []
 
     @staticmethod
-    def _cand(b):
+    def _page(b):
+        """The book's page on fable.co, as Fable's API gives it (its ids aren't part of the address)."""
+        url = (b or {}).get("url") or (b or {}).get("canonical_url") or ""
+        return url if url.startswith("https://fable.co/book/") else None
+
+    def web_url(self, remote_id):
+        """For "open ↗": the fable.co page of a linked book. One API request the first time, then remembered."""
+        key = f"fable_url:{remote_id}"
+        state = getattr(self, "state", None)
+        if state is not None and state.get(key):
+            return state.get(key)
+        code, d = self._req(f"/api/books/{remote_id}/")
+        r = (d or {}).get("response") if code == 200 else None
+        url = self._page(r.get("book", r) if isinstance(r, dict) else None)
+        if url and state is not None:
+            state.set(key, url)
+        return url
+
+    def book_url(self, remote_id):
+        # Heliograph looks the address up when you click (see web_url), so the book view costs no Fable requests
+        return f"/api/open/fable/{remote_id}" if remote_id else None
+
+    @classmethod
+    def _cand(cls, b):
         return {"id": str(b["id"]), "title": b.get("title") or "", "isbn": b.get("isbn") or b.get("display_isbn"),
+                "url": cls._page(b),
                 "cover": clean_cover(b.get("cover_image")),
                 "authors": [a.get("name") for a in (b.get("authors") or []) if a.get("name")] or ["Unknown Author"]}
 
@@ -95,12 +119,13 @@ class Fable(Provider):
         return [self._cand(b) for b in self._books(query)] if query.strip() else []
 
     def parse_ref(self, text):
-        """A Fable book id (a UUID), or a fable.co/book/... link (they end in the ISBN, which is looked up)."""
+        """A Fable book id (a UUID), or a fable.co/book/... link. Those end in the book's ISBN, or for books without
+        one in a Fable code (e.g. ...-by-brandon-sanderson-wPSzpunzYm); either is looked up with Fable's search."""
         t = (text or "").strip()
         m = re.search(r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b", t, re.I)
         if m:
             return m.group(1).lower()
-        m = re.search(r"fable\.co/book/[^?#\s]*?(\d{13}|\d{9}[\dXx])(?:[/?#]|$)", t)
+        m = re.search(r"fable\.co/book/[^?#\s]*?(\d{13}|\d{9}[\dXx]|(?<=-)[0-9A-Za-z]{8,12})(?:[/?#]|$)", t)
         if m:
             hit = next((b for b in self._books(m.group(1)) if b.get("isbn") == m.group(1)), None)
             return str(hit["id"]) if hit else None

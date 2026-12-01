@@ -706,6 +706,16 @@ def make_handler(hub, cfg, server_log):
                     if not img:
                         return self._send(404, {"error": "no cover"})
                     return self._send(200, img[0], img[1], extra={"Cache-Control": "private, max-age=604800"})
+                m = re.fullmatch(r"/api/open/(fable)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", path)                     if method == "GET" else None
+                if m:                                    # "open ↗" for a service whose page address needs looking up
+                    prov = next((p for p in api.e.providers if p.key == m.group(1)), None)
+                    try:
+                        url = prov.web_url(m.group(2)) if prov else None
+                    except Exception as e:
+                        raise ApiError(502, f"Couldn't reach {m.group(1).title()}: {str(e)[:200]}")
+                    if not url:
+                        raise ApiError(404, "That book has no page on the service")
+                    return self._send(302, b"", "text/plain", extra={"Location": url})
                 if method == "GET" and path == "/api/import/log":
                     data, name, ctype = api.import_log((q.get("fmt") or ["txt"])[0])
                     return self._send(200, data, ctype, extra={"Content-Disposition": f'attachment; filename="{name}"'})

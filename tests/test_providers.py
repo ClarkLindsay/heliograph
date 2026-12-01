@@ -634,6 +634,25 @@ def test_fable_flow():
             return fake(method, url, **kw)
         with mock.patch("requests.request", side_effect=by_isbn):
             assert p.parse_ref("https://fable.co/book/white-sand-volume-3-by-brandon-sanderson-9781524110062") == "B9"
+        def by_code(method, url, **kw):                              # books without an ISBN: Fable's own code
+            if "/api/books/search/" in url and "wPSzpunzYm" in url:
+                return Resp(200, {"response": {"books": [{"id": "B7", "isbn": "wPSzpunzYm"}]}})
+            return fake(method, url, **kw)
+        with mock.patch("requests.request", side_effect=by_code):
+            assert p.parse_ref("https://fable.co/book/the-hope-of-elantris-elantris-15-by-brandon-sanderson-wPSzpunzYm") == "B7"
+        # "open ↗": the book view links through Heliograph; the fable.co address is looked up once, then remembered
+        uid = uid.lower()
+        assert p.book_url(uid) == f"/api/open/fable/{uid}" and p.book_url("") is None
+        page = "https://fable.co/book/the-hope-of-elantris-by-brandon-sanderson-wPSzpunzYm"
+        looked = []
+        def book(method, url, **kw):
+            if url.endswith(f"/api/books/{uid}/"):
+                looked.append(url); return Resp(200, {"response": {"id": uid, "url": page}})
+            return fake(method, url, **kw)
+        p.state = State(os.path.join(tmp, "fable.db"))
+        with mock.patch("requests.request", side_effect=book):
+            assert p.web_url(uid) == page and p.web_url(uid) == page and len(looked) == 1
+        assert p._page({"url": "https://evil.example/book/x"}) is None and p._cand({"id": 1, "url": page})["url"] == page
         with mock.patch("requests.request", side_effect=reviewed):
             assert p.read_state("B2")["rating"] == 4.0                 # Fable's rating is a string
             assert p.read_state("B1")["rating"] is None                # not reviewed

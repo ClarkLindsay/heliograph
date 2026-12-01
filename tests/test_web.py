@@ -539,12 +539,31 @@ def test_profile_pictures():
         finally:
             srv.stop()
 
+def test_open_on_fable_redirects():
+    """Fable's page address isn't built from its id: "open ↗" goes through Heliograph, which looks it up."""
+    import http.client
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            p.key = "fable"
+            uid = "6fda0618-2e33-4efe-bf6e-be8741304538"
+            p.web_url = lambda rid: "https://fable.co/book/the-hope-of-elantris-wPSzpunzYm" if rid == uid else None
+            def get(path):
+                c = http.client.HTTPConnection("127.0.0.1", srv.port)
+                c.request("GET", path, headers={"Cookie": f"hg_session={srv.cookie}"} if getattr(srv, "cookie", "") else {})
+                r = c.getresponse(); r.read(); return r.status, r.getheader("Location")
+            assert get(f"/api/open/fable/{uid}") == (302, "https://fable.co/book/the-hope-of-elantris-wPSzpunzYm")
+            assert get("/api/open/fable/00000000-0000-0000-0000-000000000000")[0] == 404     # no page for it
+            assert get("/api/open/fable/not-a-uuid")[0] == 404 and get(f"/api/open/goodreads/{uid}")[0] == 404
+        finally:
+            srv.stop()
+
 if __name__ == "__main__":
     for t in (test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_this_machine_or_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_profile_pictures):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_profile_pictures, test_open_on_fable_redirects):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")
