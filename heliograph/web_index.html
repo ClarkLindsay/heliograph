@@ -241,11 +241,12 @@ const BRAND={hardcover:['#2b2d42','H'],goodreads:['#5b4636','g'],storygraph:['#1
 function mono(key){const b=BRAND[key]||['#666',(key||'?')[0].toUpperCase()];const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' rx='14' fill='${b[0]}'/><text x='32' y='45' font-family='Georgia,serif' font-size='38' font-weight='700' text-anchor='middle' fill='#fff'>${b[1]}</text></svg>`;return 'data:image/svg+xml,'+encodeURIComponent(svg)}
 const safeUrl=u=>/^https?:\/\/\S+$/.test(u||'');
 // On a phone, links to a service's own site open its app when the app claims those addresses (Goodreads and
-// Hardcover claim theirs). Fable's app only claims fable.co/app/…, so its links are switched to that as you tap.
+// Hardcover claim theirs). Fable's links are switched as you tap to the app link fable.co's own "Open in app" uses,
+// which hands the book to the app (a plain fable.co/app/… address only opens the app).
 const ON_PHONE=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 if(ON_PHONE)document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;
  const m=/^\/api\/open\/fable\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(a.getAttribute('href'));
- if(m)a.setAttribute('href','https://fable.co/app/book/'+m[1])},true);
+ if(m)a.setAttribute('href','https://fable.sng.link/Ali7l/3i0m?_dl='+encodeURIComponent('/app/book/'+m[1]))},true);
 function homeIcon(x,px){const i=icon(x.key,px||22);return safeUrl(x.home)?h('a',{href:x.home,target:'_blank',rel:'noopener noreferrer',title:'Open '+x.label},i):i}
 function icon(key,px){const i=h('img',{src:'/icons/'+key,width:px,height:px,alt:'',class:'ico'});let done=false;i.addEventListener('error',()=>{if(!done){done=true;i.setAttribute('src',mono(key))}});return i}
 function setTab(t){if(t==='hardcover'||t==='bookorbit'){toolSub=t==='hardcover'?'cleanup':'bookorbit';t='tools'}tab=t;tabToken++;clearTimeout(timer);timer=null;onClose=null;toolMount=null;$('#nav').replaceChildren(...[['dash','Dashboard'],['books','Books'],['import','Import'],['tools','Tools'],['settings','Settings'],['account',me.admin?'Users':'Account']].map(([k,l])=>h('button',{class:tab===k?'on':'',onclick:()=>setTab(k)},l)));

@@ -553,7 +553,7 @@ def test_open_on_fable_redirects():
                 c.request("GET", path, headers={"Cookie": f"hg_session={srv.cookie}"} if getattr(srv, "cookie", "") else {})
                 r = c.getresponse(); r.read(); return r.status, r.getheader("Location")
             assert get(f"/api/open/fable/{uid}") == (302, "https://fable.co/book/the-hope-of-elantris-wPSzpunzYm")
-            assert get("/api/open/fable/00000000-0000-0000-0000-000000000000")[0] == 404     # no page for it
+            assert get("/api/open/fable/00000000-0000-0000-0000-000000000000")[0] == 404     # Fable no longer has it
             assert get("/api/open/fable/not-a-uuid")[0] == 404 and get(f"/api/open/goodreads/{uid}")[0] == 404
             # Hardcover: a redirect for a click, or the address itself (phones put it on the link to open the app)
             eng.hardcover_url = lambda ub: "https://hardcover.app/books/x?edition=1"

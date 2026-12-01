@@ -715,8 +715,11 @@ def make_handler(hub, cfg, server_log):
                         url = prov.web_url(m.group(2)) if prov else None
                     except Exception as e:
                         raise ApiError(502, f"Couldn't reach {m.group(1).title()}: {str(e)[:200]}")
-                    if not url:
-                        raise ApiError(404, "That book has no page on the service")
+                    if not url:                          # opened in a new tab, so words rather than JSON
+                        name = m.group(1).title()
+                        return self._send(404, (f"{name} doesn't have this book any more: it may have replaced it with "
+                                                f"another entry. In Heliograph, open the book and use \"Find edition...\" "
+                                                f"on {name} to link it again.\n").encode(), "text/plain; charset=utf-8")
                     return self._send(302, b"", "text/plain", extra={"Location": url})
                 if method == "GET" and path == "/api/import/log":
                     data, name, ctype = api.import_log((q.get("fmt") or ["txt"])[0])

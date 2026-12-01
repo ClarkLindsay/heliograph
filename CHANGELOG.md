@@ -15,12 +15,14 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ### Fixed
 - **On a phone, links open in the service's app** where the app takes them: Goodreads and Hardcover, and Fable
-  (whose app only takes fable.co/app/… addresses, so Fable links switch to those on phones). The Hardcover link
+  (on phones, Fable links switch to the app link fable.co's own "Open in app" uses, which opens the app at the
+  book; without the app it goes to the App Store). The Hardcover link
   carries the real address instead of a hop through Heliograph, which can stop the app opening. StoryGraph,
   LibraryThing and Pagebound links still open in the browser: their apps don't claim their web addresses.
 - **Fable: "open ↗"** now works, on the book view and in *Find edition…*, like the other services. Fable's page
   address can't be built from its id, so Heliograph looks it up the first time you click and remembers it. If Fable
-  is busy it asks again, and if it still can't you see Fable's error rather than "no page". Pasting a
+  is busy it asks again, and if it still can't you see Fable's error rather than "no page". A book Fable no longer
+  has (it sometimes replaces an entry with a new one) says so, and to link it again with *Find edition…*. Pasting a
   Fable link for a book with no ISBN (they end in a Fable code instead) now links it too.
 
 ### Changed
