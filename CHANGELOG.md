@@ -4,6 +4,11 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Added
+- **Book covers** on the Books tab and in Tools → BookOrbit, on by default (**Settings → Appearance → Book covers**
+  turns them off). Hardcover covers come with your library, so they cost no extra requests; books already stored get
+  theirs on first view, in one request per page. BookOrbit covers come from your BookOrbit, through Heliograph.
+
 ### Changed
 - **New look:** light and dark themes to match BookOrbit's, with neon blue and purple accents, glowing highlights on
   hover and focus, and a matching sign-in page. It follows your device's light or dark setting; **Settings →

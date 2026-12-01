@@ -33,7 +33,8 @@ class State:
             if name not in have:
                 self.db.execute(f"alter table links add column {name} {ddl}")
         have = {r[1] for r in self.db.execute("pragma table_info(books)")}
-        for name, ddl in (("audio", "integer default 0"), ("seconds", "integer"), ("total_seconds", "integer")):
+        for name, ddl in (("audio", "integer default 0"), ("seconds", "integer"), ("total_seconds", "integer"),
+                          ("cover", "text")):
             if name not in have:
                 self.db.execute(f"alter table books add column {name} {ddl}")
         self.db.commit()
@@ -90,18 +91,24 @@ class State:
             self.db.execute(f"insert or replace into books({','.join(self.BOOK_COLS)}) values({','.join('?' * len(self.BOOK_COLS))})", (
                 b.ub_id, b.title, json.dumps(b.authors), b.status, b.pages, b.total_pages, b.rating,
                 b.isbn13, b.isbn10, b.book_id, b.edition_id, b.finished_on, now, int(bool(b.audio)),
-                b.seconds, b.total_seconds)); self.db.commit()
+                b.seconds, b.total_seconds, b.cover)); self.db.commit()
+
+    def set_covers(self, covers):
+        """Store looked-up covers: {ub_id: URL, or "" when Hardcover has none}."""
+        with self.lock:
+            self.db.executemany("update books set cover=? where ub_id=?", [(v or "", k) for k, v in covers.items()])
+            self.db.commit()
 
     BOOK_COLS = ("ub_id", "title", "authors", "status", "pages", "total_pages", "rating", "isbn13", "isbn10",
                  "book_id", "edition_id", "finished_on", "seen_at", "audio",
-                 "seconds", "total_seconds")
+                 "seconds", "total_seconds", "cover")
     _SELECT_BOOKS = f"select {','.join(BOOK_COLS)} from books"
 
     @staticmethod
     def _book(r):
         return Book(ub_id=r[0], title=r[1] or "", authors=json.loads(r[2] or "[]"), status=r[3], pages=r[4],
                     total_pages=r[5], rating=r[6], isbn13=r[7], isbn10=r[8], book_id=r[9], edition_id=r[10],
-                    finished_on=r[11], audio=bool(r[13]), seconds=r[14], total_seconds=r[15])
+                    finished_on=r[11], audio=bool(r[13]), seconds=r[14], total_seconds=r[15], cover=r[16])
 
     def get_book(self, ub_id):
         with self.lock:

@@ -571,10 +571,27 @@ class Engine(BookOrbitJobs):
         return bool(s and s.get("twin"))
 
     def book_cover(self, ub_id):
+        b = self.state.get_book(ub_id)
+        if b and b.cover is not None:
+            return b.cover or None
         if ub_id not in self._covers:
-            b = self.state.get_book(ub_id)
             self._covers[ub_id] = self.hc().cover_url(b) if b else None
         return self._covers[ub_id]
+
+    def fill_covers(self, books):
+        """Look up the covers these books don't have yet (one Hardcover request) and remember them. Books
+        refreshed from Hardcover since 0.7 already carry theirs, so this is for the ones stored before."""
+        missing = [b for b in books if b.cover is None]
+        if not missing or not (self.config["hardcover"].get("token") or "").strip():
+            return
+        try:
+            found = self.hc().covers(missing)
+        except Exception as e:                    # covers are a nicety: never let them break the list
+            self.log.debug("Cover lookup failed: %s", e)
+            return
+        self.state.set_covers(found)
+        for b in missing:
+            b.cover = found.get(b.ub_id, "")
 
     # ---- your Hardcover lists -> the services: Owned -> "owned", Favorites -> each service's favorites
     # kind: (Hardcover list slug, setting, provider flag, provider method, kv prefix, words for the log)

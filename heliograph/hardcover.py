@@ -1,6 +1,7 @@
 """Hardcover GraphQL client (official API). Hardcover is the source of truth: syncing only reads it. The only writes
 are set_edition() and set_read_dates(), used by the web UI's Tools → Hardcover cleanup when you press Apply.
 Field names follow the ones ShelfSync's own Hardcover provider queries."""
+import json
 import time
 from dataclasses import dataclass, field
 from typing import Optional
@@ -13,8 +14,8 @@ FORMAT_NAMES = {1: "Print", 2: "Audiobook", 3: "Print", 4: "Ebook"}
 
 UB_FIELDS = """
   id book_id edition_id status_id rating updated_at review_raw review_has_spoilers
-  book { id slug title pages contributions { contribution author { name } } }
-  edition { reading_format_id audio_seconds }
+  book { id slug title pages cached_image contributions { contribution author { name } } }
+  edition { reading_format_id audio_seconds cached_image }
   user_book_reads(order_by: {id: desc}, limit: 1) { id progress_pages progress_seconds started_at finished_at }
   last_finished: user_book_reads(where: {finished_at: {_is_null: false}}, order_by: {finished_at: desc}, limit: 1) { started_at finished_at }
 """
@@ -54,6 +55,7 @@ class Book:
     slug: Optional[str] = None          # the Hardcover book's slug (not stored)
     review: Optional[str] = None        # your Hardcover review, as plain text
     review_spoilers: bool = False
+    cover: Optional[str] = None         # cover image URL; "" = Hardcover has none, None = not looked up yet
     hydrated: bool = False
 
     @property
@@ -85,6 +87,9 @@ def book_from_ub(ub: dict) -> Book:
         if c.get("author") and role in ("", "author"):      # not narrators / illustrators / translators
             authors.append(c["author"]["name"])
     done = read if read.get("finished_at") else (ub.get("last_finished") or [{}])[0]
+    ed = ub.get("edition") or {}
+    asked = "cached_image" in book or "cached_image" in ed      # only queries that ask for covers can say there's none
+    cover = (image_url(ed.get("cached_image")) or image_url(book.get("cached_image")) or "") if asked else None
     return Book(
         ub_id=ub["id"], title=book.get("title") or "", authors=authors,
         status=STATUS.get(ub.get("status_id")), pages=read.get("progress_pages"),
@@ -94,7 +99,19 @@ def book_from_ub(ub: dict) -> Book:
         audio=(ub.get("edition") or {}).get("reading_format_id") == AUDIO_FORMAT,
         seconds=read.get("progress_seconds"), total_seconds=(ub.get("edition") or {}).get("audio_seconds") or None,
         slug=book.get("slug"), review=(ub.get("review_raw") or "").strip() or None, review_spoilers=bool(ub.get("review_has_spoilers")),
+        cover=cover,
     )
+
+
+def image_url(img):
+    """The https URL in a Hardcover cached_image (a dict, or the same as a JSON string), else None."""
+    if isinstance(img, str):
+        try:
+            img = json.loads(img)
+        except ValueError:
+            return None
+    url = img.get("url") if isinstance(img, dict) else None
+    return url if isinstance(url, str) and url.startswith("https://") else None
 
 
 class HardcoverClient:
@@ -228,6 +245,19 @@ class HardcoverClient:
                 url = None
             self._ed_cache["covers"][key] = url if isinstance(url, str) and url.startswith("https://") else None
         return self._ed_cache["covers"][key]
+
+    def covers(self, books):
+        """{ub_id: cover URL or ""} for several books in one request: the cover of your edition, else the book's."""
+        eds = sorted({b.edition_id for b in books if b.edition_id})
+        bks = sorted({b.book_id for b in books if b.book_id})
+        if not eds and not bks:
+            return {b.ub_id: "" for b in books}
+        d = self._q("""query($e: [Int!], $b: [Int!]) {
+          editions(where: {id: {_in: $e}}) { id cached_image }
+          books(where: {id: {_in: $b}}) { id cached_image } }""", {"e": eds, "b": bks})
+        ed_img = {r["id"]: image_url(r.get("cached_image")) for r in d.get("editions") or []}
+        bk_img = {r["id"]: image_url(r.get("cached_image")) for r in d.get("books") or []}
+        return {b.ub_id: ed_img.get(b.edition_id) or bk_img.get(b.book_id) or "" for b in books}
 
     # ---- edition cleanup: the only place Heliograph writes to Hardcover, and only when you press Apply
     def edition_cleanup(self, language):

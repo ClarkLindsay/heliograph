@@ -49,6 +49,18 @@ class BookOrbitClient:
     def me(self):
         return self._req("GET", "/api/v1/auth/me")
 
+    def thumbnail(self, book_id, version=None):
+        """(image bytes, content type) of a book's cover thumbnail, or None. For the web UI, which can't send the key."""
+        try:
+            r = requests.get(f"{self.url}/api/v1/books/{int(book_id)}/thumbnail", timeout=20,
+                             params={"t": version} if version else None, headers={"Authorization": f"Bearer {self.key}"})
+        except requests.RequestException:
+            return None
+        ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip()
+        if r.status_code != 200 or not ctype.startswith("image/") or ctype == "image/svg+xml" or len(r.content) > 5_000_000:
+            return None
+        return r.content, ctype
+
     def books(self):
         out, page = [], 0
         while True:
@@ -289,6 +301,7 @@ def plan_book(bo, look, matcher=None, library=None):
     isbns = [i for i in (bo.get("isbn13"), bo.get("isbn10")) if i]
     want = kind(bo)
     out = {"id": bo["id"], "title": title, "authors": authors, "kind": want, "changes": {}, "why": [], "problem": None,
+           "cover": str(bo.get("coverVersion") or "1") if bo.get("hasCover") else "",
            "isbn13": bo.get("isbn13"), "isbn10": bo.get("isbn10"),
            "source": {k: bo.get(k) for k in ("files", "hardcoverId", "hardcoverEditionId", "language")},
            "current": {"hardcoverId": bo.get("hardcoverId"), "hardcoverEditionId": bo.get("hardcoverEditionId"),

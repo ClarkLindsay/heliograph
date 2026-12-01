@@ -116,6 +116,12 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 18px;margin:12px 0}
 .stats>div{min-width:0}.stats b{display:block;font-size:30px;font-weight:650;letter-spacing:-.5px;line-height:1.1;font-variant-numeric:tabular-nums}
 .stats b small{font-size:15px;font-weight:500;color:var(--mut);margin-left:1px}.stats span{font-size:13px;color:var(--mut)}
+.bk{display:flex;gap:12px;align-items:flex-start;min-width:0}.bk>div{min-width:0}
+.bthumb{width:44px;height:66px;object-fit:cover;border-radius:5px;flex:none;background:var(--card2);box-shadow:0 2px 8px #0005,0 0 0 1px var(--line);transition:transform .2s,box-shadow .2s}
+.bthumb.ph{display:grid;place-items:center;font:600 18px/1 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#fff;text-shadow:0 1px 3px #0006;
+ background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}
+tr:hover .bthumb,.cand:hover>.bthumb{transform:scale(1.05) rotate(-1deg);box-shadow:0 6px 18px -4px #000a,0 0 16px #6c5cff66}
+.nocovers .bthumb{display:none}
 #mhead,#tabbar,#mmenu{display:none}
 @media(max-width:700px){
  body::before{content:"";position:fixed;inset:0 0 auto 0;height:70vh;pointer-events:none;z-index:-1;background:var(--stars);
@@ -177,6 +183,9 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
  @keyframes sheetup{from{transform:translateY(40%);opacity:.4}}
  .msg{border-radius:16px}pre{border-radius:18px}
  .thumb{border-radius:8px}.cover{border-radius:10px}
+ .bthumb{width:58px;height:87px;border-radius:8px}
+ html:not(.nocovers) tbody tr:has(.bk>.bthumb){padding-left:86px;min-height:113px}
+ html:not(.nocovers) tbody tr .bk>.bthumb{position:absolute;left:14px;top:13px}
 }
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -463,7 +472,8 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   const findBtn=aside?[h('span',{class:'small mut'},'Not on Hardcover: skipped by scans. '),h('button',{class:'btn small',disabled:d.running,onclick:setAside(false)},'Check it again')]:
     !done?[h('button',{class:'btn small',disabled:d.running,onclick:finder},'Find on Hardcover…'),' ',
            h('button',{class:'btn small',disabled:d.running,title:'Not on Hardcover (and won’t be): stop checking it',onclick:setAside(true)},'Not on Hardcover: set aside')]:null;
-  const el=h('div',{class:'cand',style:'align-items:flex-start'},cb||h('span',{style:'width:13px;flex:none'}),h('div',{class:'grow'},
+  const boCover=coverEl(i.cover===''?null:`/api/bookorbit/cover/${i.id}`+(i.cover?`?t=${encodeURIComponent(i.cover)}`:''),i.title);
+  const el=h('div',{class:'cand',style:'align-items:flex-start'},cb||h('span',{style:'width:13px;flex:none'}),boCover,h('div',{class:'grow'},
     h('div',{},h('b',{},i.title),h('span',{class:'small mut'},' · '+(i.authors||[]).slice(0,2).join(', ')+(i.kind?` · ${i.kind}`:'')),links),
     i.why&&i.why.length?h('div',{class:'small'},i.why.join(' · ')):null,
     i.problem&&!done?h('div',{class:'small',style:'color:var(--warn)'},i.problem):null,sug,
@@ -565,7 +575,7 @@ async function books(){const m=$('#main'),tok=tabToken;
  const out=h('div');let sig='',loaded=0,tbody=null;
  function go(){bq={q:q.value,status:st.value,flag:fl.value,offset:0};load('reset')}
  const rowFor=b=>{const nm=Object.values(b.services).some(v=>v.state==='nomatch');return h('tr',{class:'book',onclick:()=>openBook(b.id)},
-   h('td',{},b.back?h('span',{class:'flag',title:'Progress went backwards on Hardcover: open it to confirm before it is sent'},'↩ '):null,nm?h('span',{class:'flag',title:'No match on at least one service: open it to link the right edition'},'⚑ '):null,h('b',{},b.title),h('div',{class:'small mut'},b.authors.join(', '))),
+   h('td',{},h('div',{class:'bk'},coverEl(b.cover,b.title),h('div',{},b.back?h('span',{class:'flag',title:'Progress went backwards on Hardcover: open it to confirm before it is sent'},'↩ '):null,nm?h('span',{class:'flag',title:'No match on at least one service: open it to link the right edition'},'⚑ '):null,h('b',{},b.title),h('div',{class:'small mut'},b.authors.join(', '))))),
    h('td',{class:'small'},b.status||'—'),
    h('td',{class:'small'},b.status==='reading'&&(b.pages!=null||b.listened)?[b.listened?`${b.percent}% listened`:`p.${b.pages}${b.total_pages?'/'+b.total_pages:''}`,b.percent!=null?h('div',{class:'bar'},h('i',{style:`width:${b.percent}%`})):null]:(b.rating?'★ '+b.rating:'')),
    h('td',{},Object.entries(b.services).map(([k,v])=>h('span',{class:'chip '+v.state,title:(LAB[v.state]||v.state)+(v.error?': '+v.error:'')},(svcLabels[k]||k)+(v.state==='linked'?'':' · '+LAB[v.state])))))};
@@ -640,13 +650,21 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
   return box}
  try{draw(await api('/api/book/'+id))}catch(e){md.replaceChildren(h('div',{class:'modal',onclick:()=>md.replaceChildren()},h('div',{class:'sheet'},h('div',{class:'msg bad'},e.message))))}}
 
+function coversOn(){try{return localStorage.getItem('heliograph-covers')!=='off'}catch(e){return true}}
+function setCovers(on){try{on?localStorage.removeItem('heliograph-covers'):localStorage.setItem('heliograph-covers','off')}catch(e){}document.documentElement.classList.toggle('nocovers',!on)}
+document.documentElement.classList.toggle('nocovers',!coversOn());
+function coverEl(src,title){const ph=()=>h('div',{class:'bthumb ph','aria-hidden':'true'},(title||'?').trim().charAt(0).toUpperCase());if(!src)return ph();
+ const i=h('img',{class:'bthumb',src,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});i.addEventListener('error',()=>i.replaceWith(ph()),{once:true});return i}
 function getTheme(){try{const t=localStorage.getItem('heliograph-theme');return t==='light'||t==='dark'?t:'system'}catch(e){return'system'}}
 function setTheme(t){try{t==='system'?localStorage.removeItem('heliograph-theme'):localStorage.setItem('heliograph-theme',t)}catch(e){}
  const r=document.documentElement;if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;
  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.content=t==='system'?(m.media.includes('dark')?'#0c0f16':'#eef0f4'):(t==='dark'?'#0c0f16':'#eef0f4'))}
 function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-label':'Theme'});
  const draw=()=>{const cur=getTheme();seg.replaceChildren(...[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),onclick:()=>{setTheme(k);draw()}},l)))};draw();
- return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},'Appearance'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg))}
+ const cov=h('div',{class:'seg',role:'group','aria-label':'Book covers'});
+ const drawC=()=>{const on=coversOn();cov.replaceChildren(...[[true,'On'],[false,'Off']].map(([v,l])=>h('button',{type:'button',class:on===v?'on':'','aria-pressed':String(on===v),onclick:()=>{setCovers(v);drawC()}},l)))};drawC();
+ return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},'Appearance'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg),
+  h('div',{class:'row',style:'margin-top:12px'},h('div',{class:'grow'},h('b',{},'Book covers'),h('div',{class:'small mut'},'On the Books tab and in Tools → BookOrbit.')),cov))}
 async function settings(){const m=$('#main');m.replaceChildren(appearanceCard(),h('p',{class:'mut'},'Loading…'));
  try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));const res=h('div');const inputs=[];
   const sec=s.sections.map(S=>h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('h3',{class:'grow'},S.label),

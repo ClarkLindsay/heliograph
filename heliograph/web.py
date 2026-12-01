@@ -139,7 +139,8 @@ def book_view(b, links, providers):
     return {"id": b.ub_id, "title": b.title, "authors": b.authors, "status": b.status, "pages": b.pages,
             "total_pages": b.total_pages, "percent": pct, "rating": b.rating, "finished_on": b.finished_on,
             "listened": [b.seconds, b.total_seconds] if b.timed else None,
-            "services": svcs, "back": next((v["held"] for v in svcs.values() if v["held"]), None)}
+            "services": svcs, "back": next((v["held"] for v in svcs.values() if v["held"]), None),
+            "cover": b.cover or None}
 
 
 def p_default(_p):
@@ -200,7 +201,12 @@ class Api:
             views = [v for v in views if v["back"] or any(s["state"] in want for s in v["services"].values())]
         elif flag == "back":
             views = [v for v in views if v["back"]]
-        return {"total": len(views), "books": views[offset: offset + limit]}
+        page = views[offset: offset + limit]
+        by_id = {b.ub_id: b for b in books}
+        self.e.fill_covers([by_id[v["id"]] for v in page])
+        for v in page:
+            v["cover"] = by_id[v["id"]].cover or None
+        return {"total": len(views), "books": page}
 
     def book(self, ub_id):
         b = self.e.state.get_book(ub_id)
@@ -440,7 +446,8 @@ def make_handler(hub, cfg, server_log):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            if "Cache-Control" not in (extra or {}):
+                self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                              "img-src 'self' data: https:; frame-ancestors 'none'")
@@ -601,6 +608,15 @@ def make_handler(hub, cfg, server_log):
                     except Exception as e:
                         raise ApiError(502, f"Couldn't reach Hardcover: {str(e)[:200]}")
                     return self._send(302, b"", "text/plain", extra={"Location": url})
+                m = re.fullmatch(r"/api/bookorbit/cover/(\d+)", path) if method == "GET" else None
+                if m:                                    # BookOrbit covers need the API key, so they come through here
+                    try:
+                        img = api.e.bookorbit().thumbnail(int(m.group(1)), (q.get("t") or [""])[0][:40] or None)
+                    except Exception:
+                        img = None
+                    if not img:
+                        return self._send(404, {"error": "no cover"})
+                    return self._send(200, img[0], img[1], extra={"Cache-Control": "private, max-age=604800"})
                 if method == "GET" and path == "/api/import/log":
                     data, name, ctype = api.import_log((q.get("fmt") or ["txt"])[0])
                     return self._send(200, data, ctype, extra={"Content-Disposition": f'attachment; filename="{name}"'})
