@@ -17,6 +17,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   large page title with your account menu (and Sign out) behind the round button, swipeable service cards, book rows
   as cards, pop-ups that slide up from the bottom, and bigger touch targets.
 - **Dashboard:** the counts (books, examined, pushed, next sync) are shown in a stats card.
+- **The log moved to Tools → Log**, out of the Dashboard's way. It updates live and can be filtered, or narrowed to
+  warnings and errors.
 
 ## 0.6.6 (2026-11-30)
 

@@ -247,8 +247,8 @@ Every service starts **off**. Nothing is sent anywhere until you turn a service 
 Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
 
 - **Dashboard:** last cycle result, next run, **Sync now**, a login test for each service, and linked / no-match /
-  error counts, plus the recent log.
-- **Books:** every Hardcover book with its status, progress and a chip per service (linked, recorded, no match, error,
+  error counts.
+- **Books:** every Hardcover book with its cover, status, progress and a chip per service (linked, recorded, no match, error,
   skipped). Click a book to fix a service:
   - **Find edition…** does a live search on that service, or you can paste its URL or id.
   - **Use this** links that edition.
@@ -257,6 +257,7 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
 - **Push to all services** (top of a book): sends that book's current status, progress and rating to every enabled service.
 - **Hardcover ↗** (top of a book, 0.6.0+): opens the book on Hardcover at the edition your library uses.
 - **Cover previews:** the edition picker shows each candidate's cover next to your Hardcover cover.
+- **Tools → Log:** what Heliograph has been doing, updating live, with a filter and *Warnings and errors only*.
 - **Import** tab: re-sends every Hardcover book (filter by status and service) in the background, one book at a
   time, with progress and Cancel.
   - **Skip books that are already up to date** (on by default) reads what each service already holds and only writes
