@@ -696,6 +696,8 @@ def make_handler(hub, cfg, server_log):
                         raise ApiError(404, "no such book")
                     except Exception as e:
                         raise ApiError(502, f"Couldn't reach Hardcover: {str(e)[:200]}")
+                    if (q.get("json") or [""])[0]:       # the page puts the real address on the link, so a phone
+                        return self._send(200, {"url": url})     # can open it in the Hardcover app
                     return self._send(302, b"", "text/plain", extra={"Location": url})
                 m = re.fullmatch(r"/api/bookorbit/cover/(\d+)", path) if method == "GET" else None
                 if m:                                    # BookOrbit covers need the API key, so they come through here
