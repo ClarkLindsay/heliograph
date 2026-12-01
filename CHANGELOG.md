@@ -8,6 +8,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **New look:** light and dark themes to match BookOrbit's, with neon blue and purple accents, glowing highlights on
   hover and focus, and a matching sign-in page. It follows your device's light or dark setting; **Settings →
   Appearance** can fix it to Light or Dark instead (remembered per browser).
+- **On phones:** a floating glass tab bar at the bottom (it shrinks to two round buttons while you scroll down), a
+  large page title with your account menu (and Sign out) behind the round button, swipeable service cards, book rows
+  as cards, pop-ups that slide up from the bottom, and bigger touch targets.
+- **Dashboard:** the counts (books, examined, pushed, next sync) are shown in a stats card.
 
 ## 0.6.6 (2026-11-30)
 
