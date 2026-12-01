@@ -10,6 +10,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   theirs on first view, in one request per page. BookOrbit covers come from your BookOrbit, through Heliograph.
 - **Currently reading** on the Dashboard: your books in progress as a shelf of covers with their progress, between
   the summary and the services. Click one to open it.
+- **Profile pictures:** set one under **Account** (or **Users**, for the admin). It shows on your account button,
+  in the menu and in the admin's user list.
 
 ### Changed
 - **New look:** light and dark themes to match BookOrbit's, with neon blue and purple accents, glowing highlights on

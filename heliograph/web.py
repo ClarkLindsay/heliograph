@@ -4,7 +4,7 @@ import json, re, threading, time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, unquote
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -24,6 +24,67 @@ MANIFEST = json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_
                                  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}).encode()
 # App icons are served without the web password: iOS and Android fetch them for the Home Screen without sending it,
 # and they reveal nothing. Everything else still needs the password.
+# ---- profile pictures: avatar.<ext> in the user's folder. The page shrinks them to 256 px before uploading.
+AVATAR_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}    # never SVG: it can carry script
+AVATAR_MAX = 400_000
+AVATAR_BODY_MAX = 700_000            # the upload request (base64 is a third bigger than the picture)
+
+
+def avatar_kind(data):
+    """What the bytes really are (not what the browser said): jpg, png, webp, or None."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def avatar_file(folder):
+    for ext in AVATAR_TYPES:
+        f = Path(folder) / f"avatar.{ext}"
+        if f.is_file():
+            return f
+    return None
+
+
+def avatar_version(folder):
+    f = avatar_file(folder)
+    return int(f.stat().st_mtime) if f else 0
+
+
+def save_avatar(folder, image):
+    """Store a picture sent as a data: URL (or bare base64). Raises ValueError with a message for the user."""
+    import base64, binascii, os
+    text = str(image or "")
+    if text.startswith("data:"):
+        text = text.split(",", 1)[-1]
+    try:
+        data = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("That picture couldn't be read")
+    if len(data) > AVATAR_MAX:
+        raise ValueError("That picture is too big (400 KB at most)")
+    kind = avatar_kind(data)
+    if not kind:
+        raise ValueError("Use a JPEG, PNG or WebP picture")
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / f".avatar-upload.{kind}"
+    tmp.write_bytes(data)
+    os.replace(tmp, folder / f"avatar.{kind}")
+    for ext in AVATAR_TYPES:
+        if ext != kind:
+            (folder / f"avatar.{ext}").unlink(missing_ok=True)
+    return avatar_version(folder)
+
+
+def remove_avatar(folder):
+    for ext in AVATAR_TYPES:
+        (Path(folder) / f"avatar.{ext}").unlink(missing_ok=True)
+
+
 # Bundled fonts (see fonts/README.md): served from this fixed table, never from a path built from the request
 FONTS = {f.name: f.read_bytes() for f in Path(__file__).with_name("fonts").glob("*.woff2")}
 PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-512.png", "/manifest.webmanifest")
@@ -526,7 +587,8 @@ def make_handler(hub, cfg, server_log):
                 raise ApiError(403, "Only the admin can do that")
             if method == "GET" and path == "/api/admin/users":
                 url, _, admin_acct = hub.admin_refresher()
-                return {"users": hub.accounts.users(), "invites": hub.accounts.invites(), "me": user,
+                users = [dict(u, avatar=avatar_version(hub.users_dir / u["name"])) for u in hub.accounts.users()]
+                return {"users": users, "invites": hub.accounts.invites(), "me": user,
                         "refresher": {"set": bool(url), "admin_account": admin_acct}}
             if method == "POST" and path == "/api/admin/user/refresher":
                 try:
@@ -576,7 +638,7 @@ def make_handler(hub, cfg, server_log):
                     if self.headers.get(HEADER) != HEADER_VALUE:            # CSRF: only the page's own requests
                         return self._send(403, {"error": "missing header"})
                     n = int(self.headers.get("Content-Length") or 0)
-                    if n > 65536:
+                    if n > (AVATAR_BODY_MAX if path == "/api/account/avatar" else 65536):
                         return self._send(413, {"error": "too large"})
                     raw = self.rfile.read(n) if n else b""
                     body = json.loads(raw or b"{}")
@@ -591,7 +653,27 @@ def make_handler(hub, cfg, server_log):
                 if not user:
                     return self._send(401, {"error": "Please sign in"})
                 if path == "/api/me":
-                    return self._send(200, {"user": user, "admin": hub.accounts.is_admin(user)})
+                    return self._send(200, {"user": user, "admin": hub.accounts.is_admin(user),
+                                            "avatar": avatar_version(hub.users_dir / user)})
+                if method == "GET" and path.startswith("/api/avatar/"):     # yours, or anyone's for the admin
+                    name = unquote(path[len("/api/avatar/"):])
+                    known = {u["name"] for u in hub.accounts.users()}      # only real account names reach the disk
+                    if name not in known or (name != user and not hub.accounts.is_admin(user)):
+                        return self._send(404, {"error": "no picture"})
+                    f = avatar_file(hub.users_dir / name)
+                    if not f or f.stat().st_size > AVATAR_MAX:
+                        return self._send(404, {"error": "no picture"})
+                    return self._send(200, f.read_bytes(), AVATAR_TYPES[f.suffix[1:]],
+                                      extra={"Cache-Control": "private, max-age=31536000"})   # the URL carries ?v=
+                if method == "POST" and path == "/api/account/avatar":
+                    folder = hub.users_dir / user
+                    if body.get("remove"):
+                        remove_avatar(folder)
+                        return self._send(200, {"avatar": 0})
+                    try:
+                        return self._send(200, {"avatar": save_avatar(folder, body.get("image"))})
+                    except ValueError as e:
+                        raise ApiError(400, str(e))
                 if method == "POST" and path == "/api/account/password":
                     if not hub.accounts.verify(user, body.get("current") or ""):
                         raise ApiError(400, "Your current password is wrong")

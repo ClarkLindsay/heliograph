@@ -146,6 +146,12 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
 .sigdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .syncing .sigdot{background:var(--sun);box-shadow:0 0 10px var(--sun);animation:morse 2.4s infinite}
 @keyframes morse{0%,8%{opacity:1}9%,16%{opacity:.15}17%,40%{opacity:1}41%,48%{opacity:.15}49%,57%{opacity:1}58%,100%{opacity:.15}}
+.av{display:inline-grid;place-items:center;flex:none;border-radius:50%;object-fit:cover;overflow:hidden;vertical-align:middle;
+ font-weight:700;color:#fff;text-shadow:0 1px 2px #0004;background:linear-gradient(135deg,var(--acc),var(--acc2));
+ box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px color-mix(in srgb,var(--sun) 70%,transparent)}
+.av.s26{width:26px;height:26px;font-size:12px}.av.s40{width:40px;height:40px;font-size:17px}.av.s96{width:96px;height:96px;font-size:40px;box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--sun),0 0 26px var(--sunglow)}
+#who .av{margin-right:2px}#mme .av{width:100%;height:100%;font-size:17px;box-shadow:none}
+.avrow{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 #mhead,#tabbar,#mmenu{display:none}
 @media(max-width:700px){
  body::before{background:var(--stars),radial-gradient(140% 30% at 50% 20%,var(--halo1),transparent 70%),radial-gradient(90% 26% at 100% 22%,var(--halo2),transparent 70%);
@@ -158,11 +164,11 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
   background:var(--glass);border:1px solid var(--glassline);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);
   box-shadow:var(--glassshadow);transition:transform .15s,box-shadow .2s}
  .glassbtn:hover{box-shadow:var(--glassshadow),0 0 0 1px #7d7bff66,0 0 18px #6c7bff55}.glassbtn:active{transform:scale(.93)}
- #mme{font-weight:700;font-size:17px;background:var(--grad);color:#fff;border-color:transparent;text-shadow:0 1px 2px #0004}
+ #mme{font-weight:700;font-size:17px;background:var(--grad);color:#fff;border-color:transparent;text-shadow:0 1px 2px #0004;overflow:hidden;padding:0}
  #mmenu.open{display:grid;position:fixed;z-index:12;top:calc(env(safe-area-inset-top,0px) + 74px);right:16px;min-width:210px;gap:2px;padding:8px;border-radius:20px;
   background:var(--glass);border:1px solid var(--glassline);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:var(--glassshadow);
   animation:pop .18s cubic-bezier(.2,.8,.2,1)}
- #mmenu .who{padding:8px 12px 10px;border-bottom:1px solid var(--glassline);margin-bottom:4px}
+ #mmenu .who{display:flex;gap:12px;align-items:center;padding:8px 12px 12px;border-bottom:1px solid var(--glassline);margin-bottom:4px}
  #mmenu button{all:unset;cursor:pointer;padding:10px 12px;border-radius:12px;font-weight:500}#mmenu button:hover{background:var(--tab)}#mmenu button.danger{color:var(--bad)}
  @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.96)}}
  main{padding:10px 16px calc(118px + env(safe-area-inset-bottom,0px))}
@@ -245,7 +251,21 @@ function account(){const m=$('#main'),tok=tabToken;
  const pwCard=h('div',{class:'card'},h('h3',{},'Your password'),h('p',{class:'small mut'},`Signed in as ${me.user}${me.admin?' (admin)':''}. Changing your password signs out your other devices.`),
   h('div',{class:'field'},h('label',{for:'pw-current'},'Current password'),cur),h('div',{class:'field'},h('label',{for:'pw-new'},'New password (8+ characters)'),nw),
   h('div',{class:'row'},h('span',{class:'grow'}),h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/account/password',{current:cur.value,new:nw.value});cur.value=nw.value='';note(pwOut,'Password changed.','good')}catch(e){note(pwOut,e.message,'bad')}}},'Change password')),pwOut);
- if(!me.admin){fill(m,pwCard);return}
+ const avOut=h('div'),avBox=h('div'),file=h('input',{type:'file',accept:'image/*',style:'display:none'});
+ const drawAv=()=>fill(avBox,avatarEl(me.user,me.avatar,96));drawAv();
+ const rmBtn=h('button',{class:'btn danger',style:me.avatar?'':'display:none',onclick:async()=>{try{me.avatar=(await api('/api/account/avatar',{remove:true})).avatar;drawAv();drawMe();rmBtn.style.display='none';note(avOut,'Picture removed.','good')}catch(e){note(avOut,e.message,'bad')}}},'Remove');
+ file.addEventListener('change',async()=>{const f=file.files[0];file.value='';if(!f)return;note(avOut,'Uploading…');
+  try{const url=URL.createObjectURL(f),img=new Image();img.src=url;
+   try{await img.decode()}catch(e){throw new Error('That picture couldn’t be read. Try a JPEG or PNG.')}finally{URL.revokeObjectURL(url)}
+   const n=256,c=document.createElement('canvas'),side=Math.min(img.naturalWidth,img.naturalHeight);c.width=c.height=n;   // a square from the middle, 256 px
+   const x=c.getContext('2d');x.fillStyle='#1c2232';x.fillRect(0,0,n,n);x.imageSmoothingQuality='high';
+   x.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,n,n);
+   me.avatar=(await api('/api/account/avatar',{image:c.toDataURL('image/jpeg',0.88)})).avatar;drawAv();drawMe();rmBtn.style.display='';note(avOut,'Picture saved.','good')}
+  catch(e){note(avOut,e.message,'bad')}});
+ const avCard=h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Profile picture'),
+  h('div',{class:'avrow',style:'margin-top:8px'},avBox,h('div',{class:'grow'},h('p',{class:'small mut',style:'margin:0 0 10px'},'Shown on your account button and menu. Cropped to a square from the middle.'),
+   h('div',{class:'row'},file,h('button',{class:'btn pri',onclick:()=>file.click()},'Choose picture…'),rmBtn))),avOut);
+ if(!me.admin){fill(m,avCard,pwCard);return}
  const users=h('div'),invs=h('div'),out=h('div'),code=h('div');
  const render=r=>{if(tok!==tabToken)return;
   const rf=r.refresher||{};
@@ -254,7 +274,7 @@ function account(){const m=$('#main'),tok=tabToken;
    return h('td',{},h('div',{class:'row'},i,h('button',{class:'btn small',onclick:async()=>{try{await api('/api/admin/user/refresher',{name:u.name,account:i.value.trim()});
     note(out,i.value.trim()?`${u.name} now uses refresher account '${i.value.trim().toLowerCase()}'. They log in to Goodreads in its noVNC window titled [ShelfSync: ${i.value.trim().toLowerCase()}].`:`${u.name} no longer uses your refresher.`,'good')}catch(e){note(out,e.message,'bad')}}},'Save')))};
   fill(users,h('table',{},h('tr',{},h('th',{},'User'),h('th',{},'Role'),h('th',{},'Since'),h('th',{title:'Which account on your Goodreads cookie refresher this user gets'},'Refresher account'),h('th',{})),
-   r.users.map(u=>h('tr',{},h('td',{},u.name),h('td',{},u.admin?'admin':'user'),h('td',{class:'small mut'},new Date(u.created*1000).toLocaleDateString()),refCell(u),
+   r.users.map(u=>h('tr',{},h('td',{},h('span',{class:'row',style:'flex-wrap:nowrap'},avatarEl(u.name,u.avatar,26),u.name)),h('td',{},u.admin?'admin':'user'),h('td',{class:'small mut'},new Date(u.created*1000).toLocaleDateString()),refCell(u),
     h('td',{style:'text-align:right'},u.name===r.me?null:delBtn(u.name))))),
    rf.set?h('p',{class:'small mut'},'Refresher account: a name from your cookie refresher’s ACCOUNTS list. Users without their own refresher get Goodreads cookies from yours, for that account only. Each user needs a different one, never yours.'):
    h('p',{class:'small mut'},'Set up a Goodreads cookie refresher in Settings → Goodreads to share it with other users.'));
@@ -268,7 +288,7 @@ function account(){const m=$('#main'),tok=tabToken;
    fill(code,h('div',{class:'msg good'},h('div',{},'New invite code (shown once; works once; expires in 7 days):'),h('div',{class:'row',style:'margin-top:6px'},c,
     h('button',{class:'btn small',onclick:async()=>{try{await navigator.clipboard.writeText(r.code);note(out,'Copied.','good')}catch(e){getSelection().selectAllChildren(c)}}},'Copy'))))}
   catch(e){note(out,e.message,'bad')}}},'Create invite code');
- fill(m,pwCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
+ fill(m,avCard,pwCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
   h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Invite codes'),h('div',{class:'row'},h('span',{class:'grow small mut'},'Give a code to someone you want to let in.'),mk),code,invs));
  api('/api/admin/users').then(render).catch(e=>note(out,e.message,'bad'))}
 function note(el,text,cls){el.replaceChildren(h('div',{class:'msg '+(cls||'')},text))}
@@ -698,6 +718,10 @@ function setCovers(on){try{on?localStorage.removeItem('heliograph-covers'):local
 document.documentElement.classList.toggle('nocovers',!coversOn());
 function coverEl(src,title,cls){cls=cls||'bthumb';const ph=()=>h('div',{class:cls+' ph','aria-hidden':'true'},(title||'?').trim().charAt(0).toUpperCase());if(!src)return ph();
  const i=h('img',{class:cls,src,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});i.addEventListener('error',()=>i.replaceWith(ph()),{once:true});return i}
+function avatarEl(name,v,size){const ini=()=>h('span',{class:'av s'+size,'aria-hidden':'true'},(name||'?').charAt(0).toUpperCase());if(!v)return ini();
+ const i=h('img',{class:'av s'+size,alt:'',src:`/api/avatar/${encodeURIComponent(name)}?v=${v}`});i.addEventListener('error',()=>i.replaceWith(ini()),{once:true});return i}
+function drawMe(){fill($('#who'),avatarEl(me.user,me.avatar,26),h('span',{class:'mut'},me.user),h('button',{class:'btn small',onclick:async()=>{try{await api('/auth/logout',{})}catch(e){}location.reload()}},'Sign out'));
+ fill($('#mme'),avatarEl(me.user,me.avatar,40))}
 function getTheme(){try{const t=localStorage.getItem('heliograph-theme');return t==='light'||t==='dark'?t:'system'}catch(e){return'system'}}
 function setTheme(t){try{t==='system'?localStorage.removeItem('heliograph-theme'):localStorage.setItem('heliograph-theme',t)}catch(e){}
  const r=document.documentElement;if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;
@@ -751,17 +775,17 @@ function drawMobile(t){const cur=MTABS.find(x=>x[0]===t);
  fill($('#tbcur'),svgI(cur?cur[2]:'account',24));
  setText($('#mtitle'),t==='dash'?greeting():t==='account'?(me.admin?'Users':'Account'):TITLES[t]||'');
  $('#msub').style.display=t==='dash'?'':'none';
- setText($('#mme'),(me.user||'?')[0].toUpperCase());$('#tabbar').classList.remove('collapsed');$('#mmenu').classList.remove('open')}
+$('#tabbar').classList.remove('collapsed');$('#mmenu').classList.remove('open')}
 {let lastY=0;addEventListener('scroll',()=>{const y=scrollY,d=y-lastY;if(Math.abs(d)<10)return;
   $('#tabbar').classList.toggle('collapsed',d>0&&y>140);lastY=y},{passive:true})}
 $('#tbcur').addEventListener('click',()=>$('#tabbar').classList.remove('collapsed'));
 $('#tbsearch').append(svgI('search',24));
 $('#tbsearch').addEventListener('click',()=>{setTab('books');scrollTo(0,0);setTimeout(()=>{const i=$('#main input[type=text]');if(i)i.focus()},60)});
 $('#mme').addEventListener('click',e=>{e.stopPropagation();const mm=$('#mmenu');if(mm.classList.toggle('open'))fill(mm,
-  h('div',{class:'who'},h('b',{},me.user||''),h('div',{class:'small mut'},me.admin?'Admin':'Signed in')),
+  h('div',{class:'who'},avatarEl(me.user,me.avatar,40),h('div',{},h('b',{},me.user||''),h('div',{class:'small mut'},me.admin?'Admin':'Signed in'))),
   h('button',{type:'button',role:'menuitem',onclick:()=>{setTab('account');scrollTo(0,0)}},me.admin?'Users & account':'Account'),
   h('button',{type:'button',role:'menuitem',onclick:()=>{setTab('settings');scrollTo(0,0)}},'Settings'),
   h('button',{type:'button',role:'menuitem',class:'danger',onclick:async()=>{try{await api('/auth/logout',{})}catch(x){}location.reload()}},'Sign out'))});
 addEventListener('click',e=>{const mm=$('#mmenu');if(mm.classList.contains('open')&&!mm.contains(e.target))mm.classList.remove('open')});
-api('/api/me').then(r=>{me=r;fill($('#who'),h('span',{class:'mut'},r.user),h('button',{class:'btn small',onclick:async()=>{try{await api('/auth/logout',{})}catch(e){}location.reload()}},'Sign out'));setTab('dash')}).catch(()=>setTab('dash'));
+api('/api/me').then(r=>{me=r;drawMe();setTab('dash')}).catch(()=>setTab('dash'));
 </script></body></html>

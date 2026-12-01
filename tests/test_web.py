@@ -104,7 +104,7 @@ def test_pages_security_and_status():
             code, body = call(srv, "GET", "/", cookie=""); assert code == 200 and b"/auth/login" in body            # sign-in page
             assert call(srv, "GET", "/api/status", cookie="")[0] == 401 and call(srv, "GET", "/api/status", cookie="forged")[0] == 401
             assert call(srv, "POST", "/api/sync", headers={"Content-Type": "application/json"})[0] == 403   # no CSRF header
-            assert call(srv, "GET", "/api/me")[1] == {"user": "alice", "admin": True}
+            assert call(srv, "GET", "/api/me")[1] == {"user": "alice", "admin": True, "avatar": 0}
             eng.run_once()
             code, st = call(srv, "GET", "/api/status")
             assert st["books"] == 2 and st["examined"] == 2 and st["services"][0]["key"] == "goodreads"
@@ -139,7 +139,7 @@ def test_accounts_invites_and_isolation():
             code, hdr = call(srv, "POST", "/auth/register", {"username": "Alice", "password": "alice-password"}, cookie="", raw_resp=True)
             assert code == 200 and "HttpOnly" in hdr["Set-Cookie"] and "SameSite=Lax" in hdr["Set-Cookie"]
             alice = session_of(hdr)
-            assert call(srv, "GET", "/api/me", cookie=alice)[1] == {"user": "alice", "admin": True}
+            assert call(srv, "GET", "/api/me", cookie=alice)[1] == {"user": "alice", "admin": True, "avatar": 0}
             # later sign-ups need an invite code, used once
             assert call(srv, "POST", "/auth/register", {"username": "bob", "password": "bob-password"}, cookie="")[0] == 400
             code, r = call(srv, "POST", "/api/admin/invite", {}, cookie=alice)
@@ -497,12 +497,54 @@ def test_bundled_fonts():
         assert used and used <= set(FONTS), (page, used)
 
 
+def test_profile_pictures():
+    """Upload, replace and remove a picture; only real images; yours, or anyone's for the admin."""
+    import base64
+    from heliograph.web import save_avatar, avatar_kind, AVATAR_MAX
+    jpg = b"\xff\xd8\xff\xe0" + b"\0" * 200
+    png = b"\x89PNG\r\n\x1a\n" + b"\0" * 200
+    url = lambda b, t="image/jpeg": f"data:{t};base64," + base64.b64encode(b).decode()
+    assert (avatar_kind(jpg), avatar_kind(png), avatar_kind(b"RIFF\0\0\0\0WEBPVP8 "), avatar_kind(b"<svg onload=x>")) == ("jpg", "png", "webp", None)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        for bad, why in ((url(b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>", "image/svg+xml"), "JPEG"),
+                         ("data:image/jpeg;base64,!!!not base64", "couldn't be read"),
+                         (url(b"\xff\xd8\xff" + b"\0" * (AVATAR_MAX + 1)), "too big")):
+            try:
+                save_avatar(tmp, bad); raise AssertionError("accepted " + why)
+            except ValueError as e:
+                assert why in str(e), e
+        hub, srv = make_hub(tmp)
+        try:
+            alice = session_of(call(srv, "POST", "/auth/register", {"username": "alice", "password": "alice-password"}, cookie="", raw_resp=True)[1])
+            code = call(srv, "POST", "/api/admin/invite", {}, cookie=alice)[1]["code"]
+            bob = session_of(call(srv, "POST", "/auth/register", {"username": "bob", "password": "bob-password", "code": code}, cookie="", raw_resp=True)[1])
+            assert call(srv, "GET", "/api/avatar/bob", cookie=bob)[0] == 404                        # none yet
+            code, r = call(srv, "POST", "/api/account/avatar", {"image": url(jpg)}, cookie=bob)
+            assert code == 200 and r["avatar"] > 0 and call(srv, "GET", "/api/me", cookie=bob)[1]["avatar"] == r["avatar"]
+            assert call(srv, "GET", "/api/avatar/bob", cookie=bob) == (200, jpg)
+            assert call(srv, "GET", "/api/avatar/bob", cookie=alice) == (200, jpg)                  # the admin sees everyone's
+            assert call(srv, "GET", "/api/avatar/alice", cookie=bob)[0] == 404                      # others don't
+            assert call(srv, "GET", "/api/avatar/..%2Fbob", cookie=alice)[0] == 404                 # only account names
+            assert call(srv, "GET", "/api/avatar/bob", cookie="")[0] == 401
+            users = {u["name"]: u for u in call(srv, "GET", "/api/admin/users", cookie=alice)[1]["users"]}
+            assert users["bob"]["avatar"] > 0 and users["alice"]["avatar"] == 0
+            call(srv, "POST", "/api/account/avatar", {"image": url(png, "image/png")}, cookie=bob)      # replacing: one file left
+            assert sorted(f.name for f in (hub.users_dir / "bob").glob("avatar.*")) == ["avatar.png"]
+            assert call(srv, "POST", "/api/account/avatar", {"image": url(b"GIF89a" + b"\0" * 50)}, cookie=bob)[0] == 400
+            big = {"image": "A" * 800_000}
+            assert call(srv, "POST", "/api/account/avatar", big, cookie=bob)[0] == 413              # the request itself is capped
+            assert call(srv, "POST", "/api/settings", {"x": "A" * 70_000}, cookie=bob)[0] == 413     # ...and other requests keep 64 KB
+            assert call(srv, "POST", "/api/account/avatar", {"remove": True}, cookie=bob) == (200, {"avatar": 0})
+            assert call(srv, "GET", "/api/avatar/bob", cookie=bob)[0] == 404 and not list((hub.users_dir / "bob").glob("avatar.*"))
+        finally:
+            srv.stop()
+
 if __name__ == "__main__":
     for t in (test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_this_machine_or_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_profile_pictures):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")

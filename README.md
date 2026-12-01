@@ -317,6 +317,8 @@ Nobody sees anyone else's.
 - **Users tab (admin):** lists accounts, deletes them (their data folder is kept aside on the server, not destroyed)
   and revokes unused codes. Everyone can change their own password under **Account**, which signs out their other
   devices.
+- **Profile pictures:** everyone can set one under **Account** (cropped to a square and shrunk to 256 px before it's
+  sent; JPEG, PNG or WebP). It's kept in that user's data folder, and only they and the admin can see it.
 - **Upgrading from 0.3 or earlier:** your existing settings, library and links are kept and handed to the first account
   you create. A copy of the old files stays in the data volume under `backup-before-0.4/`.
 - **Environment variables** (`HELIOGRAPH__…`) apply to the admin's settings only. Other users set theirs in the web UI.
