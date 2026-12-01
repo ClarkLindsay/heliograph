@@ -255,11 +255,10 @@ function account(){const m=$('#main'),tok=tabToken;
  const drawAv=()=>fill(avBox,avatarEl(me.user,me.avatar,96));drawAv();
  const rmBtn=h('button',{class:'btn danger',style:me.avatar?'':'display:none',onclick:async()=>{try{me.avatar=(await api('/api/account/avatar',{remove:true})).avatar;drawAv();drawMe();rmBtn.style.display='none';note(avOut,'Picture removed.','good')}catch(e){note(avOut,e.message,'bad')}}},'Remove');
  file.addEventListener('change',async()=>{const f=file.files[0];file.value='';if(!f)return;note(avOut,'Uploading…');
-  try{const url=URL.createObjectURL(f),img=new Image();img.src=url;
-   try{await img.decode()}catch(e){throw new Error('That picture couldn’t be read. Try a JPEG or PNG.')}finally{URL.revokeObjectURL(url)}
-   const n=256,c=document.createElement('canvas'),side=Math.min(img.naturalWidth,img.naturalHeight);c.width=c.height=n;   // a square from the middle, 256 px
+  try{const img=await readPicture(f),W=img.naturalWidth||img.width,H=img.naturalHeight||img.height;
+   const n=256,c=document.createElement('canvas'),side=Math.min(W,H);c.width=c.height=n;   // a square from the middle, 256 px
    const x=c.getContext('2d');x.fillStyle='#1c2232';x.fillRect(0,0,n,n);x.imageSmoothingQuality='high';
-   x.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,n,n);
+   x.drawImage(img,(W-side)/2,(H-side)/2,side,side,0,0,n,n);if(img.close)img.close();
    me.avatar=(await api('/api/account/avatar',{image:c.toDataURL('image/jpeg',0.88)})).avatar;drawAv();drawMe();rmBtn.style.display='';note(avOut,'Picture saved.','good')}
   catch(e){note(avOut,e.message,'bad')}});
  const avCard=h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Profile picture'),
@@ -718,6 +717,10 @@ function setCovers(on){try{on?localStorage.removeItem('heliograph-covers'):local
 document.documentElement.classList.toggle('nocovers',!coversOn());
 function coverEl(src,title,cls){cls=cls||'bthumb';const ph=()=>h('div',{class:cls+' ph','aria-hidden':'true'},(title||'?').trim().charAt(0).toUpperCase());if(!src)return ph();
  const i=h('img',{class:cls,src,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});i.addEventListener('error',()=>i.replaceWith(ph()),{once:true});return i}
+async function readPicture(f){const bad=()=>new Error('That picture couldn’t be read. Try a JPEG or PNG.');
+ if(window.createImageBitmap){try{return await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){}}   // no URL needed
+ const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(bad());r.readAsDataURL(f)});
+ const img=new Image();img.src=src;try{await img.decode()}catch(e){throw bad()}return img}   // data: is allowed by the CSP; blob: isn't
 function avatarEl(name,v,size){const ini=()=>h('span',{class:'av s'+size,'aria-hidden':'true'},(name||'?').charAt(0).toUpperCase());if(!v)return ini();
  const i=h('img',{class:'av s'+size,alt:'',src:`/api/avatar/${encodeURIComponent(name)}?v=${v}`});i.addEventListener('error',()=>i.replaceWith(ini()),{once:true});return i}
 function drawMe(){fill($('#who'),avatarEl(me.user,me.avatar,26),h('span',{class:'mut'},me.user),h('button',{class:'btn small',onclick:async()=>{try{await api('/auth/logout',{})}catch(e){}location.reload()}},'Sign out'));
