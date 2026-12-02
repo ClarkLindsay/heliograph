@@ -1,4 +1,4 @@
-<p align="center"><img src="heliograph/heliograph.svg" width="96" alt="Heliograph icon"></p>
+<p align="center"><img src="heliograph/logos/flash.svg" width="96" alt="Heliograph icon"></p>
 
 <h1 align="center">Heliograph</h1>
 
