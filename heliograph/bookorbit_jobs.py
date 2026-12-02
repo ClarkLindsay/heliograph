@@ -516,6 +516,9 @@ class BookOrbitJobs:
     def _bo_copy(self, client, b, bo, mine, guarded=True):
         n, title, locked = 0, bo.get("title") or b.title, set(bo.get("lockedFields") or [])
         # rating
+        # TODO: once https://github.com/bookorbit/bookorbit/issues/2451 is fixed (BookOrbit's Hardcover sync sends
+        # ratingExact, not the rounded whole star), copy half stars into BookOrbit via PATCH /books/:id/personal-rating
+        # (3.11.0+) instead of leaving the rating blank. Until then a half star here would go back to Hardcover rounded up.
         whole = b.rating is not None and float(b.rating) == int(b.rating) and 1 <= b.rating <= 5
         want = int(b.rating) if whole else None
         if b.rating and not whole and mine.get("rating_note") != b.rating:
