@@ -91,6 +91,33 @@ def save_avatar(folder, image):
     return avatar_version(folder)
 
 
+def ui_prefs(folder):
+    """Look-and-feel choices kept with the account (prefs.json in the user's folder), so every device and the
+    Home Screen app share them. Only known keys and values are ever stored."""
+    try:
+        d = json.loads((Path(folder) / "prefs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {"logo": d["logo"]} if isinstance(d, dict) and d.get("logo") in LOGO_KEYS else {}
+
+
+def set_ui_pref(folder, key, value):
+    import os
+    if key != "logo" or (value and value not in LOGO_KEYS):
+        raise ValueError("Unknown choice")
+    prefs = ui_prefs(folder)
+    if value:
+        prefs["logo"] = value
+    else:
+        prefs.pop("logo", None)
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / ".prefs.json.tmp"
+    tmp.write_text(json.dumps(prefs), encoding="utf-8")
+    os.replace(tmp, folder / "prefs.json")
+    return prefs
+
+
 def remove_avatar(folder):
     for ext in AVATAR_TYPES:
         (Path(folder) / f"avatar.{ext}").unlink(missing_ok=True)
@@ -674,7 +701,14 @@ def make_handler(hub, cfg, server_log):
                     return self._send(401, {"error": "Please sign in"})
                 if path == "/api/me":
                     return self._send(200, {"user": user, "admin": hub.accounts.is_admin(user),
-                                            "avatar": avatar_version(hub.users_dir / user)})
+                                            "avatar": avatar_version(hub.users_dir / user),
+                                            "logo": ui_prefs(hub.users_dir / user).get("logo", "")})
+                if method == "POST" and path == "/api/account/logo":       # Settings → Appearance → App icon
+                    try:
+                        prefs = set_ui_pref(hub.users_dir / user, "logo", str(body.get("logo") or ""))
+                    except ValueError as e:
+                        raise ApiError(400, str(e))
+                    return self._send(200, {"logo": prefs.get("logo", "")})
                 if method == "GET" and path.startswith("/api/avatar/"):     # yours, or anyone's for the admin
                     name = unquote(path[len("/api/avatar/"):])
                     known = {u["name"] for u in hub.accounts.users()}      # only real account names reach the disk

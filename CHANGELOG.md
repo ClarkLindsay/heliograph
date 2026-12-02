@@ -7,7 +7,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ### Added
 - **App icon choices:** six new logos in the signal-station look (Morse corona, Sync sun, Flash, Rising page,
   Signal H, Beacon) under **Settings → Appearance → App icon**, for the header, the browser tab and the home screen.
-  Kept per browser; **Default** stays the current icon (or your own `icons/heliograph.png`).
+  Saved with your account, so all your devices match; **Default** stays the current icon (or your own `icons/heliograph.png`).
 - **Book covers** on the Books tab and in Tools → BookOrbit, on by default (**Settings → Appearance → Book covers**
   turns them off). Hardcover covers come with your library, so they cost no extra requests; books already stored get
   theirs on first view, in one request per page. BookOrbit covers come from your BookOrbit, through Heliograph.

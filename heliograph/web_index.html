@@ -751,15 +751,17 @@ function setLogo(k){try{k?localStorage.setItem('heliograph-logo',k):localStorage
  put('link[rel="manifest"]',k?`/manifest.webmanifest?logo=${k}`:'/manifest.webmanifest');
  document.querySelectorAll('img[data-logo]').forEach(i=>i.src=k?`/logos/${k}.svg`:'/icons/heliograph')}
 function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-label':'Theme'});
- const pick=h('div',{class:'logos',role:'group','aria-label':'App icon'});
- const drawL=()=>{const cur=getLogo();pick.replaceChildren(...LOGOS.map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),title:l,onclick:()=>{setLogo(k);drawL()}},
+ const pick=h('div',{class:'logos',role:'group','aria-label':'App icon'}),logoOut=h('div');
+ const choose=async k=>{const was=getLogo();setLogo(k);drawL();          // saved with your account, so every device and the Home Screen app match
+  try{me.logo=(await api('/api/account/logo',{logo:k})).logo}catch(e){setLogo(was);drawL();note(logoOut,'Couldn’t save the icon: '+e.message,'bad')}};
+ const drawL=()=>{const cur=getLogo();pick.replaceChildren(...LOGOS.map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),title:l,onclick:()=>choose(k)},
   h('img',{src:k?`/logos/${k}.svg`:'/icons/heliograph',alt:'',width:44,height:44}),h('span',{},l))))};drawL();
  const draw=()=>{const cur=getTheme();seg.replaceChildren(...[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),onclick:()=>{setTheme(k);draw()}},l)))};draw();
  const cov=h('div',{class:'seg',role:'group','aria-label':'Book covers'});
  const drawC=()=>{const on=coversOn();cov.replaceChildren(...[[true,'On'],[false,'Off']].map(([v,l])=>h('button',{type:'button',class:on===v?'on':'','aria-pressed':String(on===v),onclick:()=>{setCovers(v);drawC()}},l)))};drawC();
  return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},'Appearance'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg),
   h('div',{class:'row',style:'margin-top:12px'},h('div',{class:'grow'},h('b',{},'Book covers'),h('div',{class:'small mut'},'On the Books tab and in Tools → BookOrbit.')),cov),
-  h('div',{style:'margin-top:14px'},h('b',{},'App icon'),h('div',{class:'small mut'},'The logo in the header and the browser tab. For your home screen, choose it before adding Heliograph there (already added? Remove it and add it again).'),pick))}
+  h('div',{style:'margin-top:14px'},h('b',{},'App icon'),h('div',{class:'small mut'},'The logo in the header and the browser tab, saved with your account so all your devices match. A phone keeps the home-screen icon it had when you added Heliograph there: to change that, remove it and add it again.'),pick,logoOut))}
 async function settings(){const m=$('#main');m.replaceChildren(appearanceCard(),h('p',{class:'mut'},'Loading…'));
  try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));const res=h('div');const inputs=[];
   const sec=s.sections.map(S=>h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('h3',{class:'grow'},S.label),
@@ -815,5 +817,5 @@ $('#mme').addEventListener('click',e=>{e.stopPropagation();const mm=$('#mmenu');
   h('button',{type:'button',role:'menuitem',onclick:()=>{setTab('settings');scrollTo(0,0)}},'Settings'),
   h('button',{type:'button',role:'menuitem',class:'danger',onclick:async()=>{try{await api('/auth/logout',{})}catch(x){}location.reload()}},'Sign out'))});
 addEventListener('click',e=>{const mm=$('#mmenu');if(mm.classList.contains('open')&&!mm.contains(e.target))mm.classList.remove('open')});
-api('/api/me').then(r=>{me=r;drawMe();setTab('dash')}).catch(()=>setTab('dash'));
+api('/api/me').then(r=>{me=r;if((r.logo||'')!==getLogo())setLogo(r.logo||'');drawMe();setTab('dash')}).catch(()=>setTab('dash'));   // the account's icon wins over this browser's copy
 </script></body></html>

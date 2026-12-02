@@ -104,7 +104,7 @@ def test_pages_security_and_status():
             code, body = call(srv, "GET", "/", cookie=""); assert code == 200 and b"/auth/login" in body            # sign-in page
             assert call(srv, "GET", "/api/status", cookie="")[0] == 401 and call(srv, "GET", "/api/status", cookie="forged")[0] == 401
             assert call(srv, "POST", "/api/sync", headers={"Content-Type": "application/json"})[0] == 403   # no CSRF header
-            assert call(srv, "GET", "/api/me")[1] == {"user": "alice", "admin": True, "avatar": 0}
+            assert call(srv, "GET", "/api/me")[1] == {"user": "alice", "admin": True, "avatar": 0, "logo": ""}
             eng.run_once()
             code, st = call(srv, "GET", "/api/status")
             assert st["books"] == 2 and st["examined"] == 2 and st["services"][0]["key"] == "goodreads"
@@ -139,7 +139,7 @@ def test_accounts_invites_and_isolation():
             code, hdr = call(srv, "POST", "/auth/register", {"username": "Alice", "password": "alice-password"}, cookie="", raw_resp=True)
             assert code == 200 and "HttpOnly" in hdr["Set-Cookie"] and "SameSite=Lax" in hdr["Set-Cookie"]
             alice = session_of(hdr)
-            assert call(srv, "GET", "/api/me", cookie=alice)[1] == {"user": "alice", "admin": True, "avatar": 0}
+            assert call(srv, "GET", "/api/me", cookie=alice)[1] == {"user": "alice", "admin": True, "avatar": 0, "logo": ""}
             # later sign-ups need an invite code, used once
             assert call(srv, "POST", "/auth/register", {"username": "bob", "password": "bob-password"}, cookie="")[0] == 400
             code, r = call(srv, "POST", "/api/admin/invite", {}, cookie=alice)
@@ -567,6 +567,14 @@ def test_profile_pictures():
             assert call(srv, "POST", "/api/settings", {"x": "A" * 70_000}, cookie=bob)[0] == 413     # ...and other requests keep 64 KB
             assert call(srv, "POST", "/api/account/avatar", {"remove": True}, cookie=bob) == (200, {"avatar": 0})
             assert call(srv, "GET", "/api/avatar/bob", cookie=bob)[0] == 404 and not list((hub.users_dir / "bob").glob("avatar.*"))
+            # the app icon is kept with the account: every device (and the Home Screen app) gets the same one
+            assert call(srv, "POST", "/api/account/logo", {"logo": "corona"}, cookie=bob) == (200, {"logo": "corona"})
+            assert call(srv, "GET", "/api/me", cookie=bob)[1]["logo"] == "corona"
+            assert call(srv, "GET", "/api/me", cookie=alice)[1]["logo"] == ""                         # each account its own
+            assert call(srv, "POST", "/api/account/logo", {"logo": "../evil"}, cookie=bob)[0] == 400
+            assert call(srv, "POST", "/api/account/logo", {"logo": ""}, cookie=bob) == (200, {"logo": ""})
+            assert call(srv, "GET", "/api/me", cookie=bob)[1]["logo"] == ""
+            assert call(srv, "POST", "/api/account/logo", {"logo": "beacon"}, cookie="")[0] == 401
         finally:
             srv.stop()
 
