@@ -1,5 +1,6 @@
-import logging, os, tempfile
+import logging, os, sys, tempfile
 from types import SimpleNamespace
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from heliograph.engine import Engine
 from heliograph.hardcover import Book, book_from_ub, image_url
