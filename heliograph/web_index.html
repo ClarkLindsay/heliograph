@@ -5,6 +5,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Heliograph">
+<script>(function(){var k;try{k=localStorage.getItem("heliograph-logo")}catch(e){}if(!/^(corona|sync|flash|page|signal-h|beacon)$/.test(k||""))return;var s=function(q,v){var e=document.querySelector(q);if(e)e.setAttribute("href",v)};s('link[rel="icon"]',"/logos/"+k+".svg");s('link[rel="apple-touch-icon"]',"/logos/"+k+"-180.png");s('link[rel="manifest"]',"/manifest.webmanifest?logo="+k);document.addEventListener("DOMContentLoaded",function(){document.querySelectorAll("img[data-logo]").forEach(function(i){i.src="/logos/"+k+".svg"})})})()</script>
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef0f4"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c0f16">
 <script>(function(){var t;try{t=localStorage.getItem("heliograph-theme")}catch(e){}if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=t==="dark"?"#0c0f16":"#eef0f4"})}})()</script>
 <style>@font-face{font-family:"Space Grotesk";src:url(/fonts/space-grotesk.woff2) format("woff2");font-weight:300 700;font-style:normal;font-display:swap}
@@ -116,6 +117,11 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .seg button{border:1px solid transparent;background:none;color:var(--mut);font:inherit;padding:5px 14px;border-radius:7px;cursor:pointer;transition:color .15s,background .15s,box-shadow .15s}
 .seg button:hover{color:var(--fg);background:var(--tab)}
 .seg button.on{color:var(--fg);background:linear-gradient(135deg,var(--tabon1),var(--tabon2));border-color:#7d7bff66;box-shadow:0 0 12px #6c7bff33}
+.logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px;margin-top:10px}
+.logos button{display:grid;justify-items:center;gap:6px;padding:10px 6px;min-height:44px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);color:var(--mut);font:inherit;font-size:13px;line-height:1.2;text-align:center;cursor:pointer;transition:border-color .15s,color .15s,box-shadow .15s}
+.logos button:hover{color:var(--fg);border-color:color-mix(in srgb,var(--sun) 55%,var(--line2))}
+.logos button.on{color:var(--fg);border-color:var(--sun);box-shadow:0 0 0 1px var(--sun),0 0 14px var(--sunglow)}
+.logos img{width:44px;height:44px;border-radius:10px;display:block}
 .prog{margin:8px 0}.more{text-align:center}
 @media(max-width:700px){.field{grid-template-columns:1fr}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 18px;margin:12px 0}
@@ -219,7 +225,7 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<header><img src="/icons/heliograph" width="26" height="26" alt="" style="border-radius:6px"><h1>Heliograph</h1><nav id="nav"></nav><span class="grow"></span><span id="top" class="mut small"></span><span id="who" class="row small"></span></header>
+<header><img data-logo src="/icons/heliograph" width="26" height="26" alt="" style="border-radius:6px"><h1>Heliograph</h1><nav id="nav"></nav><span class="grow"></span><span id="top" class="mut small"></span><span id="who" class="row small"></span></header>
 <div id="mhead"><div class="grow"><div id="mtitle"></div><div id="msub" class="mut small"></div></div><button id="mme" class="glassbtn" type="button" aria-label="Account" aria-haspopup="menu"></button></div><div id="mmenu" role="menu"></div><main id="main"></main><nav id="tabbar" aria-label="Tabs"><div class="tb-full" id="tbfull"></div><div class="tb-mini"><button class="glassbtn" id="tbcur" type="button" aria-label="Show tabs"></button><button class="glassbtn" id="tbsearch" type="button" aria-label="Search books"></button></div></nav><div id="modal"></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -737,12 +743,23 @@ function getTheme(){try{const t=localStorage.getItem('heliograph-theme');return 
 function setTheme(t){try{t==='system'?localStorage.removeItem('heliograph-theme'):localStorage.setItem('heliograph-theme',t)}catch(e){}
  const r=document.documentElement;if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;
  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.content=t==='system'?(m.media.includes('dark')?'#0c0f16':'#eef0f4'):(t==='dark'?'#0c0f16':'#eef0f4'))}
+const LOGOS=[['','Default'],['corona','Morse corona'],['sync','Sync sun'],['flash','Flash'],['page','Rising page'],['signal-h','Signal H'],['beacon','Beacon']];
+function getLogo(){try{const k=localStorage.getItem('heliograph-logo')||'';return LOGOS.some(l=>l[0]===k)?k:''}catch(e){return''}}
+function setLogo(k){try{k?localStorage.setItem('heliograph-logo',k):localStorage.removeItem('heliograph-logo')}catch(e){}
+ const put=(q,v)=>{const e=document.querySelector(q);if(e)e.setAttribute('href',v)};
+ put('link[rel="icon"]',k?`/logos/${k}.svg`:'/icons/heliograph');put('link[rel="apple-touch-icon"]',k?`/logos/${k}-180.png`:'/apple-touch-icon.png');
+ put('link[rel="manifest"]',k?`/manifest.webmanifest?logo=${k}`:'/manifest.webmanifest');
+ document.querySelectorAll('img[data-logo]').forEach(i=>i.src=k?`/logos/${k}.svg`:'/icons/heliograph')}
 function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-label':'Theme'});
+ const pick=h('div',{class:'logos',role:'group','aria-label':'App icon'});
+ const drawL=()=>{const cur=getLogo();pick.replaceChildren(...LOGOS.map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),title:l,onclick:()=>{setLogo(k);drawL()}},
+  h('img',{src:k?`/logos/${k}.svg`:'/icons/heliograph',alt:'',width:44,height:44}),h('span',{},l))))};drawL();
  const draw=()=>{const cur=getTheme();seg.replaceChildren(...[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),onclick:()=>{setTheme(k);draw()}},l)))};draw();
  const cov=h('div',{class:'seg',role:'group','aria-label':'Book covers'});
  const drawC=()=>{const on=coversOn();cov.replaceChildren(...[[true,'On'],[false,'Off']].map(([v,l])=>h('button',{type:'button',class:on===v?'on':'','aria-pressed':String(on===v),onclick:()=>{setCovers(v);drawC()}},l)))};drawC();
  return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},'Appearance'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg),
-  h('div',{class:'row',style:'margin-top:12px'},h('div',{class:'grow'},h('b',{},'Book covers'),h('div',{class:'small mut'},'On the Books tab and in Tools → BookOrbit.')),cov))}
+  h('div',{class:'row',style:'margin-top:12px'},h('div',{class:'grow'},h('b',{},'Book covers'),h('div',{class:'small mut'},'On the Books tab and in Tools → BookOrbit.')),cov),
+  h('div',{style:'margin-top:14px'},h('b',{},'App icon'),h('div',{class:'small mut'},'The logo in the header and the browser tab. For your home screen, choose it before adding Heliograph there (already added? Remove it and add it again).'),pick))}
 async function settings(){const m=$('#main');m.replaceChildren(appearanceCard(),h('p',{class:'mut'},'Loading…'));
  try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));const res=h('div');const inputs=[];
   const sec=s.sections.map(S=>h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('h3',{class:'grow'},S.label),

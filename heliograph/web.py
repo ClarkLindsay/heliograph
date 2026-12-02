@@ -18,10 +18,21 @@ APP_ICON_KEY = "heliograph"          # icons/heliograph.png (or .svg/.webp/.jpg)
 FALLBACK_ICON = Path(__file__).with_name("heliograph.svg").read_bytes()   # built-in app icon / favicon
 TOUCH_ICON = Path(__file__).with_name("apple-touch-icon.png").read_bytes()  # 180 px, square: iOS rounds the corners
 ICON_512 = Path(__file__).with_name("icon-512.png").read_bytes()
-MANIFEST = json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_url": "/", "display": "standalone",
+def manifest(small="/apple-touch-icon.png", large="/icon-512.png"):
+    return json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_url": "/", "display": "standalone",
                        "background_color": "#0c0f16", "theme_color": "#0c0f16",
-                       "icons": [{"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
-                                 {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}).encode()
+                       "icons": [{"src": small, "sizes": "180x180", "type": "image/png"},
+                                 {"src": large, "sizes": "512x512", "type": "image/png"}]}).encode()
+
+
+MANIFEST = manifest()
+# The built-in logo choices (Settings → Appearance → App icon; drawn by tools/make_logos.mjs). Served from this
+# fixed table, never from a path built from the request. Each browser keeps its own choice.
+LOGOS = {}
+for _f in Path(__file__).with_name("logos").glob("*.*"):
+    if _f.suffix in (".svg", ".png"):
+        LOGOS[_f.name] = (_f.read_bytes(), "image/svg+xml" if _f.suffix == ".svg" else "image/png")
+LOGO_KEYS = sorted(n[:-4] for n in LOGOS if n.endswith(".svg"))
 # App icons are served without the web password: iOS and Android fetch them for the Home Screen without sending it,
 # and they reveal nothing. Everything else still needs the password.
 # ---- profile pictures: avatar.<ext> in the user's folder. The page shrinks them to 256 px before uploading.
@@ -612,6 +623,10 @@ def make_handler(hub, cfg, server_log):
 
         def _public_icon(self, path):
             if path == "/manifest.webmanifest":
+                logo = (parse_qs(urlparse(self.path).query).get("logo") or [""])[0]
+                if logo in LOGO_KEYS:                     # the icon this browser chose in Settings
+                    return self._send(200, manifest(f"/logos/{logo}-180.png", f"/logos/{logo}-512.png"),
+                                      "application/manifest+json")
                 return self._send(200, MANIFEST, "application/manifest+json")
             custom = APP_DIR / "icons" / f"{APP_ICON_KEY}.png"            # your own icon, if you've added one
             if custom.is_file() and custom.stat().st_size < 5_000_000:
@@ -628,6 +643,11 @@ def make_handler(hub, cfg, server_log):
                     return self._icon(APP_ICON_KEY)
                 if method == "GET" and path.startswith("/icons/"):
                     return self._icon(path[len("/icons/"):])
+                if method == "GET" and path.startswith("/logos/"):         # public, like the app icons
+                    logo = LOGOS.get(path[len("/logos/"):])
+                    if not logo:
+                        return self._send(404, {"error": "no such logo"})
+                    return self._send(200, logo[0], logo[1], extra={"Cache-Control": "public, max-age=604800"})
                 if method == "GET" and path.startswith("/fonts/"):         # public: the sign-in page uses them too
                     font = FONTS.get(path[len("/fonts/"):])
                     if not font:

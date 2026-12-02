@@ -497,6 +497,37 @@ def test_bundled_fonts():
         assert used and used <= set(FONTS), (page, used)
 
 
+def test_logo_choices():
+    """Every logo the pages offer ships with an SVG and both home-screen PNGs, served without signing in."""
+    import http.client, re
+    from pathlib import Path
+    from heliograph.web import LOGOS, LOGO_KEYS
+    pkg = Path(__file__).resolve().parent.parent / "heliograph"
+    page = (pkg / "web_index.html").read_text(encoding="utf-8")
+    offered = set(re.findall(r"\['([a-z-]+)','[^']+'\]", page.split("const LOGOS=")[1].split(";")[0]))
+    head = set(re.search(r"\^\(([a-z|-]+)\)\$", page).group(1).split("|"))
+    login = set(re.search(r"\^\(([a-z|-]+)\)\$", (pkg / "web_login.html").read_text(encoding="utf-8")).group(1).split("|"))
+    assert offered == head == login == set(LOGO_KEYS) and len(LOGO_KEYS) == 6, (offered, head, login, LOGO_KEYS)
+    for k in LOGO_KEYS:
+        assert LOGOS[f"{k}.svg"][0].startswith(b"<svg") and b"script" not in LOGOS[f"{k}.svg"][0]
+        for n in (180, 512):
+            assert LOGOS[f"{k}-{n}.png"][0][:8] == b"\x89PNG\r\n\x1a\n"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            def get(path):
+                c = http.client.HTTPConnection("127.0.0.1", srv.port)
+                c.request("GET", path); r = c.getresponse(); return r.status, r.getheader("Content-Type"), r.read()
+            assert get("/logos/corona.svg")[:2] == (200, "image/svg+xml")
+            assert get("/logos/page-180.png")[:2] == (200, "image/png")
+            assert get("/logos/../web.py")[0] == 404 and get("/logos/nope.svg")[0] == 404
+            st, _, body = get("/manifest.webmanifest?logo=beacon")
+            assert st == 200 and json.loads(body)["icons"][0]["src"] == "/logos/beacon-180.png"
+            assert json.loads(get("/manifest.webmanifest?logo=../x")[2])["icons"][0]["src"] == "/apple-touch-icon.png"
+        finally:
+            srv.stop()
+
+
 def test_profile_pictures():
     """Upload, replace and remove a picture; only real images; yours, or anyone's for the admin."""
     import base64
@@ -569,7 +600,7 @@ if __name__ == "__main__":
               test_first_account_needs_this_machine_or_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_profile_pictures, test_open_on_fable_redirects):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")
