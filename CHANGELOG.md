@@ -5,9 +5,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## 0.7.0 (2026-12-02)
 
 ### Added
-- **App icon choices:** six new logos in the signal-station look (Morse corona, Sync sun, Flash, Rising page,
-  Signal H, Beacon) under **Settings → Appearance → App icon**, for the header, the browser tab and the home screen.
-  Saved with your account, so all your devices match; **Default** stays the current icon (or your own `icons/heliograph.png`).
+- **A new icon, and a choice of icons:** Heliograph's icon is now **Flash**, a gold sun sending a Morse beam. Under
+  **Settings → Appearance → App icon** you can pick another instead (Classic, the icon until now, or Morse corona,
+  Sync sun, Rising page, Signal H or Beacon) for the header, the browser tab and the home screen. Saved with your
+  account, so all your devices match. Your own `icons/heliograph.png` still replaces the default.
 - **Book covers** on the Books tab and in Tools → BookOrbit, on by default (**Settings → Appearance → Book covers**
   turns them off). Hardcover covers come with your library, so they cost no extra requests; books already stored get
   theirs on first view, in one request per page. BookOrbit covers come from your BookOrbit, through Heliograph.
@@ -27,6 +28,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   is busy it asks again, and if it still can't you see Fable's error rather than "no page". A book Fable no longer
   has (it sometimes replaces an entry with a new one) says so, and to link it again with *Find edition…*. Pasting a
   Fable link for a book with no ISBN (they end in a Fable code instead) now links it too.
+- **An upload that's too big** now gets a clear "too large" message instead of a broken connection on Linux servers.
 
 ### Changed
 - **New look:** light and dark themes to match BookOrbit's, with neon blue and purple accents, glowing highlights on

@@ -64,6 +64,8 @@ for (const key of Object.keys(marks)) {
   writeFileSync(join(out, `${key}.svg`), svg(key, true));
   square[key] = svg(key, false);
 }
+// Flash is Heliograph's built-in icon (DEFAULT_LOGO in web.py). logos/classic.* is the icon from before 0.7.0, kept as is.
+writeFileSync(join(out, "..", "heliograph.svg"), svg("flash", true));
 // A page that draws each square logo onto canvases and prints them as PNG data URLs, for save_logo_pngs.py
 writeFileSync(join(here, "logos-render.html"), `<!doctype html><meta charset="utf-8"><body><pre id="out"></pre><script>
 const L=${JSON.stringify(square)};(async()=>{const o=[];for(const [k,s] of Object.entries(L)){for(const n of [180,512]){

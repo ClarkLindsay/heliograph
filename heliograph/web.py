@@ -32,7 +32,8 @@ LOGOS = {}
 for _f in Path(__file__).with_name("logos").glob("*.*"):
     if _f.suffix in (".svg", ".png"):
         LOGOS[_f.name] = (_f.read_bytes(), "image/svg+xml" if _f.suffix == ".svg" else "image/png")
-LOGO_KEYS = sorted(n[:-4] for n in LOGOS if n.endswith(".svg"))
+DEFAULT_LOGO = "flash"               # the built-in icon (heliograph.svg, apple-touch-icon.png, icon-512.png are copies)
+LOGO_KEYS = sorted(n[:-4] for n in LOGOS if n.endswith(".svg") and n[:-4] != DEFAULT_LOGO)   # the other choices
 # App icons are served without the web password: iOS and Android fetch them for the Home Screen without sending it,
 # and they reveal nothing. Everything else still needs the password.
 # ---- profile pictures: avatar.<ext> in the user's folder. The page shrinks them to 256 px before uploading.
@@ -686,7 +687,16 @@ def make_handler(hub, cfg, server_log):
                         return self._send(403, {"error": "missing header"})
                     n = int(self.headers.get("Content-Length") or 0)
                     if n > (AVATAR_BODY_MAX if path == "/api/account/avatar" else 65536):
-                        return self._send(413, {"error": "too large"})
+                        # Read (and drop) a moderately oversized body first: replying while the sender is still
+                        # sending breaks its connection on Linux, and the page would see no message at all.
+                        self.close_connection = True
+                        left = n if n <= 2_000_000 else 0
+                        while left > 0:
+                            chunk = self.rfile.read(min(left, 65536))
+                            if not chunk:
+                                break
+                            left -= len(chunk)
+                        return self._send(413, {"error": "too large"}, extra={"Connection": "close"})
                     raw = self.rfile.read(n) if n else b""
                     body = json.loads(raw or b"{}")
                 if path.startswith("/auth/"):

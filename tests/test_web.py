@@ -507,7 +507,10 @@ def test_logo_choices():
     offered = set(re.findall(r"\['([a-z-]+)','[^']+'\]", page.split("const LOGOS=")[1].split(";")[0]))
     head = set(re.search(r"\^\(([a-z|-]+)\)\$", page).group(1).split("|"))
     login = set(re.search(r"\^\(([a-z|-]+)\)\$", (pkg / "web_login.html").read_text(encoding="utf-8")).group(1).split("|"))
-    assert offered == head == login == set(LOGO_KEYS) and len(LOGO_KEYS) == 6, (offered, head, login, LOGO_KEYS)
+    assert offered == head == login == set(LOGO_KEYS) and len(LOGO_KEYS) == 6 and "classic" in LOGO_KEYS, (offered, head, login, LOGO_KEYS)
+    from heliograph.web import DEFAULT_LOGO, FALLBACK_ICON, TOUCH_ICON, ICON_512
+    assert DEFAULT_LOGO not in LOGO_KEYS and FALLBACK_ICON == LOGOS[f"{DEFAULT_LOGO}.svg"][0]      # Default is Flash
+    assert TOUCH_ICON == LOGOS[f"{DEFAULT_LOGO}-180.png"][0] and ICON_512 == LOGOS[f"{DEFAULT_LOGO}-512.png"][0]
     for k in LOGO_KEYS:
         assert LOGOS[f"{k}.svg"][0].startswith(b"<svg") and b"script" not in LOGOS[f"{k}.svg"][0]
         for n in (180, 512):

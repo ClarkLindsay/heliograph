@@ -294,11 +294,12 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
   - **Service logos (optional, local only):** put files named like `goodreads.png` (`.svg`, `.png`, `.webp` or `.jpg`)
     in the `icons/` folder next to `docker-compose.yml`. The keys are `hardcover`, `goodreads`, `storygraph`, `fable`,
     `pagebound` and `librarything`.
-  - **App icon choices:** **Settings → Appearance → App icon** offers six built-in logos (Morse corona, Sync sun,
-    Flash, Rising page, Signal H and Beacon) for the header, the browser tab and the home screen. The choice is saved
+  - **App icon choices:** Heliograph's icon is **Flash**. **Settings → Appearance → App icon** offers six others
+    (Classic, the icon before 0.7.0, plus Morse corona, Sync sun, Rising page, Signal H and Beacon) for the header,
+    the browser tab and the home screen. The choice is saved
     with your account, so every device and the Home Screen app match. A phone keeps the home-screen icon it had when
     Heliograph was added there: to change it, remove it and add it again. `tools/make_logos.mjs` draws them.
-  - **Your own app icon / favicon:** add `icons/heliograph.png` to replace the built-in Heliograph icon. It's what
+  - **Your own app icon / favicon:** add `icons/heliograph.png` to replace the built-in Flash icon. It's what
     **Default** shows.
 
   The `icons/` folder is gitignored, so logos you add are never committed.
