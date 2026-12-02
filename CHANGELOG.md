@@ -2,7 +2,7 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
-## Unreleased
+## 0.7.0 (2026-12-02)
 
 ### Added
 - **App icon choices:** six new logos in the signal-station look (Morse corona, Sync sun, Flash, Rising page,
