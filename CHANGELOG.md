@@ -2,6 +2,13 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
+## Unreleased
+
+### Changed
+- **The desktop looks like the phone app:** the starry background, frosted-glass header and cards, rounded pill
+  buttons, a tab bar with icons, a large page title (the greeting on the Dashboard) and books listed as cards. The
+  layout stays made for a wide screen.
+
 ## 0.7.0 (2026-12-02)
 
 ### Added
