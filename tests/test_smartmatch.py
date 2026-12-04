@@ -205,9 +205,30 @@ def test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits()
                                                                                         # volume; two books want G7
 
 
+
+def test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_is():
+    """Real case: Link everything searched up "Storm Front" on StoryGraph while "Stormfront" sat on your shelves."""
+    import tempfile
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, p, hc, Book = _engine(tmp, {})
+        p.library = lambda: [{"id": "S1", "title": "Planet Funny: How Comedy Ruined Everything", "authors": ["Ken Jennings"]},
+                             {"id": "S2", "title": "The Deerslayer (Dover Thrift Editions)", "authors": ["James Fenimore Cooper"]},
+                             {"id": "S3", "title": "Mine (Series, #1)", "authors": ["Y"]}]
+        for ub, title, a, rid, manual in ((1, "Planet funny", "Ken Jennings", "OTHER1", 0),
+                                          (2, "The Deerslayer", "James Fenimore Cooper", "PICKED", 1),
+                                          (3, "Elsewhere", "Z", "OTHER3", 0), (4, "Mine", "Y", "S3", 0)):
+            eng.state.upsert_book(Book(ub, title, authors=[a], status="read"), 0)
+            eng.state.save_link(ub, "storygraph", remote_id=rid, manual=manual, remote_pages=99)
+        assert eng.link_from_libraries([p]) == {"Svc": 1}
+        got = {ub: eng.state.link(ub, "storygraph")["remote_id"] for ub in (1, 2, 3, 4)}
+        assert got == {1: "S1", 2: "PICKED", 3: "OTHER3", 4: "S3"}   # yours by hand stays; nothing fits Elsewhere
+        assert eng.state.link(1, "storygraph")["remote_pages"] is None and eng.state.link(4, "storygraph")["remote_pages"] == 99
+
+
 ALL = [test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons, test_learning_from_your_choices_is_bounded,
        test_helpers, test_engine_searches_again_suggests_and_learns, test_unlinked_books_are_linked_to_the_entries_on_your_shelves,
-       test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits]
+       test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits,
+       test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_is]
 
 if __name__ == "__main__":
     for t in ALL:

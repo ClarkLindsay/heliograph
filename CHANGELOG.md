@@ -9,6 +9,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   subtitle or series tag ("The Sunlit Man (Cosmere)", "Planet Funny: How Comedy Ruined Everything"), as long as it's
   the only entry on your shelves that fits and no other book wants it. Before, such books fell through to a search
   in Link everything, which could link another edition than the one you'd shelved.
+- **A book linked to an edition that isn't on your shelves** (Link everything's search could pick one) moves to
+  the entry that is, when one fits by the same rules, whenever Link everything or the editions check reads your
+  shelves. Books you linked by hand are left as they are.
 - **Authors with initials** match however they're written: "TJ Klune" and "T.J. Klune", "JRR Tolkien" and
   "J. R. R. Tolkien".
 - **Owned and favorites lists:** a book a service won't mark is tried again after 6 hours instead of every cycle.
