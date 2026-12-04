@@ -318,6 +318,29 @@ def test_editions_check_counts_errors_apart_and_leaves_a_failing_service():
         assert job["message"].startswith("Done: every checked edition is fine") and "Fake: 6 not checked" in job["message"]
 
 
+def test_link_everything_links_recorded_books_and_sends_nothing():
+    import time as _t
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)                                       # baseline: books are only recorded
+        for i in range(1, 5):
+            hc.lib[i] = Book(i, f"Book {i}", authors=["A"], status="read", isbn13=f"978000000000{i}")
+        eng.run_once()
+        assert all(not eng.state.link(i, "goodreads")["remote_id"] for i in range(1, 5))
+        eng.state.save_link(4, "goodreads", link_failed_at=_t.time())      # failed a minute ago: still tried
+        p.library = lambda: [{"id": "S1", "title": "Book 1", "authors": ["A"], "isbn": "9780000000001"}]
+        p.find = lambda b, i=True, t=True: Match("R" + str(b.ub_id), 300) if b.ub_id != 3 else None
+        eng.start_link_all()
+        for _ in range(200):
+            if not eng.link_job["running"]: break
+            _t.sleep(0.02)
+        job = eng.link_job
+        assert eng.state.link(1, "goodreads")["remote_id"] == "S1"            # from your shelf
+        assert eng.state.link(2, "goodreads")["remote_id"] == "R2"            # by a search
+        assert eng.state.link(4, "goodreads")["remote_id"] == "R4"
+        assert not eng.state.link(3, "goodreads")["remote_id"]
+        assert job["linked"] == {"Fake": 3} and job["nomatch"] == {"Fake": 1} and p.calls == []
+
+
 def test_books_removed_from_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
@@ -497,6 +520,6 @@ if __name__ == "__main__":
     for t in (test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
               test_steps_and_throttle, test_import_all_and_want_filter, test_new_service_gets_own_baseline,
               test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled, test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
-              test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
+              test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service, test_link_everything_links_recorded_books_and_sends_nothing, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
         t()
     print("engine tests passed")

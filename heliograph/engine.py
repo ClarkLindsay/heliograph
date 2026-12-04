@@ -52,6 +52,7 @@ class Engine(BookOrbitJobs):
                        "result": "not run yet", "next_run": 0}
         self.job = {"running": False}
         self.ed_job = {"running": False}
+        self.link_job = {"running": False}
         self.dates_job = {"running": False}
         self._bo_init()
         self.job_entries, self.job_results = [], []
@@ -1024,6 +1025,63 @@ class Engine(BookOrbitJobs):
                        "services": [p.label for p in provs]}
         threading.Thread(target=self._edition_worker, args=(provs, bool(fix)), daemon=True, name="editions").start()
         return self.ed_job
+
+    def start_link_all(self):
+        """Tools → Link everything: every book not linked on an enabled service gets linked (your shelves there first,
+        then a search per book). Links only: nothing is sent to the services."""
+        if self.link_job.get("running"):
+            raise ValueError("Linking is already running")
+        provs = [p for p in self.providers if p.enabled]
+        if not provs:
+            raise ValueError("No services are enabled")
+        self.link_job = {"running": True, "done": 0, "total": 0, "message": "Starting…", "started": time.time(),
+                         "linked": {}, "nomatch": {}, "unchecked": {}}
+        threading.Thread(target=self._link_all_worker, args=(provs,), daemon=True, name="link-all").start()
+        return self.link_job
+
+    def _link_all_worker(self, provs):
+        job = self.link_job
+        try:
+            linked = {k: v for k, v in self.link_from_libraries(provs, job).items() if v}
+            todo = []
+            for p in provs:
+                for b in self.state.books():
+                    l = self.state.link(b.ub_id, p.key)
+                    if b.status and not l["remote_id"] and not l["skip"]:
+                        todo.append((b, p, l))
+            job["total"] = len(todo)
+            nomatch, unchecked, streak, stopped = {}, {}, {}, set()
+            for b, p, l in todo:
+                job["done"] += 1
+                if p.key in stopped:
+                    unchecked[p.label] = unchecked.get(p.label, 0) + 1
+                    continue
+                job["message"] = f"{p.label}: searching for '{b.title}'"
+                try:
+                    with self.busy(p.key, timeout=600, why="linking everything"):
+                        m = self._link(p, b, dict(l, link_failed_at=0), time.time())    # asked for: no 6-hour wait
+                    streak[p.key] = 0
+                    bucket = linked if m else nomatch
+                    bucket[p.label] = bucket.get(p.label, 0) + 1
+                except Exception as e:
+                    unchecked[p.label] = unchecked.get(p.label, 0) + 1
+                    streak[p.key] = streak.get(p.key, 0) + 1
+                    self.log.warning("Link everything: %s, '%s': %s", p.label, b.title, str(e)[:150])
+                    if streak[p.key] >= 3:
+                        stopped.add(p.key)
+                        self.log.warning("Link everything: %s failed 3 books in a row; skipping its other books this run", p.label)
+                job.update(linked=dict(linked), nomatch=dict(nomatch), unchecked=dict(unchecked))
+            job.update(linked=linked, nomatch=nomatch, unchecked=unchecked)
+            n = sum(linked.values())
+            job["message"] = (f"Done: linked {n} book(s)" if n else "Done: nothing new to link") + \
+                ("".join(f" · {k}: {v} not found" for k, v in nomatch.items())) + \
+                ("".join(f" · {k}: {v} not tried" for k, v in unchecked.items())) + (" (run it again later)" if unchecked else "")
+            self.log.info("Link everything: %s", job["message"])
+        except Exception as e:
+            self.log.error("Link everything failed: %s", e)
+            job["message"] = f"Failed: {e}"
+        finally:
+            job.update(running=False, finished=time.time())
 
     def link_from_libraries(self, providers=None, job=None):
         """Books recorded at the first run have no link: read your shelves on each service and link every such book

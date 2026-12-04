@@ -89,7 +89,9 @@ pre{font-family:var(--mono);line-height:1.6;background:var(--pre);border:1px sol
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 7px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--mut);font:500 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.09em}
 tr{transition:background .12s,box-shadow .12s}
-tr.book{cursor:pointer}tr.book:hover,tr:has(td):hover{background:linear-gradient(90deg,var(--rowh1),var(--rowh2) 60%,transparent);box-shadow:inset 3px 0 0 var(--acc2)}
+tr.book{cursor:pointer}
+/* row highlights only with a real pointer: a phone's tap "hovers" whatever ends up under your finger (after closing a book, the row above) */
+@media(hover:hover){tr.book:hover,tr:has(td):hover{background:linear-gradient(90deg,var(--rowh1),var(--rowh2) 60%,transparent);box-shadow:inset 3px 0 0 var(--acc2)}}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;margin:1px 3px 1px 0;border:1px solid var(--line2);color:var(--grey);background:var(--chipbg)}
 .chip.linked{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent);background:color-mix(in srgb,var(--ok) 8%,transparent);box-shadow:0 0 8px color-mix(in srgb,var(--ok) 18%,transparent)}
 .flag{color:var(--bad);text-shadow:0 0 8px #ff5d7a66}
@@ -131,7 +133,7 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .bthumb{width:44px;height:66px;object-fit:cover;border-radius:5px;flex:none;background:var(--card2);box-shadow:0 2px 8px #0005,0 0 0 1px var(--line);transition:transform .2s,box-shadow .2s}
 .bthumb.ph{display:grid;place-items:center;font:700 19px/1 var(--ui);color:#fff;text-shadow:0 1px 3px #0006;
  background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}
-tr:hover .bthumb,.cand:hover>.bthumb{transform:scale(1.05) rotate(-1deg);box-shadow:0 6px 18px -4px #000a,0 0 16px #6c5cff66}
+@media(hover:hover){tr:hover .bthumb,.cand:hover>.bthumb{transform:scale(1.05) rotate(-1deg);box-shadow:0 6px 18px -4px #000a,0 0 16px #6c5cff66}}
 .nocovers .bthumb{display:none}
 .shelf{display:flex;align-items:flex-start;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;padding:6px 2px 14px;margin:0 0 6px;scrollbar-width:thin}
 .rb{flex:0 0 124px;scroll-snap-align:start;cursor:pointer;border-radius:12px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left}
@@ -193,8 +195,8 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
  tbody td:only-child{border-radius:16px}
  th{border-bottom:0;padding-bottom:0}
  tr.book:hover,tr:has(td):hover{background:none;box-shadow:none}
- tbody tr:hover td{background:color-mix(in srgb,var(--acc2) 6%,var(--glass2));border-color:#7d7bff55}
- tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--acc2)}
+ @media(hover:hover){tbody tr:hover td{background:color-mix(in srgb,var(--acc2) 6%,var(--glass2));border-color:#7d7bff55}
+  tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--acc2)}}
 }
 @media(max-width:700px){
  body::before{background:var(--stars),radial-gradient(140% 30% at 50% 20%,var(--halo1),transparent 70%),radial-gradient(90% 26% at 100% 22%,var(--halo2),transparent 70%);
@@ -245,7 +247,7 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
  tbody tr{position:relative;margin-bottom:10px;padding:12px 14px;border-radius:18px;background:var(--glass2);border:1px solid var(--glassline);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:hidden}
  td{border:0;padding:3px 0}
- tr.book:hover,tr:has(td):hover{box-shadow:inset 3px 0 0 var(--acc2),0 0 0 1px #7d7bff55,0 8px 24px -10px #6c5cff77}
+ @media(hover:hover){tr.book:hover,tr:has(td):hover{box-shadow:inset 3px 0 0 var(--acc2),0 0 0 1px #7d7bff55,0 8px 24px -10px #6c5cff77}}
  .modal{align-items:flex-end;padding:0}
  .sheet{border-radius:26px 26px 0 0;max-height:92vh;overflow:auto;padding:22px 18px calc(20px + env(safe-area-inset-bottom,0px));animation:sheetup .32s cubic-bezier(.2,.8,.2,1)}
  .sheet::before{content:"";display:block;width:40px;height:5px;border-radius:9px;background:var(--line2);margin:-10px auto 14px}
@@ -393,7 +395,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
 let toolSub='cleanup',toolMount=null;
 function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'margin-bottom:12px;gap:6px'}),body=h('div');
  const SECT=[['cleanup','Hardcover cleanup','Run once after importing from Goodreads: start dates and editions in your Hardcover library.'],
-             ['editions','Linked editions','Check that every book is linked to the right edition on your services.'],
+             ['editions','Linked editions','Link every book on your services, and check each is linked to the right edition.'],
              ['bookorbit','BookOrbit','Only if you use BookOrbit: the right Hardcover book and edition for every BookOrbit book.'],
              ['log','Log','What Heliograph has been doing, newest at the bottom. It updates as you watch.']];
  const cur=SECT.find(x=>x[0]===toolSub)||SECT[0];
@@ -424,10 +426,16 @@ function editionsTool(){const m=toolMount,tok=tabToken,u={sig:''};
    try{await api('/api/editions',{fix});setTimeout(()=>tok===tabToken&&refresh(),300)}catch(e){note(u.edOut,e.message,'bad')}};
  u.edCheck=h('button',{class:'btn',onclick:edGo(false)},'Check editions');
  u.edFix=h('button',{class:'btn pri',style:'display:none',onclick:edGo(true)},'Fix them');
- fill(m,h('div',{class:'card'},h('h3',{},'Linked editions'),
+ u.lkMsg=h('div',{class:'small'});u.lkOut=h('div');
+ u.lkGo=h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/link-all',{});setTimeout(()=>tok===tabToken&&refresh(),300)}catch(e){note(u.lkOut,e.message,'bad')}}},'Link everything');
+ fill(m,h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Link everything'),
+   h('p',{class:'small mut'},'Links every book that isn’t linked yet on each service you sync to, such as books still marked “recorded”. It looks on your shelves there first, then searches the service for the rest. Only links: nothing is sent to the services. Books it can’t find stay unlinked; link those by hand from the Books tab.'),
+   h('div',{class:'row'},h('span',{class:'grow'},u.lkMsg),u.lkGo),u.lkOut),
+  h('div',{class:'card'},h('h3',{},'Linked editions'),
    h('p',{class:'small mut'},'First links every book that isn’t linked yet (books recorded at the first run) to the entry already on your shelves there, then finds books on an audiobook or another-language edition (see Settings → Preferred edition language) and moves them to the right one. “Check editions” only looks. “Fix them” relinks; on StoryGraph it moves your entry with its dates and rating, elsewhere it sends the current status to the new edition. Works for StoryGraph, Goodreads and Fable: Pagebound and LibraryThing don’t say which edition is which.'),
    h('div',{class:'row'},h('span',{class:'grow'},u.edMsg),u.edCheck,u.edFix),u.edOut,u.edList));
- async function refresh(){const ej=await api('/api/editions');if(tok!==tabToken)return 8000;
+ async function refresh(){const [ej,lj]=await Promise.all([api('/api/editions'),api('/api/link-all')]);if(tok!==tabToken)return 8000;
+  u.lkGo.disabled=!!lj.running;setText(u.lkMsg,lj.started?(lj.message||'')+(lj.running&&lj.total?` · ${lj.done}/${lj.total}`:''):'');
   u.edCheck.disabled=!!ej.running;u.edFix.disabled=!!ej.running;
   setText(u.edMsg,ej.started?`${ej.message||''} · ${ej.done}/${ej.total} checked`+(ej.linked&&Object.keys(ej.linked).length?' · newly linked: '+Object.entries(ej.linked).map(([k,v])=>k+' '+v).join(', '):''):'');
   const fixable=(ej.items||[]).filter(i=>i.new&&!/^fixed/.test(i.result||''));
@@ -441,7 +449,7 @@ function editionsTool(){const m=toolMount,tok=tabToken,u={sig:''};
    un.length?h('div',{class:'card',style:'margin-top:12px'},h('h3',{},`Couldn’t check (${un.reduce((s,[,n])=>s+n,0)})`),
     h('p',{class:'small mut'},un.map(([l,n])=>`${l}: ${n} book(s)`).join(' · ')+'. The service refused or stopped answering partway, so these weren’t checked and nothing was changed. Run the check again later.'),
     errs.length?h('details',{},h('summary',{class:'small'},`The errors (${errs.length})`),errs.map(row)):null):null)}
-  return ej.running?2000:8000}
+  return ej.running||lj.running?2000:8000}
  loop(async()=>{try{return await refresh()}catch(e){note(u.edOut,e.message,'bad');return 8000}},tok)}
 
 function hardcoverTab(){const m=toolMount||$('#main'),tok=tabToken,u={};
