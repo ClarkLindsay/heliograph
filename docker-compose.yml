@@ -56,8 +56,7 @@ services:
       # HELIOGRAPH__librarything__password: ""
       # HELIOGRAPH__librarything__read_collection_id: "0"       # 0 = "Your library"; 5 = "Read but unowned"
       # HELIOGRAPH__web__password: "<paste output of: docker compose run --rm heliograph python -m heliograph --hash-password>"
-      #                       # optional setup code: lets you create the first (admin) account from another device
-      # HELIOGRAPH__web__allowed_hosts: "books.example.com"   # host names treated like localhost for the first account
+      #                       # optional: works as the setup code for the first (admin) account (pre-0.4 installs)
       # HELIOGRAPH__web__enabled: "true"
       # HELIOGRAPH__common__poll_interval_minutes: "5"
       # HELIOGRAPH__common__initial_sync: "baseline"            # or import_all

@@ -89,7 +89,7 @@ def setup(tmp):
     lib = lambda name: [Book(1, "Dune", authors=["Frank Herbert"], status="reading", pages=50, total_pages=400),
                         Book(2, "Emma", authors=["Jane Austen"], status="read", rating=4)] if name == "alice" else []
     hub, srv = make_hub(tmp, books=lib)
-    hub.register("alice", "alice-password", local=True)
+    hub.register("alice", "alice-password", code=hub.setup_code())
     srv.cookie = hub.accounts.new_session("alice")
     rt = hub.runtime("alice")
     srv.cfg_path = rt.dir / "config.json"
@@ -177,9 +177,10 @@ def test_accounts_invites_and_isolation():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hub, srv = make_hub(tmp, books=books)
         try:
-            # first account: from this machine (Host 127.0.0.1) it becomes the admin
+            # first account: with the setup code from the log it becomes the admin
             assert call(srv, "GET", "/auth/state", cookie="")[1]["first_run"] is True
-            code, hdr = call(srv, "POST", "/auth/register", {"username": "Alice", "password": "alice-password"}, cookie="", raw_resp=True)
+            code, hdr = call(srv, "POST", "/auth/register", {"username": "Alice", "password": "alice-password",
+                                                             "code": hub.setup_code()}, cookie="", raw_resp=True)
             assert code == 200 and "HttpOnly" in hdr["Set-Cookie"] and "SameSite=Lax" in hdr["Set-Cookie"]
             alice = session_of(hdr)
             assert call(srv, "GET", "/api/me", cookie=alice)[1] == {"user": "alice", "admin": True, "avatar": 0, "logo": ""}
@@ -229,7 +230,7 @@ def test_sharing_the_admins_cookie_refresher():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hub, srv = make_hub(tmp)
         try:
-            hub.register("alice", "alice-password", local=True); alice = hub.accounts.new_session("alice")
+            hub.register("alice", "alice-password", code=hub.setup_code()); alice = hub.accounts.new_session("alice")
             for n in ("bob", "carol"):
                 hub.register(n, n + "-password", code=hub.accounts.create_invite("alice"))
             bob = hub.accounts.new_session("bob")
@@ -255,21 +256,32 @@ def test_sharing_the_admins_cookie_refresher():
             srv.stop()
 
 
-def test_first_account_needs_this_machine_or_the_setup_code():
+def test_first_account_needs_the_setup_code():
+    """Only someone who can read the server's log (or knows the pre-0.4 web password) can claim the install. A Host
+    header saying "localhost" proves nothing: anyone can send one."""
     from heliograph.crypto import hash_password
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hub, srv = make_hub(tmp, setup_password=hash_password("old-web-password"))
         try:
-            st = call(srv, "GET", "/auth/state", cookie="", host="books.example.com")[1]
-            assert st["first_run"] and st["setup_code"] and not st["local"]
+            st = call(srv, "GET", "/auth/state", cookie="")[1]
+            assert st["first_run"] and st["old_password"] and "local" not in st
             body = {"username": "me", "password": "a-long-password"}
-            assert call(srv, "POST", "/auth/register", body, cookie="", host="books.example.com")[0] == 400       # from outside
-            assert call(srv, "POST", "/auth/register", dict(body, code="guess"), cookie="", host="books.example.com")[0] == 400
-            code, r = call(srv, "POST", "/auth/register", dict(body, code="old-web-password"), cookie="", host="books.example.com")
-            assert code == 200 and r == {"user": "me", "admin": True}
+            assert call(srv, "POST", "/auth/register", body, cookie="", host="localhost")[0] == 400   # "this machine"
+            assert call(srv, "POST", "/auth/register", dict(body, code="guess"), cookie="")[0] == 400
+            code1 = hub.setup_code(); assert code1 == hub.setup_code() and len(code1) == 11       # stable until used
+            code, r = call(srv, "POST", "/auth/register", dict(body, code=code1.lower().replace("-", " ")), cookie="")
+            assert code == 200 and r == {"user": "me", "admin": True}                             # typed loosely is fine
             assert call(srv, "GET", "/auth/state", cookie="")[1]["first_run"] is False
+            assert hub.setup_code() is None                                                       # used: gone
+            assert call(srv, "POST", "/auth/register", dict(body, username="you", code=code1), cookie="")[0] == 400
         finally:
             srv.stop()
+        hub2, srv2 = make_hub(tmp + "-2", setup_password=hash_password("old-web-password"))
+        try:
+            code, r = call(srv2, "POST", "/auth/register", dict(body, code="old-web-password"), cookie="")
+            assert code == 200 and r["admin"]                                                     # the pre-0.4 password
+        finally:
+            srv2.stop()
 
 
 def test_existing_data_moves_to_the_first_account():
@@ -283,7 +295,7 @@ def test_existing_data_moves_to_the_first_account():
         hub.start(run_loops=False)
         assert not os.path.exists(os.path.join(tmp, "config.json")) and hub.runtime(OWNER) is not None
         assert os.path.exists(os.path.join(tmp, "backup-before-0.4", "state.db"))
-        hub.register("clark", "clark-password", local=True)
+        hub.register("clark", "clark-password", code=hub.setup_code())
         rt = hub.runtime("clark")
         assert rt.config["common"]["poll_interval_minutes"] == 7 and rt.state.link(1, "goodreads")["remote_id"] == "77"
         assert hub.runtime(OWNER) is None and not (hub.users_dir / OWNER).exists()
@@ -592,7 +604,7 @@ def test_profile_pictures():
                 assert why in str(e), e
         hub, srv = make_hub(tmp)
         try:
-            alice = session_of(call(srv, "POST", "/auth/register", {"username": "alice", "password": "alice-password"}, cookie="", raw_resp=True)[1])
+            alice = session_of(call(srv, "POST", "/auth/register", {"username": "alice", "password": "alice-password", "code": hub.setup_code()}, cookie="", raw_resp=True)[1])
             code = call(srv, "POST", "/api/admin/invite", {}, cookie=alice)[1]["code"]
             bob = session_of(call(srv, "POST", "/auth/register", {"username": "bob", "password": "bob-password", "code": code}, cookie="", raw_resp=True)[1])
             assert call(srv, "GET", "/api/avatar/bob", cookie=bob)[0] == 404                        # none yet
@@ -651,7 +663,7 @@ def test_open_on_fable_redirects():
 
 if __name__ == "__main__":
     for t in (test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
-              test_first_account_needs_this_machine_or_the_setup_code, test_existing_data_moves_to_the_first_account,
+              test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
               test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions):

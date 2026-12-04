@@ -218,12 +218,23 @@ class Fable(Provider):
             raise ProviderError(f"Fable: couldn't read your review (HTTP {code})")
         return state
 
+    def _all_lists(self):
+        """Every list on your account (shelves and your own lists), however many pages."""
+        out, offset = [], 0
+        for _ in range(200):                                 # a bound, should Fable ever keep saying "next"
+            code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists?limit=50&offset={offset}&media_type=book")
+            if code != 200 or not isinstance(d, dict) or "results" not in d:
+                raise ProviderError(f"Fable: could not load your lists (HTTP {code})")
+            page = d["results"] or []
+            out += page
+            if not d.get("next") or len(page) < 50:
+                break
+            offset += 50
+        return out
+
     def _list_ids(self):
         if self._lists is None:
-            code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists?limit=20&offset=0&media_type=book")
-            if code != 200 or not d or "results" not in d:
-                raise ProviderError(f"Fable: could not load shelves (HTTP {code})")
-            self._lists = {l["system_type"]: l["id"] for l in d["results"]
+            self._lists = {l["system_type"]: l["id"] for l in self._all_lists()
                            if l.get("type") == "system" and l.get("system_type")}
         return self._lists
 
@@ -282,10 +293,7 @@ class Fable(Provider):
     FAVORITES = "favorites"
 
     def _favorites_list(self):
-        code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists?limit=50&offset=0&media_type=book")
-        if code != 200 or not d or "results" not in d:
-            raise ProviderError(f"Fable: could not load your lists (HTTP {code})")
-        return next((l["id"] for l in d["results"] if (l.get("name") or "").strip().lower() == self.FAVORITES), None)
+        return next((l["id"] for l in self._all_lists() if (l.get("name") or "").strip().lower() == self.FAVORITES), None)
 
     def _on_list(self, lid, remote_id):
         offset = 0

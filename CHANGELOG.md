@@ -4,6 +4,13 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Security
+- **Creating the first account needs a setup code** from Heliograph's log (`docker logs heliograph`, the line with
+  "Setup code"). There's a new one at every start until the first account exists, and it works once. Before, opening
+  Heliograph as `localhost` was enough, but that came from the request's Host header, which anyone who could reach
+  the port could fake. Your pre-0.4 web password still works as the setup code; `HELIOGRAPH__web__allowed_hosts` is
+  no longer used.
+
 ### Added
 - **About** card at the bottom of Settings: the Heliograph version and the Goodreads cookie refresher's, each with the
   latest version on GitHub (checked at most every 6 hours). The refresher's running version shows once its `/health`
@@ -46,6 +53,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **About card**: says a newer version is out only when it really is newer (not for a build ahead of the latest
   release).
 - **BookOrbit** libraries are read to the end even if BookOrbit doesn't send a total.
+- **Fable** reads every page of your lists when looking for its shelves and your Favorites list (it read the first
+  20 and 50).
+- **LibraryThing** doesn't add a reading row for a finish date it already has on an earlier read.
 - **Robustness**: a malformed ISBN, an error page in place of JSON (Fable/Pagebound sign-in, Pagebound waking up),
   a bad number or a non-object body sent to the web API (now a 400, not a server error), and two threads updating the
   same link at once no longer cause errors or lost changes. Links in the web UI only ever open web addresses.

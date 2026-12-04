@@ -49,7 +49,7 @@ DEFAULTS = {
         "enabled": True,
         "port": 8080,
         "password": "",              # optional; enables HTTP Basic auth (any username)
-        "allowed_hosts": "",         # extra Host names accepted when no password is set (comma separated)
+        "allowed_hosts": "",         # unused since 0.9.0 (the first account needs the setup code from the log)
     },
     "common": {
         "poll_interval_minutes": 5,

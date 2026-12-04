@@ -316,10 +316,10 @@ One Heliograph can sync several people. Each **account** has its own:
 
 Nobody sees anyone else's.
 
-- **The first account** becomes the **admin**. Create it from the machine running Heliograph: open
-  <http://localhost:8080>, or another name listed in `HELIOGRAPH__web__allowed_hosts`. That way nobody who finds your
-  address first can claim the install. If you set a web password before 0.4 (`HELIOGRAPH__web__password`), you can
-  instead enter it as the **setup code** from anywhere.
+- **The first account** becomes the **admin**. Creating it needs the **setup code** that Heliograph prints in its
+  log while it has no accounts (`docker logs heliograph`, look for "Setup code"; a new one at every start, used
+  once). That way nobody who finds your address first can claim the install. If you set a web password before 0.4
+  (`HELIOGRAPH__web__password`), it works as the setup code too.
 - **More people:** as admin, open **Users → Create invite code** and give the code to the person you want to let in.
   They register on the sign-in page with it. Each code works once and expires after 7 days.
 - **Users tab (admin):** lists accounts, deletes them (their data folder is kept aside on the server, not destroyed)
@@ -677,7 +677,7 @@ Compose builds the image locally and gives it the same name, so nothing is pulle
 | Symptom | Fix |
 |---|---|
 | `port is already allocated` / `Only one usage of each socket address` | [Change the web UI port](#changing-the-web-ui-port). |
-| Can't create the first account ("open Heliograph at localhost…") | Open it at `http://localhost:<port>` on the machine running it, enter your old web password as the setup code, or add your host name to `HELIOGRAPH__web__allowed_hosts`. |
+| Can't create the first account ("Enter the setup code…") | Copy the setup code from the log (`docker logs heliograph`, the line with "Setup code"). It changes at every restart, so use the latest one. Your pre-0.4 web password works too. |
 | Someone needs an account | As admin: **Users → Create invite code**, and give them the code. |
 | Forgot your password | On the server: `docker compose exec -it heliograph python -m heliograph --reset-password NAME`, then `docker compose restart`. |
 | Goodreads: WAF / signed-out errors | Refresh the cookie, or set up the [cookie refresher](#goodreads-cookie-refresher). |

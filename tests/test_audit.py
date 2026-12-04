@@ -145,11 +145,44 @@ def test_save_link_keeps_both_of_two_threads_changes():
         assert l["remote_id"] == "R" and l["error"] == "x" and l["remote_pages"] == 300
 
 
+def test_fable_reads_every_page_of_your_lists():
+    from heliograph.config import Config
+    from heliograph.providers.fable import Fable
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        p = Fable(Config(os.path.join(tmp, "c.json")), LOG)
+        p._uid = lambda: "U"
+        lists = [{"id": f"L{i}", "name": f"List {i}", "type": "user"} for i in range(120)]
+        lists[70] = {"id": "FAV", "name": "Favorites", "type": "user"}
+        lists[110] = {"id": "S", "type": "system", "system_type": "finished"}
+        def req(path, *a, **kw):
+            off = int(path.split("offset=")[1].split("&")[0])
+            return 200, {"results": lists[off:off + 50], "next": "more" if off + 50 < len(lists) else None}
+        p._req = req
+        assert p._favorites_list() == "FAV" and p._list_ids() == {"finished": "S"}
+
+
+def test_librarything_doesnt_add_a_finish_date_it_already_has():
+    from heliograph.config import Config
+    from heliograph.providers.librarything import LibraryThing
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        p = LibraryThing(Config(os.path.join(tmp, "c.json")), LOG)
+        saved = []
+        rows = [{"started": "2024-01-01", "finished": "2024-02-01"}, {"started": "", "finished": "2025-05-05"}]
+        p._reading_date_rows = lambda w, c, u: [dict(r) for r in rows]
+        p._save_reading_date_rows = lambda w, c, u, r: saved.append(r)
+        st = {"book_id": "1", "id": "2", "usernum": "9"}
+        p._finish_read(st, "2024-02-01")                    # an earlier read, not the last row
+        assert saved == []
+        p._finish_read(st, "2026-12-01")
+        assert saved[-1][-1] == {"started": "", "finished": "2026-12-01"} and len(saved[-1]) == 3
+
+
 ALL = [test_isbn_forms_ignores_malformed_isbns, test_volume_words_inside_other_words_are_not_volumes,
        test_same_isbn_in_its_other_form_counts, test_hydrate_many_fetches_editions_in_batches,
        test_a_busy_service_is_not_backed_off_for_hours, test_fable_isbn_lookup_needs_that_isbn,
        test_goodreads_isbn_search_fallback_checks_the_isbn, test_web_rejects_bad_input_with_400,
-       test_about_only_says_newer_when_it_is, test_save_link_keeps_both_of_two_threads_changes]
+       test_about_only_says_newer_when_it_is, test_save_link_keeps_both_of_two_threads_changes,
+       test_fable_reads_every_page_of_your_lists, test_librarything_doesnt_add_a_finish_date_it_already_has]
 
 if __name__ == "__main__":
     for t in ALL:

@@ -4,7 +4,7 @@ config.json (settings and secrets), state.db, import logs and log file, and thei
 Before 0.4 there was one user, with config.json and state.db straight in <data>. On first start those are moved to
 users/.owner/ (a copy is kept in backup-before-0.4/) and keep syncing there until the first account is created; that
 account becomes the admin and takes the data over."""
-import logging, shutil, sys, threading, time
+import hmac, logging, re, secrets, shutil, sys, threading, time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from .accounts import Accounts, AccountError, clean_name
@@ -14,6 +14,7 @@ from .engine import Engine
 from .providers import build
 from .state import State
 
+SETUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"     # no 0/O or 1/I: read off a log, typed by hand
 OWNER = ".owner"            # the pre-0.4 data, waiting for the first account
 LEGACY_FILES = ("config.json", "state.db", "imports")
 FMT = "%(asctime)s %(levelname)s %(message)s"
@@ -60,6 +61,7 @@ class Hub:
         self.factory, self.heartbeat = factory, heartbeat
         self.runtimes, self.lock = {}, threading.RLock()
         self._stop, self._loops = threading.Event(), True
+        self._setup = None
 
     # ---- start-up
     def migrate_legacy(self):
@@ -87,6 +89,7 @@ class Hub:
             names.append(OWNER)
         for n in names:
             self._open(n, run_loops)
+        self.setup_code()                                    # no account yet: print the code for the first one
         if run_loops:
             threading.Thread(target=self._watch, daemon=True, name="hub").start()
 
@@ -145,6 +148,25 @@ class Hub:
     def has_legacy_data(self):
         return (self.users_dir / OWNER).exists()
 
+    def setup_code(self):
+        """The one-time code that creating the first account needs, printed in the log (only someone who can read the
+        server's log can claim the install). A new one at every start; none once an account exists."""
+        with self.lock:
+            if not self.first_run():
+                self._setup = None
+                return None
+            if not self._setup:
+                raw = "".join(secrets.choice(SETUP_ALPHABET) for _ in range(10))
+                self._setup = f"{raw[:5]}-{raw[5:]}"
+                self.log.warning("No accounts yet. Setup code for creating the first (admin) account: %s "
+                                 "(a new one each start; used once)", self._setup)
+            return self._setup
+
+    def _setup_ok(self, code):
+        want = self.setup_code()
+        given = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+        return bool(want and given) and hmac.compare_digest(given, want.replace("-", ""))
+
     def setup_code_hash(self):
         """The pre-0.4 web password (HELIOGRAPH__web__password), if set: it proves you own this install."""
         return (self.server["web"].get("password") or "").strip()
@@ -181,10 +203,9 @@ class Hub:
         self.accounts.set_refresher_account(name, account, admin_acct or "default")
 
     # ---- accounts
-    def register(self, name, password, code="", local=False):
-        """Create an account. The first one becomes the admin (and gets the pre-0.4 data); it needs the request to
-        come from this computer (localhost / allowed hosts) or the old web password as setup code. Later ones need
-        an invite code from the admin."""
+    def register(self, name, password, code=""):
+        """Create an account. The first one becomes the admin (and gets the pre-0.4 data); it needs the setup code
+        from the server's log (or the pre-0.4 web password). Later ones need an invite code from the admin."""
         name = clean_name(name)
         if name == OWNER.strip("."):
             raise AccountError("That username is reserved")
@@ -192,10 +213,9 @@ class Hub:
             first = self.first_run()
             if first:
                 pw = self.setup_code_hash()
-                if not local and not (pw and code and verify_password(code.strip(), pw)):
-                    raise AccountError("To create the first account, open Heliograph at http://localhost:<port> on the "
-                                       "machine running it" + (", or enter your current web password as the setup code"
-                                                               if pw else ", or add this host name to HELIOGRAPH__web__allowed_hosts"))
+                if not (self._setup_ok(code) or (pw and code and verify_password(code.strip(), pw))):
+                    raise AccountError("Enter the setup code from Heliograph's log (docker logs heliograph)"
+                                       + (", or your pre-0.4 web password" if pw else ""))
                 self.accounts.check_password(password)
             else:
                 if self.accounts.exists(name):
@@ -204,6 +224,7 @@ class Hub:
                 if not self.accounts.take_invite(code):
                     raise AccountError("That invite code isn't valid (they work once and expire after 7 days)")
             self.accounts.create_user(name, password, admin=first)
+            self._setup = None                               # used: gone
             owner = self.runtimes.pop(OWNER, None)
             if first and owner:                                  # hand the existing data to the new admin
                 owner.stop.set()

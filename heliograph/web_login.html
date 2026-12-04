@@ -60,9 +60,9 @@ async function post(path,body){const r=await fetch(path,{method:'POST',headers:{
 function say(t,bad){$('out').innerHTML='';if(!t)return;const d=document.createElement('div');d.className='msg'+(bad?' bad':'');d.textContent=t;$('out').append(d)}
 function setMode(m){mode=m;$('t-in').classList.toggle('on',m==='in');$('t-up').classList.toggle('on',m==='up');
  const up=m==='up';$('p2w').hidden=!up;$('p').autocomplete=up?'new-password':'current-password';$('go').textContent=up?(st.first_run?'Create admin account':'Create account'):'Sign in';
- const needCode=up&&!(st.first_run&&st.local);$('cw').hidden=!needCode;$('cl').textContent=st.first_run?'Setup code (your current web password)':'Invite code';
+ $('cw').hidden=!up;$('cl').textContent=st.first_run?'Setup code':'Invite code';
  const intro=up&&st.first_run?(st.existing_data?'This is the first account: it becomes the admin and gets your existing Heliograph settings and library.':'This is the first account: it becomes the admin.')
-  +(st.local?'':st.setup_code?' To prove you own this install, enter the web password you used before as the setup code.':' Open Heliograph at http://localhost:<port> on the machine running it to create it.'):up?'You need an invite code from the person who runs this Heliograph.':'';
+  +' To prove you run this install, enter the setup code from Heliograph's log (docker logs heliograph; a new one each start)'+(st.old_password?', or the web password you used before 0.4.':'.'):up?'You need an invite code from the person who runs this Heliograph.':'';
  $('intro').textContent=intro;$('intro').hidden=!intro;say('')}
 $('t-in').onclick=()=>setMode('in');$('t-up').onclick=()=>setMode('up');
 $('f').addEventListener('submit',async e=>{e.preventDefault();const u=$('u').value.trim(),p=$('p').value;

@@ -131,7 +131,6 @@ ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", 
               "jpeg": "image/jpeg", "gif": "image/gif"}
 HEADER = "X-Requested-With"
 HEADER_VALUE = "heliograph-ui"
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
 STATUS_ORDER = {"reading": 0, "paused": 1, "want": 2, "read": 3, "dnf": 4}
 
 # section -> (label, [(key, label, kind)])   kind: str | secret | bool | int | choice:a,b
@@ -640,18 +639,11 @@ def make_handler(hub, cfg, server_log):
             v = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}" + ("; Secure" if self._https() else "")
             return {"Set-Cookie": v}
 
-        def _local(self):
-            """The page was opened as localhost (or an allowed host name): you're at the machine running it."""
-            raw = self.headers.get("Host") or ""
-            host = raw[:raw.index("]") + 1] if raw.startswith("[") and "]" in raw else (raw.rsplit(":", 1)[0] if ":" in raw else raw)
-            allowed = LOCAL_HOSTS | {h.strip().lower() for h in (web.get("allowed_hosts") or "").split(",") if h.strip()}
-            return host.lower() in allowed
-
         def _auth(self, method, path, body):
             """/auth/*: sign in, register, sign out, and what the sign-in page needs to know."""
             if method == "GET" and path == "/auth/state":
                 return 200, {"first_run": hub.first_run(), "existing_data": hub.has_legacy_data(),
-                             "setup_code": bool(hub.setup_code_hash()), "local": self._local(), "user": self._user()}, None
+                             "old_password": bool(hub.setup_code_hash()), "user": self._user()}, None
             if method != "POST":
                 return 404, {"error": "not found"}, None
             if path == "/auth/logout":
@@ -673,7 +665,7 @@ def make_handler(hub, cfg, server_log):
                 if wait:
                     return 429, {"error": f"Too many failed attempts; try again in {int(wait) + 1} s"}, None
                 try:
-                    name = hub.register(name, body.get("password") or "", body.get("code") or "", local=self._local())
+                    name = hub.register(name, body.get("password") or "", body.get("code") or "")
                 except AccountError as e:
                     throttle.failed(key)
                     return 400, {"error": str(e)}, None

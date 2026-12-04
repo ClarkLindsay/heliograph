@@ -521,11 +521,11 @@ class LibraryThing(Provider):
     def _finish_read(self, st, date):
         usernum = st.get("usernum") or self._usernum()
         rows = self._reading_date_rows(st["book_id"], st["id"], usernum)
+        if any((r["finished"] or "")[:10] == date for r in rows):
+            return                                           # that read is there already (any row, not just the last)
         last = rows[-1] if rows else None
         if last and last["started"] and not last["finished"]:
             last["finished"] = date
-        elif last and last["finished"] == date:
-            return
         else:
             rows.append({"started": "", "finished": date})
         self._save_reading_date_rows(st["book_id"], st["id"], usernum, rows)
