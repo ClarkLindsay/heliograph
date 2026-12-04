@@ -222,6 +222,14 @@ def assess(title, authors, cand, isbns=(), pages=None, rank=0):
     return {"ok": ok, "blocked": blocked, "features": features, "reasons": reasons}
 
 
+def shelf_match(r):
+    """Looser than "ok", for an entry already on your own shelves (never for search results): not blocked, the same
+    author, and the same main title (a subtitle or series tag either side), not another volume or a companion book."""
+    f = r["features"]
+    return (not r["blocked"] and f["no_author"] == 0.0 and f["author"] >= MIN_AUTHOR_SIMILARITY
+            and f["main_title"] >= 0.95 ** 3 and not f["extra_volume"] and not f["soft_kind"])
+
+
 def confidence(features, weights=None):
     w = weights or DEFAULT_WEIGHTS
     z = sum(w.get(k, 0.0) * v for k, v in features.items())

@@ -176,8 +176,38 @@ def test_unlinked_books_are_linked_to_the_entries_on_your_shelves():
         assert eng.state.link(1, "storygraph")["status"] == "read"   # what was recorded stays
 
 
+
+def test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits():
+    """Real cases: Goodreads shelved "The Sunlit Man (Cosmere)" and "Planet Funny: How Comedy Ruined Everything", and
+    lists "T.J. Klune" for Hardcover's "TJ Klune". Never a second volume, and never when two entries (or two books) fit."""
+    import tempfile
+    from heliograph.matching import author_similarity
+    assert author_similarity(["TJ Klune"], ["T.J. Klune"]) == 1.0 == author_similarity(["JRR Tolkien"], ["J. R. R. Tolkien"])
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, p, hc, Book = _engine(tmp, {})
+        p.library = lambda: [{"id": "G1", "title": "The Sunlit Man (Cosmere)", "authors": ["Brandon Sanderson"]},
+                             {"id": "G2", "title": "Planet Funny: How Comedy Ruined Everything", "authors": ["Ken Jennings"]},
+                             {"id": "G3", "title": "The House in the Cerulean Sea (Cerulean Chronicles, #1)", "authors": ["T.J. Klune"]},
+                             {"id": "G4", "title": "Mistborn: Secret History", "authors": ["Brandon Sanderson"]},
+                             {"id": "G5", "title": "Mistborn: The Final Empire", "authors": ["Brandon Sanderson"]},
+                             {"id": "G6", "title": "Fullmetal Alchemist, Vol. 3", "authors": ["Hiromu Arakawa"]},
+                             {"id": "G7", "title": "Elantris: Tenth Anniversary Edition", "authors": ["Brandon Sanderson"]}]
+        books = ((1, "The Sunlit Man", "Brandon Sanderson"), (2, "Planet funny", "Ken Jennings"),
+                 (3, "The House in the Cerulean Sea", "TJ Klune"), (4, "Mistborn", "Brandon Sanderson"),
+                 (5, "Fullmetal Alchemist, Vol. 2", "Hiromu Arakawa"), (6, "Elantris", "Brandon Sanderson"),
+                 (7, "Elantris", "Brandon Sanderson"))
+        for ub, title, a in books:
+            eng.state.upsert_book(Book(ub, title, authors=[a], status="read"), 0)
+            eng.state.save_link(ub, "storygraph", status="read")
+        eng.link_from_libraries([p])
+        got = {ub: eng.state.link(ub, "storygraph")["remote_id"] for ub, _, _ in books}
+        assert got == {1: "G1", 2: "G2", 3: "G3", 4: None, 5: None, 6: None, 7: None}   # two Mistborns fit; another
+                                                                                        # volume; two books want G7
+
+
 ALL = [test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons, test_learning_from_your_choices_is_bounded,
-       test_helpers, test_engine_searches_again_suggests_and_learns, test_unlinked_books_are_linked_to_the_entries_on_your_shelves]
+       test_helpers, test_engine_searches_again_suggests_and_learns, test_unlinked_books_are_linked_to_the_entries_on_your_shelves,
+       test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits]
 
 if __name__ == "__main__":
     for t in ALL:

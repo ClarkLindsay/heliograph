@@ -52,9 +52,19 @@ def main_title(title):
     return t[:m.start()] if m and m.start() > 0 else t
 
 
+INITIALS = re.compile(r"(?<![^\W\d_])([^\W\d_])\.\s*(?=[^\W\d_]\.)")
+
+
+def join_initials(name):
+    """"T.J. Klune" / "J. R. R. Tolkien" -> "TJ. Klune" / "JRR. Tolkien", so they compare equal to "TJ Klune" and
+    "JRR Tolkien" (a run of initials is one name part, however it's written)."""
+    return INITIALS.sub(r"\1", name or "")
+
+
 def author_similarity(authors, cand_authors):
     """All names compared together, or one name on each side when a service lists fewer authors than Hardcover
     (Pagebound and others often keep only the main author of a co-written book)."""
+    authors, cand_authors = [join_initials(a) for a in authors or []], [join_initials(c) for c in cand_authors or []]
     local, theirs = match_tokens(" ".join(authors or [])), match_tokens(" ".join(cand_authors or []))
     if not (_useful(local) and _useful(theirs)):
         return None

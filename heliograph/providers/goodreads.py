@@ -950,7 +950,13 @@ class Goodreads(Provider):
     def set_owned(self, remote_id, book, owned=True):
         """Goodreads' "I own a copy of this edition" (the edition Heliograph linked), set in the review editor with
         everything else sent back as it is."""
-        edit_url, html, state = self._review_editor(remote_id)
+        try:
+            edit_url, html, state = self._review_editor(remote_id)
+        except ProviderError:
+            if self._shelved(remote_id) is None:       # no shelving, nothing to edit
+                raise ProviderError("it isn't on your Goodreads shelves (Goodreads only marks a shelved book as owned; "
+                                    "check it's linked to the edition on your shelves)") from None
+            raise
         if bool(state["is_owned_edition"]) == bool(owned):
             return False
         action = self._action_id(html, edit_url)

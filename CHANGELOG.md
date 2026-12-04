@@ -2,6 +2,19 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
+## Unreleased
+
+### Fixed
+- **Linking books to your own shelves** accepts an entry with the same author and the same title apart from a
+  subtitle or series tag ("The Sunlit Man (Cosmere)", "Planet Funny: How Comedy Ruined Everything"), as long as it's
+  the only entry on your shelves that fits and no other book wants it. Before, such books fell through to a search
+  in Link everything, which could link another edition than the one you'd shelved.
+- **Authors with initials** match however they're written: "TJ Klune" and "T.J. Klune", "JRR Tolkien" and
+  "J. R. R. Tolkien".
+- **Owned and favorites lists:** a book a service won't mark is tried again after 6 hours instead of every cycle.
+  Relinking it tries again at once. On Goodreads, the warning says when the book isn't on your shelves (Goodreads
+  only marks a shelved book as owned).
+
 ## 0.8.1 (2026-12-04)
 
 ### Fixed

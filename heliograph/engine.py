@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from . import dates, smartmatch
+from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
 from .hardcover import HardcoverClient, HardcoverDailyLimit
@@ -19,6 +20,7 @@ def review_norm(text):
     return " ".join(t.split())
 
 RELINK_AFTER = 6 * 3600          # retry an unmatched book every 6h
+LIST_RETRY_AFTER = 6 * 3600   # a book a list sync couldn't mark (owned, favorite) is tried again after this
 IMPORT_RETRY_DELAYS = (10, 30)   # a failed book/service is retried after these many seconds...
 IMPORT_AUTH_DELAYS = (20, 60)    # ...longer for login/WAF/refresher problems
 IMPORT_BREAKER = 5               # this many login failures in a row pause a service until the retry rounds
@@ -641,12 +643,18 @@ class Engine(BookOrbitJobs):
         slug, _setting, _flag, method, prefix, (did, undid, name) = self.LISTS[kind]
         books = {b.book_id: b for b in self.state.books() if b.book_id}
         done, ours = self._owned_done(f"{prefix}_marked"), self._owned_done(f"{prefix}_ours")
+        try:
+            failed = {k: v for k, v in json.loads(self.state.get(f"{prefix}_failed") or "{}").items()
+                      if time.time() - v < LIST_RETRY_AFTER}
+        except (ValueError, AttributeError):
+            failed = {}
         dead, retry = set(), set()
         gone = (set(prev) - on_list) if prev is not None else set()      # first run: nothing counts as taken off
 
         def save():
             self.state.set(f"{prefix}_marked", json.dumps(sorted(done)))
             self.state.set(f"{prefix}_ours", json.dumps(sorted(ours)))
+            self.state.set(f"{prefix}_failed", json.dumps(failed))
 
         def each(b, want):
             for p in provs:
@@ -658,6 +666,8 @@ class Engine(BookOrbitJobs):
                 key = f"{p.key}|{l['remote_id']}"
                 if (key in done) == want:
                     continue
+                if key in failed:                          # failed lately: left alone for a while (keyed by edition,
+                    retry.add(b.book_id); continue         # so relinking the book tries again at once)
                 if not want and key not in ours:           # you marked it there yourself, not Heliograph: left alone
                     done.discard(key); save()
                     continue
@@ -679,7 +689,9 @@ class Engine(BookOrbitJobs):
                     self.log.error("%s: %s - your %s list will be retried next cycle", p.label, e, name)
                 except Exception as e:
                     retry.add(b.book_id)
-                    self.log.warning("%s: '%s' not %s: %s", p.label, b.title, did if want else undid, e)
+                    failed[key] = time.time(); save()
+                    self.log.warning("%s: '%s' not %s: %s (trying again in %d h)", p.label, b.title,
+                                     did if want else undid, e, LIST_RETRY_AFTER // 3600)
 
         try:
             for i in on_list:
@@ -1105,16 +1117,33 @@ class Engine(BookOrbitJobs):
                 continue
             taken = {str(l["remote_id"]) for _, l in self.state.links_for_service(p.key) if l["remote_id"]}
             free = [x for x in entries if str(x["id"]) not in taken]
-            n = 0
+            n, loose = 0, {}
             for b in need:
                 hints = {i for i in (b.isbn13, b.isbn10) if i}
                 by_isbn = [x for x in free if hints & ({x.get("isbn")} | set(x.get("isbns") or ()))]
-                pick = by_isbn[0] if len(by_isbn) == 1 else next(
-                    (r["cand"] for r in self.matcher.evaluate(b.title, b.authors, free, list(hints), b.total_pages) if r["ok"]), None)
+                evals = [] if len(by_isbn) == 1 else self.matcher.evaluate(b.title, b.authors, free, list(hints), b.total_pages)
+                pick = by_isbn[0] if len(by_isbn) == 1 else next((r["cand"] for r in evals if r["ok"]), None)
                 if pick:
                     self.state.save_link(b.ub_id, p.key, remote_id=str(pick["id"]), link_failed_at=0, suggest=None,
                                          error=None, error_at=0)
                     free.remove(pick); n += 1
+                else:
+                    loose[b.ub_id] = (b, [str(r["cand"]["id"]) for r in evals if shelf_match(r)])
+            # Your own shelves, not search results: the same author and the same title apart from a subtitle or series
+            # tag ("The Sunlit Man (Cosmere)") is the book, as long as it's the only such entry and no other book wants it.
+            free_ids = {str(x["id"]): x for x in free}
+            wanted = {}
+            for _, ids in loose.values():
+                for i in ids:
+                    wanted[i] = wanted.get(i, 0) + 1
+            for b, ids in loose.values():
+                ids = [i for i in ids if i in free_ids]
+                if len(ids) == 1 and wanted[ids[0]] == 1:
+                    self.state.save_link(b.ub_id, p.key, remote_id=ids[0], link_failed_at=0, suggest=None,
+                                         error=None, error_at=0)
+                    self.log.info("%s: linked '%s' to '%s' on your shelves (same author; same title apart from a "
+                                  "subtitle)", p.label, b.title, free_ids[ids[0]].get("title") or ids[0])
+                    del free_ids[ids[0]]; n += 1
             linked[p.label] = n
             self.log.info("%s: linked %d of %d unlinked book(s) to the entries already on your shelves", p.label, n, len(need))
         return linked

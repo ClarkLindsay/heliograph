@@ -430,6 +430,24 @@ def test_hardcover_owned_list_syncs_to_services():
         assert gr.fav_calls == []
 
 
+
+def test_owned_list_leaves_a_book_it_could_not_mark_for_a_while():
+    """A book a service won't mark (Goodreads: not on your shelves) isn't asked again every cycle; relinking it is."""
+    from heliograph.hardcover import Book
+    from heliograph.providers.base import ProviderError
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, hc, gr, sg, plain = owned_setup(tmp, [Book(10, "Dune", status="read", book_id=7)], owned=[7])
+        eng.state.save_link(10, "goodreads", remote_id="G10")
+        gr.fail = ProviderError("it isn't on your Goodreads shelves")
+        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned(); wait(eng, "_owned_thread")
+        assert gr.calls == ["G10"]                                  # tried once, then left for LIST_RETRY_AFTER
+        gr.fail = None
+        eng.state.save_link(10, "goodreads", remote_id="G11")      # linked to the edition on your shelves
+        eng.sync_owned(); wait(eng, "_owned_thread")
+        assert gr.calls == ["G10", "G11"] and "G11" in gr.owned
+
+
 def test_ratings_and_reviews_from_hardcover():
     from heliograph.config import Config
     from heliograph.engine import Engine
@@ -618,7 +636,7 @@ def test_add_owned_waits_for_hardcover_to_show_it():
         assert "Owned list" in str(x) and hc.inserts == 1
 
 
-ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
+ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services, test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
        test_scan_pauses_at_hardcovers_daily_limit, test_parse_ref, test_find_on_hardcover_and_paste,
        test_apply_uses_a_ticked_suggestion_and_hardcover_url]
 
