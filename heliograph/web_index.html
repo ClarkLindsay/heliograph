@@ -693,8 +693,8 @@ function importTab(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{c
 let bq={q:'',status:'',flag:'',offset:0};
 async function books(){const m=$('#main'),tok=tabToken;
  const q=h('input',{type:'text',placeholder:'Search title or author',value:bq.q,class:'grow',onkeydown:e=>{if(e.key==='Enter')go()}});
- const st=h('select',{},...[['','All statuses'],['reading','Reading'],['want','Want to read'],['read','Read'],['paused','Paused'],['dnf','Did not finish']].map(([v,l])=>h('option',{value:v,selected:bq.status===v},l)));
- const fl=h('select',{},...[['','All books'],['any','Needs attention (no match / errors / progress back)'],['nomatch','⚑ Flagged: no match'],['back','↩ Progress went back']].map(([v,l])=>h('option',{value:v,selected:bq.flag===v},l)));
+ const st=h('select',{onchange:()=>go()},...[['','All statuses'],['reading','Reading'],['want','Want to read'],['read','Read'],['paused','Paused'],['dnf','Did not finish']].map(([v,l])=>h('option',{value:v,selected:bq.status===v},l)));
+ const fl=h('select',{onchange:()=>go()},...[['','All books'],['any','Needs attention (no match / errors / progress back)'],['nomatch','⚑ Flagged: no match'],['back','↩ Progress went back']].map(([v,l])=>h('option',{value:v,selected:bq.flag===v},l)));
  const out=h('div');let sig='',loaded=0,tbody=null;
  function go(){bq={q:q.value,status:st.value,flag:fl.value,offset:0};load('reset')}
  const rowFor=b=>{const nm=Object.values(b.services).some(v=>v.state==='nomatch');return h('tr',{class:'book',onclick:()=>openBook(b.id)},
