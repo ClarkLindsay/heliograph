@@ -2,7 +2,7 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
-## Unreleased
+## 0.8.1 (2026-12-04)
 
 ### Fixed
 - **Linking a Fable book by its link** works for books Fable's search doesn't know (Fullmetal Alchemist, Vol. 2, for
