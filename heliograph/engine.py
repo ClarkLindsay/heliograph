@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from . import dates, smartmatch
+from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
@@ -1098,14 +1099,17 @@ class Engine(BookOrbitJobs):
     def link_from_libraries(self, providers=None, job=None):
         """Books recorded at the first run have no link: read your shelves on each service and link every such book
         to the entry you already have there (ISBN, else the smart matcher's strict checks). One pass over your
-        shelves per service, instead of a search per book. A book linked (not by you) to an edition that isn't on your
-        shelves, while an entry that is fits it, is moved to that entry: a search can pick another edition of a book
-        you'd already shelved. -> {service label: books linked or moved}"""
-        books, linked = self.state.books(), {}
-        for p in providers or [p for p in self.providers if p.enabled]:
+        shelves per service, instead of a search per book. Also re-matched, unless you linked them by hand:
+        - a book linked to an edition that isn't on your shelves, while an entry that is fits it (a search can pick
+          another edition of a book you'd already shelved);
+        - books linked to the same entry ("Batman: Dark Victory" on "Batman: The Long Halloween").
+        A book's ISBN includes the ones of the entries it's linked to on your other services' shelves, as Hardcover
+        often has none. -> {service label: books linked or moved}"""
+        books, linked, shelves = self.state.books(), {}, {}
+        provs = providers or [p for p in self.providers if p.enabled]
+        for p in provs:
             links = {b.ub_id: self.state.link(b.ub_id, p.key) for b in books}
-            need = [b for b in books if not links[b.ub_id]["remote_id"] and not links[b.ub_id]["skip"]]
-            if not need and not any(l["remote_id"] for l in links.values()):
+            if not any(l["remote_id"] or not l["skip"] for l in links.values()):
                 continue
             if job is not None:
                 job["message"] = f"{p.label}: reading your shelves to link books to the entries you have there…"
@@ -1115,24 +1119,55 @@ class Engine(BookOrbitJobs):
             except Exception as e:
                 self.log.warning("%s: couldn't read your shelves (%s); unlinked books there aren't checked", p.label, e)
                 continue
-            if entries is None:
+            if entries is not None:
+                shelves[p.key] = (entries, links)
+
+        def forms(i):                                      # both ISBN forms; anything else (an ASIN) as it is
+            return isbn_forms(i) or ({str(i).strip()} if i and str(i).strip() else set())
+
+        def entry_isbns(x):
+            return set().union(*(forms(i) for i in [x.get("isbn"), *(x.get("isbns") or ())]))
+        isbn_of = {key: {str(x["id"]): entry_isbns(x) for x in entries} for key, (entries, _l) in shelves.items()}
+
+        def hints(b, key):
+            out = set().union(*(forms(i) for i in (b.isbn13, b.isbn10)))
+            for other, (_e, links) in shelves.items():
+                if other != key and links[b.ub_id]["remote_id"]:
+                    out |= isbn_of[other].get(str(links[b.ub_id]["remote_id"]), set())
+            return out
+
+        for p in provs:
+            if p.key not in shelves:
                 continue
-            taken = {str(l["remote_id"]) for _, l in self.state.links_for_service(p.key) if l["remote_id"]}
-            free = [x for x in entries if str(x["id"]) not in taken]
+            entries, links = shelves[p.key]
+            mine = {ub: str(l["remote_id"]) for ub, l in links.items() if l["remote_id"] and not l["skip"]}
+            need = [b for b in books if not links[b.ub_id]["remote_id"] and not links[b.ub_id]["skip"]]
             shelved = {str(x["id"]) for x in entries}
-            strays = {b.ub_id for b in books if b.status and links[b.ub_id]["remote_id"] and not links[b.ub_id]["manual"]
-                      and not links[b.ub_id]["skip"] and str(links[b.ub_id]["remote_id"]) not in shelved}
-            if strays and free:
-                need = need + [b for b in books if b.ub_id in strays]
+            strays = {b.ub_id for b in books if b.status and b.ub_id in mine and not links[b.ub_id]["manual"]
+                      and mine[b.ub_id] not in shelved}
+            claims = {}
+            for ub, rid in mine.items():
+                claims.setdefault(rid, []).append(ub)
+            shared, freed = set(), set()
+            for rid, ubs in claims.items():
+                if len(ubs) > 1:
+                    movers = [ub for ub in ubs if not links[ub]["manual"]]
+                    shared |= set(movers)
+                    if len(movers) == len(ubs):            # nobody picked it by hand: whoever fits it best gets it back
+                        freed.add(rid)
+            taken = {str(l["remote_id"]) for _, l in self.state.links_for_service(p.key) if l["remote_id"]} - freed
+            free = [x for x in entries if str(x["id"]) not in taken]
+            if (strays or shared) and free:
+                need = need + [b for b in books if b.ub_id in strays | shared]
             n, loose = 0, {}
             for b in need:
-                hints = {i for i in (b.isbn13, b.isbn10) if i}
-                by_isbn = [x for x in free if hints & ({x.get("isbn")} | set(x.get("isbns") or ()))]
-                evals = [] if len(by_isbn) == 1 else self.matcher.evaluate(b.title, b.authors, free, list(hints), b.total_pages)
+                hint = hints(b, p.key)
+                by_isbn = [x for x in free if hint & entry_isbns(x)]
+                evals = [] if len(by_isbn) == 1 else self.matcher.evaluate(b.title, b.authors, free, sorted(hint), b.total_pages)
                 pick = by_isbn[0] if len(by_isbn) == 1 else next((r["cand"] for r in evals if r["ok"]), None)
                 if pick:
-                    self._shelf_link(p, b, links[b.ub_id], pick, b.ub_id in strays)
-                    free.remove(pick); n += 1
+                    n += self._shelf_link(p, b, links[b.ub_id], pick, self._why_moved(b, strays, shared))
+                    free.remove(pick)
                 else:
                     loose[b.ub_id] = (b, [str(r["cand"]["id"]) for r in evals if shelf_match(r)])
             # Your own shelves, not search results: the same author and the same title apart from a subtitle or series
@@ -1145,26 +1180,44 @@ class Engine(BookOrbitJobs):
             for b, ids in loose.values():
                 ids = [i for i in ids if i in free_ids]
                 if len(ids) == 1 and wanted[ids[0]] == 1:
-                    self._shelf_link(p, b, links[b.ub_id], free_ids[ids[0]], b.ub_id in strays,
-                                     why="same author; same title apart from a subtitle")
-                    del free_ids[ids[0]]; n += 1
+                    n += self._shelf_link(p, b, links[b.ub_id], free_ids[ids[0]], self._why_moved(b, strays, shared),
+                                          why="same author; same title apart from a subtitle")
+                    del free_ids[ids[0]]
+            still = {}
+            for b in books:
+                l = self.state.link(b.ub_id, p.key)
+                if l["remote_id"] and not l["skip"]:
+                    still.setdefault(str(l["remote_id"]), []).append(b.title)
+            for rid, titles in still.items():
+                if len(titles) > 1:
+                    self.log.warning("%s: %s are all linked to the same entry (%s); use Find edition… on the wrong ones",
+                                     p.label, ", ".join(f"'{t}'" for t in titles), rid)
             linked[p.label] = n
             self.log.info("%s: linked %d book(s) to the entries already on your shelves (%d unlinked, %d on an edition "
-                          "not on your shelves)", p.label, n, len(need) - len(strays & {b.ub_id for b in need}),
-                          len(strays))
+                          "not on your shelves, %d sharing an entry)", p.label, n,
+                          len([b for b in need if b.ub_id not in strays | shared]), len(strays), len(shared))
         return linked
 
-    def _shelf_link(self, p, b, link, entry, stray, why=None):
+    @staticmethod
+    def _why_moved(b, strays, shared):
+        return ("which isn't on them" if b.ub_id in strays else
+                "which another book is linked to as well" if b.ub_id in shared else None)
+
+    def _shelf_link(self, p, b, link, entry, moved, why=None):
+        """Links b to entry; moved: why its old link was wrong (None for an unlinked book). -> 1 if it changed, else 0."""
         rid = str(entry["id"])
+        if moved and str(link["remote_id"]) == rid:
+            return 0                                       # the book was where it belongs
         fields = dict(remote_id=rid, link_failed_at=0, suggest=None, error=None, error_at=0)
-        if stray:
+        if moved:
             fields["remote_pages"] = None                  # the old edition's page count
         self.state.save_link(b.ub_id, p.key, **fields)
-        if stray:
-            self.log.info("%s: '%s' moved to '%s' on your shelves (it was linked to %s, which isn't on them)",
-                          p.label, b.title, entry.get("title") or rid, link["remote_id"])
+        if moved:
+            self.log.info("%s: '%s' moved to '%s' on your shelves (it was linked to %s, %s)",
+                          p.label, b.title, entry.get("title") or rid, link["remote_id"], moved)
         elif why:
             self.log.info("%s: linked '%s' to '%s' on your shelves (%s)", p.label, b.title, entry.get("title") or rid, why)
+        return 1
 
     def _edition_worker(self, provs, fix):
         job, c = self.ed_job, self.common

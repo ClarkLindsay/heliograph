@@ -106,3 +106,16 @@ def best_match(title, authors, candidates):
     """candidates: dicts with at least title and authors (list of names)."""
     r = ranked(title, authors, candidates)
     return r[0] if r else None
+
+
+def isbn_forms(isbn):
+    """An ISBN in both its forms (10 and 13 digits), for comparing; empty if there's none."""
+    s = re.sub(r"[^0-9X]", "", str(isbn or "").upper())
+    out = {s} if len(s) in (10, 13) else set()
+    if len(s) == 10:
+        core = "978" + s[:9]
+        out.add(core + str((10 - sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(core)) % 10) % 10))
+    elif len(s) == 13 and s.startswith("978"):
+        c = (11 - sum(int(d) * (10 - i) for i, d in enumerate(s[3:12])) % 11) % 11
+        out.add(s[3:12] + ("X" if c == 10 else str(c)))
+    return out

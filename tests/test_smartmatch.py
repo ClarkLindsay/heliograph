@@ -225,10 +225,44 @@ def test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_i
         assert eng.state.link(1, "storygraph")["remote_pages"] is None and eng.state.link(4, "storygraph")["remote_pages"] == 99
 
 
+
+def test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry():
+    """Real cases: Hardcover had no ISBN for "Batman: Dark Victory" (linked on StoryGraph to "Batman: The Long
+    Halloween", which that book was linked to as well) or "Tales of the North" (StoryGraph shelves it as "Stories of the
+    North"); Goodreads' entries carry the ISBNs."""
+    import tempfile
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, p, hc, Book = _engine(tmp, {})
+        gr = type(p)(eng.config, p.log); gr.key, gr.label = "goodreads", "GR"
+        eng.config["goodreads"]["enabled"] = True
+        gr.library = lambda: [{"id": "G1", "title": "Batman: The Long Halloween", "authors": ["Jeph Loeb"], "isbn": "9781563894695"},
+                              {"id": "G2", "title": "Batman: The Long Halloween - The Sequel: Dark Victory", "authors": ["Jeph Loeb"],
+                               "isbn": "1779514832"},
+                              {"id": "G3", "title": "Tales of the North", "authors": ["Jack London"], "isbn": "9780785813316"},
+                              {"id": "G4", "title": "Mine", "authors": ["Y"]}]
+        p.library = lambda: [{"id": "S1", "title": "Batman: The Long Halloween", "authors": ["Jeph Loeb", "Tim Sale"]},
+                             {"id": "S2", "title": "Batman The Long Halloween Deluxe Edition The Sequel: Dark Victory",
+                              "authors": ["Jeph Loeb", "Tim Sale"], "isbn": "9781779514837"},
+                             {"id": "S3", "title": "Stories of the North", "authors": ["Jack London"], "isbn": "9780785813316"},
+                             {"id": "S4", "title": "Mine", "authors": ["Y"]}]
+        rows = ((1, "Batman: The Long Halloween", "Jeph Loeb", "G1", "S1", 0), (2, "Batman: Dark Victory", "Jeph Loeb", "G2", "S1", 0),
+                (3, "Tales of the North", "Jack London", "G3", "ELSEWHERE", 0), (4, "Mine", "Y", "G4", "S4", 1),
+                (5, "Mine too", "Y", "G4", "S4", 0))
+        for ub, title, a, g, sg, manual in rows:
+            eng.state.upsert_book(Book(ub, title, authors=[a], status="read"), 0)
+            eng.state.save_link(ub, "goodreads", remote_id=g)
+            eng.state.save_link(ub, "storygraph", remote_id=sg, manual=manual)
+        eng.link_from_libraries([gr, p])
+        got = {ub: eng.state.link(ub, "storygraph")["remote_id"] for ub in range(1, 6)}
+        assert got == {1: "S1", 2: "S2", 3: "S3", 4: "S4", 5: "S4"}, got     # 4 picked by hand keeps S4; 5 fits nothing
+        assert eng.state.link(1, "goodreads")["remote_id"] == "G1"          # Goodreads: 4 and 5 share G4, nothing fits 5
+
+
 ALL = [test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons, test_learning_from_your_choices_is_bounded,
        test_helpers, test_engine_searches_again_suggests_and_learns, test_unlinked_books_are_linked_to_the_entries_on_your_shelves,
        test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits,
-       test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_is]
+       test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_is,
+       test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry]
 
 if __name__ == "__main__":
     for t in ALL:
