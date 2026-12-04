@@ -103,15 +103,24 @@ def book_from_ub(ub: dict) -> Book:
     )
 
 
+NOT_FOR_BROWSERS = (".tif", ".tiff", ".heic", ".heif")      # most browsers can't show these (1984's edition cover is a TIFF)
+
+
+def web_image(url):
+    """True for an https image URL a browser can show."""
+    return isinstance(url, str) and url.startswith("https://") and not url.lower().split("?")[0].endswith(NOT_FOR_BROWSERS)
+
+
 def image_url(img):
-    """The https URL in a Hardcover cached_image (a dict, or the same as a JSON string), else None."""
+    """The https URL in a Hardcover cached_image (a dict, or the same as a JSON string), if a browser can show it;
+    else None, so the book's own cover is used instead of the edition's."""
     if isinstance(img, str):
         try:
             img = json.loads(img)
         except ValueError:
             return None
     url = img.get("url") if isinstance(img, dict) else None
-    return url if isinstance(url, str) and url.startswith("https://") else None
+    return url if web_image(url) else None
 
 
 class HardcoverClient:
@@ -228,22 +237,11 @@ class HardcoverClient:
         """Cover of the user's edition (else the book), for the web UI only. None if unavailable."""
         key = ("e", b.edition_id) if b.edition_id else ("b", b.book_id)
         if key not in self._ed_cache.setdefault("covers", {}):
-            url = None
             try:
-                if b.edition_id:
-                    q, var = "query($id: Int!) { editions(where: {id: {_eq: $id}}) { cached_image } }", b.edition_id
-                else:
-                    q, var = "query($id: Int!) { books(where: {id: {_eq: $id}}) { cached_image } }", b.book_id
-                data = self._q(q, {"id": var})
-                row = (data.get("editions") or data.get("books") or [{}])[0]
-                img = row.get("cached_image")
-                if isinstance(img, str):
-                    import json as _json
-                    img = _json.loads(img)
-                url = img.get("url") if isinstance(img, dict) else None
+                url = self.covers([b]).get(b.ub_id) or None
             except Exception:
                 url = None
-            self._ed_cache["covers"][key] = url if isinstance(url, str) and url.startswith("https://") else None
+            self._ed_cache["covers"][key] = url
         return self._ed_cache["covers"][key]
 
     def covers(self, books):

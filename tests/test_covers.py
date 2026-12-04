@@ -23,6 +23,10 @@ def test_covers_come_with_the_library():
     assert b.cover is None                                         # not asked: look it up later
     assert image_url('{"url": "http://insecure.example/x.jpg"}') is None
     assert image_url("not json") is None
+    tiff = {"url": "https://assets.hardcover.app/edition/25324831/x.tiff"}     # real case: 1984's edition cover
+    b = book_from_ub(dict(UB, book={"title": "1984", "cached_image": {"url": "https://assets.hardcover.app/book.jpg"}},
+                          edition={"reading_format_id": 1, "cached_image": tiff}))
+    assert b.cover == "https://assets.hardcover.app/book.jpg"      # browsers can't show a TIFF: the book's cover
 
 
 def test_covers_are_stored_and_filled_in_once():
@@ -43,6 +47,9 @@ def test_covers_are_stored_and_filled_in_once():
         assert [b.cover for b in books] == ["https://x/1.jpg", "https://x/2.jpg", ""]
         Engine.fill_covers(fake, [st.get_book(i) for i in (1, 2, 3)])
         assert calls == [[2, 3]]                                       # remembered: "" means none, not "ask again"
+        st.set_covers({1: "https://x/1.TIFF"})                         # stored before TIFFs were skipped
+        Engine.fill_covers(fake, [st.get_book(i) for i in (1, 2, 3)])
+        assert calls[-1] == [1]                                        # looked up again
 
         def down(_books):
             raise RuntimeError("Hardcover is down")

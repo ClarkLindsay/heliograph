@@ -7,7 +7,7 @@ from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
-from .hardcover import HardcoverClient, HardcoverDailyLimit
+from .hardcover import HardcoverClient, HardcoverDailyLimit, web_image
 from .providers.base import AuthError, is_audio
 
 
@@ -576,7 +576,7 @@ class Engine(BookOrbitJobs):
 
     def book_cover(self, ub_id):
         b = self.state.get_book(ub_id)
-        if b and b.cover is not None:
+        if b and b.cover is not None and (not b.cover or web_image(b.cover)):
             return b.cover or None
         if ub_id not in self._covers:
             self._covers[ub_id] = self.hc().cover_url(b) if b else None
@@ -585,7 +585,7 @@ class Engine(BookOrbitJobs):
     def fill_covers(self, books):
         """Look up the covers these books don't have yet (one Hardcover request) and remember them. Books
         refreshed from Hardcover since 0.7 already carry theirs, so this is for the ones stored before."""
-        missing = [b for b in books if b.cover is None]
+        missing = [b for b in books if b.cover is None or (b.cover and not web_image(b.cover))]   # a stored TIFF: again
         if not missing or not (self.config["hardcover"].get("token") or "").strip():
             return
         try:
