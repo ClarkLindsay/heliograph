@@ -101,8 +101,10 @@ are sent. That's the safe choice if you've already imported your history into ea
   - Goodreads doesn't expose your current page in a way that can be read back reliably, so progress is always pushed
     forward. Heliograph can't tell when Goodreads is ahead.
   - Paused and Did Not Finish can be set but aren't reliably read back.
-  - Session cookies can go stale when Goodreads shows an AWS WAF bot challenge. Sync to Goodreads pauses until the
-    cookie is refreshed, by hand or by the [cookie refresher](#goodreads-cookie-refresher).
+  - Goodreads' AWS WAF bot check challenges single requests when traffic runs steadily for a while. Heliograph waits
+    and retries them and slows down for a while, and it loads book pages and searches from addresses the bot check
+    leaves alone, so this rarely holds anything up. Session cookies still expire: refresh them by hand or with the
+    [cookie refresher](#goodreads-cookie-refresher).
 - **LibraryThing**
   - It doesn't track reading progress, so only status, dates and rating are synced. Paused and DNF aren't sent.
   - Cloudflare can serve a browser check that Heliograph can't complete. Sync fails until it clears.
@@ -455,8 +457,12 @@ HELIOGRAPH__goodreads__cookie_refresh_token: "..."                              
 
 How it's used:
 - If the cookie is empty, Heliograph calls `GET /cookie`.
-- If it hits a WAF challenge or a signed-out page, it calls `POST /refresh` (75 s timeout), saves the new cookie to
-  `config.json`, and retries once. The refresher is tried up to 3 times, 10 s apart.
+- If it hits a signed-out page, it calls `POST /refresh` (75 s timeout), saves the new cookie to `config.json`, and
+  retries once. The refresher is tried up to 3 times, 10 s apart.
+- A WAF challenge is different: Goodreads challenges one request, and the next goes through with the same cookie
+  (the refresher hands back the same bot-check token anyway). Heliograph waits and retries the same request (10 s,
+  30 s, then 60 s) and spaces requests further apart for a while. Only if all that fails does it ask the refresher,
+  and then leave Goodreads alone for **Pause after a WAF challenge** minutes.
 
 Alternatively, join the refresher's compose network and use its service name. Check which port it listens on inside
 its container.
@@ -675,7 +681,7 @@ Compose builds the image locally and gives it the same name, so nothing is pulle
 | Someone needs an account | As admin: **Users → Create invite code**, and give them the code. |
 | Forgot your password | On the server: `docker compose exec -it heliograph python -m heliograph --reset-password NAME`, then `docker compose restart`. |
 | Goodreads: WAF / signed-out errors | Refresh the cookie, or set up the [cookie refresher](#goodreads-cookie-refresher). |
-| Goodreads: frequent WAF challenges | Raise **Seconds between Goodreads requests** in Settings (default 3; try 5–10 for big imports). After a challenge the refresher can't clear, Heliograph leaves Goodreads alone for **Pause after a WAF challenge** minutes (default 15) instead of retrying straight away. Other services keep syncing in the meantime. |
+| Goodreads: frequent WAF challenges | Heliograph retries a challenged request after waiting and slows down by itself, so a few *bot check (WAF challenge)* lines in the log are normal. If they keep coming, raise **Seconds between Goodreads requests** in Settings (default 3). If waiting and the refresher can't clear one, Heliograph leaves Goodreads alone for **Pause after a WAF challenge** minutes (default 15). Other services keep syncing in the meantime. |
 | StoryGraph: auth errors | Copy fresh `_storygraph_session` and `remember_user_token` cookies. |
 | LibraryThing: Cloudflare errors | Wait and retry, or set `user_agent`. |
 | `Is a directory: '/run/secrets/heliograph_key'` | Docker created a **folder** because `secrets/heliograph.key` didn't exist. Delete the `secrets/heliograph.key` folder, create the key file ([Protecting secrets](#protecting-secrets) step 1), then `docker compose up -d`. |

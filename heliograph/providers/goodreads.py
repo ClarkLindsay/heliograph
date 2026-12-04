@@ -1,9 +1,14 @@
 """Goodreads via a replayed browser session, ported from ShelfSync's goodreads/api.lua + provider.lua.
 
-Cookie handling (same as the plugin):
-  * no cookie saved           -> GET  <refresher>/cookie   (the refresher's cached cookie), saved to config
-  * WAF challenge / signed out -> POST <refresher>/refresh  (75s timeout), saved, request retried once
-  * cookies Goodreads sets mid-session are kept in memory and replayed
+Cookie handling:
+  * no cookie saved  -> GET  <refresher>/cookie   (the refresher's cached cookie), saved to config
+  * signed out       -> POST <refresher>/refresh  (75s timeout), saved, request retried once
+  * WAF challenge    -> Goodreads' bot check (AWS WAF, HTTP 202) challenges single requests once traffic has been
+                        steady for a while; the next request a few seconds later goes through with the same cookie, and
+                        the refresher's /refresh hands back the same aws-waf-token. So a challenge means "slow down":
+                        wait and retry the same request, and space requests further apart for a while. The refresher
+                        is only the last resort before pausing Goodreads.
+  * cookies Goodreads sets mid-session are kept in memory and replayed, except jwt_token (see merge_cookies)
 Writes: shelf (/shelf/add_to_shelf), progress (/user_status.json), rating (/review/rate/<id>, quarter stars),
 and the "date read" through the Next.js review editor's server action.
 """
@@ -21,6 +26,9 @@ REFRESHER_TIMEOUT = 75
 REFRESH_TRIES = 3          # attempts at /refresh before giving up on a WAF/expired-session response
 REFRESH_WAIT = 10          # seconds between those attempts
 MAX_HOPS = 5
+WAF_RETRY_WAITS = (10, 30, 60)   # seconds before each retry of a request Goodreads' bot check challenged
+PACE_MAX = 20.0            # the widest gap between requests that challenges push pacing to (seconds)
+PACE_EASE_AFTER = 20       # requests through without a challenge before that gap starts closing again
 CSRF_TTL = 15 * 60         # reuse My Books' CSRF token this long instead of re-fetching it before every write
 PAGE_TTL = 120             # a book page fetched for matching is reused by the read-back right after it
 JSON = json.JSONDecoder()
@@ -49,6 +57,10 @@ def refresher_hint(r):
 
 
 # ---------- small helpers (ported 1:1 where the plugin has an equivalent)
+DROP_COOKIES = {"jwt_token"}     # a 5-minute token every book page sets; a browser works without it, and the plugin,
+                                  # its refresher and goodreadskosync all drop it because a stale one gets requests rejected
+
+
 def merge_cookies(header, new):
     jar = {}
     for part in (header or "").split(";"):
@@ -56,7 +68,35 @@ def merge_cookies(header, new):
             k, v = part.strip().split("=", 1)
             jar[k] = v
     jar.update(new)
-    return "; ".join(f"{k}={v}" for k, v in jar.items())
+    return "; ".join(f"{k}={v}" for k, v in jar.items() if k not in DROP_COOKIES)
+
+
+def isbn_forms(isbn):
+    """An ISBN in both its forms (10 and 13 digits), for comparing; empty if there's none."""
+    s = re.sub(r"[^0-9X]", "", str(isbn or "").upper())
+    out = {s} if len(s) in (10, 13) else set()
+    if len(s) == 10:
+        core = "978" + s[:9]
+        out.add(core + str((10 - sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(core)) % 10) % 10))
+    elif len(s) == 13 and s.startswith("978"):
+        c = (11 - sum(int(d) * (10 - i) for i, d in enumerate(s[3:12])) % 11) % 11
+        out.add(s[3:12] + ("X" if c == 10 else str(c)))
+    return out
+
+
+def autocomplete_results(items):
+    """Search candidates from Goodreads' /book/auto_complete JSON (what its search box asks as you type)."""
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or not str(it.get("bookId") or "").isdigit():
+            continue
+        a = it.get("author") if isinstance(it.get("author"), dict) else {}
+        n = it.get("numPages")
+        out.append({"id": str(it["bookId"]), "title": it.get("title") or it.get("bookTitleBare") or "",
+                    "authors": [a["name"]] if a.get("name") else ["Unknown Author"],
+                    "cover": clean_cover(it.get("imageUrl") or "") or None,
+                    "pages": int(n) if isinstance(n, (int, float)) and n > 0 else None})
+    return out
 
 
 def _is_goodreads(url):
@@ -388,20 +428,46 @@ class Goodreads(Provider):
         self._cooldown_until = 0.0
         self._csrf = None         # (token, fetched at)
         self._page_cache = {}     # book id -> (fetched at, response)
+        self._xml_pages = True    # book pages via /book/show/<id>.xml (see _book_page) until that stops working
+        self._gap = 0.0           # extra spacing after bot-check challenges (0 = just request_delay_seconds)
+        self._calm = 0            # requests through since the last challenge
+
+    def _base_gap(self):
+        return max(0.0, float(self.cfg.get("request_delay_seconds") or 0))
 
     def _pace(self):
-        """Keep a steady gap between Goodreads requests. Rapid bursts (an import does ~10 per book) are what
-        set off its WAF challenges, so this is the main way to avoid them."""
-        gap = max(0.0, float(self.cfg.get("request_delay_seconds") or 0))
+        """Keep a steady gap between Goodreads requests. Steady traffic is what sets off its bot check (WAF), so this,
+        widened for a while after each challenge (_challenged), is the main way to avoid them."""
+        gap = max(self._base_gap(), self._gap)
         wait = self._last_request + gap - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         self._last_request = time.monotonic()
 
+    def _challenged(self):
+        """Goodreads' bot check challenged a request: double the gap between requests (up to PACE_MAX)."""
+        self._gap = min(PACE_MAX, max(2 * self._base_gap(), 2 * self._gap, 2.0))
+        self._calm = 0
+        return self._gap
+
+    def _went_through(self):
+        """A request got through: after PACE_EASE_AFTER in a row, close the widened gap by a quarter."""
+        self._calm += 1
+        if self._gap and self._calm >= PACE_EASE_AFTER:
+            self._calm = 0
+            self._gap = 0.0 if self._gap * 0.75 <= self._base_gap() else self._gap * 0.75
+
+    def _wait(self, seconds, why):
+        self.waiting_on = why                             # shown in "busy" messages
+        try:
+            time.sleep(seconds)
+        finally:
+            self.waiting_on = None
+
     def _check_cooldown(self):
         left = self._cooldown_until - time.monotonic()
         if left > 0:
-            raise AuthError(f"Goodreads: pausing after a WAF challenge the refresher couldn't clear; "
+            raise AuthError(f"Goodreads: pausing after a WAF challenge that waiting and the refresher couldn't clear; "
                             f"trying again in {int(left // 60) + 1} min")
 
     # ---- cookie plumbing
@@ -462,8 +528,8 @@ class Goodreads(Provider):
         saved = self.cfg.get("cookie") or self._refresher(False) or ""
         if self._jar and self._jar[0] == saved:
             return self._jar[1]
-        self._jar = (saved, saved)
-        return saved
+        self._jar = (saved, merge_cookies(saved, {}))     # a pasted cookie may carry a jwt_token
+        return self._jar[1]
 
     def _headers(self, custom=None):
         h = {"User-Agent": self.cfg.get("user_agent") or UA,
@@ -474,7 +540,9 @@ class Goodreads(Provider):
         h.update(custom or {})
         return h
 
-    def _req(self, method, url, data=None, params=None, headers=None):
+    def _req(self, method, url, data=None, params=None, headers=None, challenge_ok=False):
+        """One Goodreads request, redirects followed. challenge_ok=True hands a bot-check challenge back to the caller
+        (which has another way to get the page) instead of waiting it out."""
         self._check_cooldown()
         if method != "GET":
             self._page_cache.clear()                      # a write may change what the cached pages show
@@ -482,28 +550,48 @@ class Goodreads(Provider):
         if not cookie:
             raise AuthError("Goodreads: no cookie set and the refresher gave none")
         sent_saved = self.cfg.get("cookie", "")
-        refreshed, cur, meth = False, url, method
+        refreshed, retries, hops, cur, meth = False, 0, 0, url, method
         r = None
-        for hop in range(MAX_HOPS + 1):
-            h = {**self._headers(headers), "Cookie": cookie}
+        while True:
+            first = hops == 0                             # the body and query go with the request itself, retries
+            h = {**self._headers(headers), "Cookie": cookie}   # included, not with the redirects it leads to
             self._pace()
-            r = requests.request(meth, cur, headers=h, data=data if hop == 0 else None,
-                                 params=params if hop == 0 else None, allow_redirects=False, timeout=30)
+            r = requests.request(meth, cur, headers=h, data=data if first else None,
+                                 params=params if first else None, allow_redirects=False, timeout=30)
             if _is_goodreads(cur) and r.cookies.get_dict():
                 cookie = merge_cookies(cookie, r.cookies.get_dict())
                 if self.cfg.get("cookie", "") == sent_saved:
                     self._jar = (sent_saved, cookie)
             loc = r.headers.get("location")
-            waf = bool(r.headers.get("x-amzn-waf-action")) or r.status_code == 202
-            expired = (r.status_code in (401, 403) or _sign_in_url(loc) or _sign_in_url(cur)
-                       or _sign_in_page(r.text))
-            if (waf or expired) and _is_goodreads(cur):
+            waf = (bool(r.headers.get("x-amzn-waf-action")) or r.status_code == 202) and _is_goodreads(cur)
+            expired = _is_goodreads(cur) and (r.status_code in (401, 403) or _sign_in_url(loc) or _sign_in_url(cur)
+                                              or _sign_in_page(r.text))
+            if waf:
+                gap = self._challenged()
+                if challenge_ok:
+                    break
+                if retries < len(WAF_RETRY_WAITS):        # a challenge is for this one request: wait, then try again
+                    wait = WAF_RETRY_WAITS[retries]
+                    retries += 1
+                    self.log.info("Goodreads: bot check (WAF challenge) on %s; retrying in %ds, and spacing requests "
+                                  "%gs apart for a while", urlparse(cur).path, wait, gap)
+                    self._wait(wait, f"Goodreads' bot check asked to slow down; retrying in {wait}s")
+                    continue
+            if waf or expired:
                 if not refreshed:
                     refreshed = True
-                    self.log.info("Goodreads: %s, asking the cookie refresher", "WAF challenge" if waf else "expired session")
-                    fresh = self._refresh_with_retry()
+                    self.log.info("Goodreads: %s, asking the cookie refresher",
+                                  "still challenged after waiting" if waf else "expired session")
+                    if waf:
+                        self.waiting_on = "waiting for the cookie refresher"
+                        try:
+                            fresh = self._refresher(True)
+                        finally:
+                            self.waiting_on = None
+                    else:
+                        fresh = self._refresh_with_retry()
                     if fresh and fresh != cookie:
-                        cookie, self._jar = fresh, (fresh, fresh)
+                        cookie, self._jar = merge_cookies(fresh, {}), (fresh, merge_cookies(fresh, {}))
                         sent_saved = fresh
                         self._csrf = None                 # the token belongs to the old session
                         continue
@@ -511,15 +599,17 @@ class Goodreads(Provider):
                     mins = max(0.0, float(self.cfg.get("waf_cooldown_minutes") or 0))
                     if mins:                              # stop instead of retrying into the same challenge
                         self._cooldown_until = time.monotonic() + mins * 60
-                        self.log.warning("Goodreads: WAF challenge not cleared - leaving Goodreads alone for %g min", mins)
+                        self.log.warning("Goodreads: still challenged after %d tries - leaving Goodreads alone for %g min",
+                                         retries + 1, mins)
                 base, _, why = self.refresher_endpoint()
                 raise AuthError("Goodreads rejected the cookie (WAF challenge or signed out)" + ("" if base else f"; {why}"))
+            self._went_through()
             is_redirect = r.status_code in (301, 302, 303, 307, 308) or (r.status_code == 200 and loc and loc != cur)
-            if is_redirect and loc and hop < MAX_HOPS and meth in ("GET", "HEAD"):
+            if is_redirect and loc and hops < MAX_HOPS and meth in ("GET", "HEAD"):
                 nxt = urljoin(cur, loc)
                 if not _is_goodreads(nxt):
                     break
-                cur = nxt
+                cur, hops = nxt, hops + 1
                 continue
             break
         r.final_url = cur
@@ -613,12 +703,27 @@ class Goodreads(Provider):
         raise AuthError(f"Goodreads: unexpected response checking the session (HTTP {r.status_code})")
 
     def _book_page(self, book_id, keep=False):
-        """GET /book/show/<id>. Matching keeps the page (keep=True) so the read-back that follows right after uses
-        it instead of fetching it again; that read-back consumes it, so later reads always see a fresh page."""
+        """The book page. Matching keeps the page (keep=True) so the read-back that follows right after uses
+        it instead of fetching it again; that read-back consumes it, so later reads always see a fresh page.
+
+        /book/show/<id>.xml serves the very same page, and Goodreads' bot check leaves it alone: measured on
+        2026-12-04 at about a page a second, 40 of 90 plain pages were challenged and none of 90 .xml ones. Book pages
+        are most of what Heliograph loads, so they go there; if that address ever stops serving the book page, back
+        to the plain one for good (until a restart)."""
         hit = self._page_cache.pop(str(book_id), None)
         if hit and time.monotonic() - hit[0] < PAGE_TTL:
             return hit[1]
-        r = self._req("GET", f"{BASE}/book/show/{book_id}")
+        r = x = None
+        if self._xml_pages:
+            x = self._req("GET", f"{BASE}/book/show/{book_id}.xml", challenge_ok=True)
+            if x.status_code == 200 and "getBookByLegacyId" in x.text:
+                r = x
+        if r is None:
+            r = self._req("GET", f"{BASE}/book/show/{book_id}")
+            if x is not None and (x.status_code == 202 or (r.status_code == 200 and "getBookByLegacyId" in r.text)):
+                self._xml_pages = False                   # challenged, or not the page the plain address serves
+                self.log.warning("Goodreads: the .xml book page stopped working (HTTP %s); using the regular page, "
+                                 "which Goodreads' bot check challenges more often", x.status_code)
         if keep and r.status_code == 200:
             if len(self._page_cache) > 20:
                 self._page_cache.clear()
@@ -631,6 +736,28 @@ class Goodreads(Provider):
             return book_page_pages(r.text, book_id) if r.status_code == 200 else None
         except (requests.RequestException, ProviderError):
             return None
+
+    def _autocomplete(self, query):
+        """Candidates from Goodreads' autocomplete, or None if it didn't answer with them (the caller then uses the
+        search page). A few KB of JSON instead of a page, and Goodreads' bot check left it alone in testing on
+        2026-12-04: none of 45 autocompletes challenged, against 18 of 45 searches sent in between. By ISBN it gave the
+        shelved edition for 20 of 20 books; by title and author, the linked edition was among its few results for 19 of 20."""
+        r = self._req("GET", BASE + "/book/auto_complete", params={"format": "json", "q": query}, challenge_ok=True,
+                      headers={"Accept": "application/json, text/javascript, */*; q=0.01",
+                               "X-Requested-With": "XMLHttpRequest", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"})
+        if r.status_code != 200:
+            return None
+        try:
+            items = r.json()
+        except ValueError:
+            return None
+        return autocomplete_results(items) if isinstance(items, list) else None
+
+    def search_book(self, title, authors):
+        """A book's first search goes to autocomplete; if it has nothing, the search page. Later searches for the
+        same book, and Find edition…, use the search page, which lists more results."""
+        query = " ".join([title] + list(authors))
+        return self._autocomplete(query) or self.search(query)
 
     def search(self, query):
         r = self._req("GET", BASE + "/search", params={"q": query})
@@ -650,6 +777,15 @@ class Goodreads(Provider):
         return parse_search_results(r.text)
 
     def lookup_isbn(self, isbn, want_audio=False):
+        """Autocomplete first; its hit counts only if the book page shows that ISBN (the search page, the fallback,
+        sends an exact ISBN straight to its edition)."""
+        hit = (self._autocomplete(isbn) or [None])[0]
+        if hit:
+            r = self._book_page(hit["id"], keep=True)           # finalize() reuses this page
+            _, node = book_apollo(r.text, hit["id"]) if r.status_code == 200 else (None, None)
+            det = (node or {}).get("details") or {}
+            if isbn_forms(isbn) & (isbn_forms(det.get("isbn")) | isbn_forms(det.get("isbn13"))):
+                return self.finalize(dict(hit, want_audio=want_audio))
         res = self.search(isbn)
         return self.finalize(dict(res[0], want_audio=want_audio)) if res else None
 

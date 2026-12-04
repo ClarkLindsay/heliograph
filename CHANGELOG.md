@@ -20,6 +20,24 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   for the rest of the run instead of failing every remaining book.
 - **Goodreads** gets its security token from My Books instead of the homepage, which Goodreads' bot check challenges
   far more often.
+- **Goodreads' bot check (WAF challenges) no longer stalls syncing.** Tested on a real account: Goodreads challenges
+  single requests once traffic has run for a while, and the next request a few seconds later goes through with the
+  same cookie. The cookie refresher handed back the same bot-check token, so asking it didn't help, and a second
+  challenge on the retry paused Goodreads for 15 minutes and failed the rest of the job. Now Heliograph waits and
+  sends the same request again (after 10 s, 30 s, then 60 s), spaces Goodreads requests further apart for a while
+  (up to 20 s, easing back as requests get through), and only then asks the refresher and pauses Goodreads.
+- **Goodreads book pages** load from their `.xml` address, which serves the same page and which the bot check left
+  alone in testing: none of 90 challenged, against 40 of 90 plain book pages. Book pages are most of what Heliograph
+  loads there (the editions check, matching and read-backs). If Goodreads ever stops serving it, Heliograph goes
+  back to the plain page by itself.
+- **Goodreads searches** for a book's first try and for ISBNs go to Goodreads' autocomplete (what its search box asks
+  as you type): a little JSON instead of a page, and none of 45 were challenged in testing, against 18 of 45 searches.
+  It found the shelved edition by ISBN for 20 of 20 books, and the linked edition by title and author for 19 of 20.
+  An ISBN hit counts only if the book page shows that ISBN. Later searches for the same book, and Find edition…, still
+  use the search page, which lists more results.
+- A Goodreads request retried after a challenge or a cookie refresh lost its search terms, page number or form data.
+- Heliograph no longer keeps and replays Goodreads' 5-minute `jwt_token` cookie, which every book page sets (the
+  cookie refresher and the KOReader plugins drop it too).
 - The Books tab's status and filter menus apply as soon as you pick one; Search is only needed for typed text.
 - On a phone, closing a book no longer leaves the book above it highlighted on the Books tab.
 

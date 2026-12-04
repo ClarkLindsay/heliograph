@@ -66,6 +66,7 @@ def test_page_mapping():
 def test_goodreads_helpers():
     assert gr.quarter_stars(4.5) == 4.5 and gr.quarter_stars(4.4) == 4.25 and gr.quarter_stars(5) == 5
     assert gr.merge_cookies("a=1; b=2", {"b": "3", "c": "4"}) == "a=1; b=3; c=4"
+    assert gr.merge_cookies("a=1; jwt_token=old", {"jwt_token": "new"}) == "a=1"       # never replayed
     html = '<a data-testid="book-item-title"><a href="/book/show/77-x">Dune &amp; Co</a></a>'
     html = ('<div data-testid="book-item-kca://book/amzn1.gr.book.v1.X"><img data-testid="responsive-image" srcSet="a 1x, b 2x" '
             'src="https://i.gr-assets.com/c/77.jpg"></div> ... data-testid="book-item-title"><a href="/book/show/77-x">Dune &amp; Co</a> '
@@ -80,9 +81,10 @@ def test_goodreads_helpers():
 
 
 def test_goodreads_refresher_on_waf():
+    """A challenge that waiting doesn't clear: three spaced-out retries, then the refresher as the last resort."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp); c["goodreads"].update(enabled=True, cookie="old=1", cookie_refresh_url="http://host.docker.internal:5080/", cookie_refresh_token="T")
-        p = gr.Goodreads(c, LOG); seen = []
+        p = gr.Goodreads(c, LOG); seen, slept = [], []
         def fake(method, url, **kw):
             seen.append((method, url, kw["headers"].get("Cookie")))
             if urlparse(url).hostname == "host.docker.internal":
@@ -91,10 +93,38 @@ def test_goodreads_refresher_on_waf():
             if kw["headers"]["Cookie"].startswith("old"):
                 return Resp(202, "", {"x-amzn-waf-action": "challenge"})
             return Resp(200, '<meta name="csrf-token" content="C">', url=url)
-        with mock.patch("requests.request", side_effect=fake):
+        with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep", side_effect=slept.append):
             assert "OK" in p.check_auth()
-        assert seen[1][:2] == ("POST", "http://host.docker.internal:5080/refresh") and c["goodreads"]["cookie"] == "new=2"
-        assert seen[2][2] == "new=2"
+        assert [m for m, u, ck in seen[:4]] == ["GET"] * 4 and all(ck == "old=1" for m, u, ck in seen[:4])
+        assert slept[0:6:2] == [10, 30, 60] and [round(s) for s in slept[1:7:2]] == [2, 4, 8]     # waited before each retry; gap doubling
+        assert seen[4][:2] == ("POST", "http://host.docker.internal:5080/refresh") and c["goodreads"]["cookie"] == "new=2"
+        assert seen[5][2] == "new=2"
+
+
+def test_goodreads_waf_challenge_waits_and_retries_the_same_request():
+    """Goodreads' bot check challenges single requests: wait, send the same request again (query and form data
+    included), no refresher; space requests out for a while, then ease back."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["goodreads"].update(enabled=True, cookie="a=1", cookie_refresh_url="http://r:5080")
+        p = gr.Goodreads(c, LOG); seen, slept, n = [], [], {"x": 0}
+        def fake(method, url, **kw):
+            seen.append((method, urlparse(url).hostname, kw.get("params"), kw.get("data")))
+            n["x"] += 1
+            if n["x"] in (1, 3):
+                return Resp(202, "", {"x-amzn-waf-action": "challenge"})
+            return Resp(200, "<html></html>", url=url)
+        with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep", side_effect=slept.append):
+            p.search("dune")
+            assert seen[0] == seen[1] == ("GET", "www.goodreads.com", {"q": "dune"}, None)
+            p._req("POST", gr.BASE + "/shelf/add_to_shelf", data={"book_id": "7"})
+            assert seen[2] == seen[3] == ("POST", "www.goodreads.com", None, {"book_id": "7"})
+            assert not any(h == "r" for m, h, q, d in seen)                       # the refresher wasn't needed
+            assert 10 in slept and p._gap == 4.0                                   # doubled twice: 2 s, then 4 s
+            for _ in range(gr.PACE_EASE_AFTER):
+                p._req("GET", gr.BASE + "/review/list")
+            assert p._gap == 3.0                                                    # easing back
+        try: p._check_cooldown()
+        except AuthError: assert False, "a cleared challenge mustn't pause Goodreads"
 
 
 def test_goodreads_refresher_accounts():
@@ -189,15 +219,78 @@ def test_goodreads_pacing_and_reuse():
         p = gr.Goodreads(c, LOG); urls, slept = [], []
         def fake(method, url, **kw):
             urls.append((method, url))
+            if "/book/show/" in url:
+                return Resp(200, '<script>{"getBookByLegacyId": 1}</script>', url=url)
             return Resp(200, '<meta name="csrf-token" content="C">', url=url)
         b = Book(1, "T", pages=40, total_pages=100)
         with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep", side_effect=slept.append):
             p._pages("77"); p._book_page("77")                # second fetch of the same book page is reused
             p.set_status("77", "reading", b); p.set_progress("77", b, True, 200)
-        assert [u for m, u in urls if u.endswith("/book/show/77")] == [gr.BASE + "/book/show/77"]
+        assert [u for m, u in urls if "/book/show/77" in u] == [gr.BASE + "/book/show/77.xml"]   # the unchallenged address
         assert sum(1 for m, u in urls if u == gr.BASE + "/review/list") == 1      # one CSRF fetch (My Books) for both writes
         assert not any(u == gr.BASE + "/" for m, u in urls)                 # never the bot-checked homepage
         assert len(slept) == len(urls) - 1 and all(2.9 < s <= 3 for s in slept)   # steady gap between requests
+
+
+def test_goodreads_book_page_falls_back_when_xml_stops_working():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["goodreads"].update(enabled=True, cookie="a=1")
+        p = gr.Goodreads(c, LOG); urls = []
+        page = '<script>{"getBookByLegacyId": 1}</script>'
+        def fake(method, url, **kw):
+            urls.append(urlparse(url).path)
+            if url.endswith(".xml"):
+                return Resp(202, "", {"x-amzn-waf-action": "challenge"})          # say Goodreads closes it
+            return Resp(200, page, url=url)
+        with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"):
+            assert p._book_page("5").text == page and p._book_page("6").text == page
+        assert urls == ["/book/show/5.xml", "/book/show/5", "/book/show/6"]     # no waiting on it; never tried again
+        with mock.patch("requests.request", return_value=Resp(404, "")), mock.patch("time.sleep"):
+            p2 = gr.Goodreads(c, LOG); p2._book_page("9")
+        assert p2._xml_pages                                                   # a missing book isn't a reason to stop
+        with mock.patch("requests.request", return_value=Resp(200, "<html>odd</html>")), mock.patch("time.sleep"):
+            p2._book_page("10")
+        assert p2._xml_pages                                                   # nor a page neither address shows
+
+
+def test_goodreads_searches_through_autocomplete():
+    """Autocomplete for a book's first search and for ISBNs (an ISBN hit only if the page shows that ISBN); the search
+    page when autocomplete has nothing or gives another edition."""
+    assert gr.isbn_forms("0-8125-5070-6") == {"0812550706", "9780812550702"} == gr.isbn_forms("9780812550702")
+    assert gr.isbn_forms("") == set() and "080442957X" in gr.isbn_forms("9780804429573")
+    ac = [{"bookId": 375802, "title": "Ender's Game (Ender's Saga, #1)", "author": {"name": "Orson Scott Card"},
+           "imageUrl": "https://i.gr-assets.com/x.jpg", "numPages": 324}]
+    assert gr.autocomplete_results(ac) == [{"id": "375802", "title": "Ender's Game (Ender's Saga, #1)",
+                                            "authors": ["Orson Scott Card"], "cover": "https://i.gr-assets.com/x.jpg", "pages": 324}]
+    assert gr.autocomplete_results({"error": 1}) == [] and gr.autocomplete_results([{"title": "no id"}]) == []
+    def page(bid, isbn13):
+        cache = {"ROOT_QUERY": {'getBookByLegacyId({"legacyId":"%s"})' % bid: {"__ref": "Book:1"}},
+                 "Book:1": {"details": {"isbn13": isbn13, "format": "Paperback", "language": {"name": "English"}, "numPages": 324}}}
+        return "<script>%s</script>" % json.dumps(cache)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["goodreads"].update(enabled=True, cookie="a=1")
+        p = gr.Goodreads(c, LOG); paths = []
+        shown = {"375802": "9780812550702"}
+        def fake(method, url, **kw):
+            u = urlparse(url); paths.append(u.path)
+            if u.path == "/book/auto_complete":
+                assert kw["params"]["format"] == "json" and kw["headers"]["X-Requested-With"] == "XMLHttpRequest"
+                return Resp(200, ac if kw["params"]["q"] != "nothing" else [], url=url)
+            if u.path.startswith("/book/show/"):
+                bid = u.path.split("/")[-1].split(".")[0]
+                return Resp(200, page(bid, shown.get(bid, "9780000000002")), url=url)
+            if u.path == "/search":
+                return Resp(200, "", url="https://www.goodreads.com/book/show/999")
+            return Resp(404, "", url=url)
+        with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"):
+            assert p.lookup_isbn("0812550706").id == "375802"
+            assert paths == ["/book/auto_complete", "/book/show/375802.xml"]           # the page fetched once
+            assert p.search_book("Ender's Game", ["Orson Scott Card"])[0]["pages"] == 324 and "/search" not in paths
+            shown["375802"] = "9781111111113"                                         # autocomplete's edition isn't that ISBN
+            paths.clear(); p.lookup_isbn("0812550706")
+            assert "/search" in paths
+            paths.clear(); p.search_book("nothing", [])
+            assert paths == ["/book/auto_complete", "/search"]
 
 
 def test_goodreads_bootstraps_empty_cookie_from_refresher():
@@ -826,6 +919,8 @@ def test_pagebound_read_dates_go_on_the_read():
 
 
 ALL = [test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers, test_goodreads_refresher_on_waf,
+       test_goodreads_waf_challenge_waits_and_retries_the_same_request, test_goodreads_book_page_falls_back_when_xml_stops_working,
+       test_goodreads_searches_through_autocomplete,
        test_goodreads_refresher_accounts, test_profile_links, test_goodreads_cools_down_after_uncleared_waf, test_goodreads_pacing_and_reuse,
        test_goodreads_bootstraps_empty_cookie_from_refresher, test_goodreads_auth_failure_without_refresher,
        test_goodreads_writes_and_headers, test_goodreads_date_finished_flow, test_goodreads_finished_sessions_logic,
