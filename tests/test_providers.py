@@ -734,6 +734,16 @@ def test_fable_flow():
             return fake(method, url, **kw)
         with mock.patch("requests.request", side_effect=by_code):
             assert p.parse_ref("https://fable.co/book/the-hope-of-elantris-elantris-15-by-brandon-sanderson-wPSzpunzYm") == "B7"
+        fm = "4e571c3d-9b18-4f03-85de-c345f73c56a1"
+        def not_in_search(method, url, **kw):                       # Fable's search lacks it; its page names it
+            if url == "https://fable.co/book/fullmetal-alchemist-vol-2-by-hiromu-arakawa-9781591169239":
+                return Resp(200, '[\\"$\\",\\"$L7e\\",null,{\\"bookId\\":\\"%s\\"}]' % fm)
+            if "/api/books/search/" in url:
+                return Resp(200, {"response": {"books": []}})
+            return fake(method, url, **kw)
+        with mock.patch("requests.request", side_effect=not_in_search):
+            assert p.parse_ref("https://fable.co/book/fullmetal-alchemist-vol-2-by-hiromu-arakawa-9781591169239?x=1") == fm
+            assert p._id_from_page("../evil") is None
         # "open ↗": the book view links through Heliograph; the fable.co address is looked up once, then remembered
         uid = uid.lower()
         assert p.book_url(uid) == f"/api/open/fable/{uid}" and p.book_url("") is None

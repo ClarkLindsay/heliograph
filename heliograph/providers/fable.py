@@ -140,11 +140,25 @@ class Fable(Provider):
         m = re.search(r"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b", t, re.I)
         if m:
             return m.group(1).lower()
-        m = re.search(r"fable\.co/book/[^?#\s]*?(\d{13}|\d{9}[\dXx]|(?<=-)[0-9A-Za-z]{8,12})(?:[/?#]|$)", t)
+        m = re.search(r"fable\.co/book/([^?#\s/]*?(\d{13}|\d{9}[\dXx]|(?<=-)[0-9A-Za-z]{8,12}))(?:[/?#]|$)", t)
         if m:
-            hit = next((b for b in self._books(m.group(1)) if b.get("isbn") == m.group(1)), None)
-            return str(hit["id"]) if hit else None
+            hit = next((b for b in self._books(m.group(2)) if b.get("isbn") == m.group(2)), None)
+            return str(hit["id"]) if hit else self._id_from_page(m.group(1))
         return None
+
+    def _id_from_page(self, slug):
+        """Fable's search misses some books its site has (Fullmetal Alchemist, Vol. 2 by its ISBN or title, say); the
+        book's own page names its id. Only ever fable.co/book/<slug>, rebuilt here, never the address as pasted."""
+        if not re.fullmatch(r"[0-9A-Za-z-]{1,200}", slug or ""):
+            return None
+        try:
+            r = requests.request("GET", f"https://fable.co/book/{slug}", timeout=20, allow_redirects=False,
+                                 headers={"User-Agent": "Mozilla/5.0", "Accept": "text/html"})
+        except requests.RequestException:
+            return None
+        u = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        m = re.search(r'\\?"bookId\\?":\\?"(%s)' % u, r.text or "") if r.status_code == 200 else None
+        return m.group(1) if m else None
 
     def lookup_isbn(self, isbn, want_audio=False):
         cands = [self._cand(b) for b in self._books(isbn)]
