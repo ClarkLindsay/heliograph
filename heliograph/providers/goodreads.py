@@ -487,6 +487,22 @@ class Goodreads(Provider):
             return None, None, shared["error"]
         return account_url(shared["url"], shared["account"]), shared.get("token"), "shared"
 
+    def refresher_version(self):
+        """-> (version or None, problem or None). The version comes from the refresher's /health, when it reports one
+        (goodreads-cookie-refresher 1.1.1 doesn't yet; its version is only in the Docker image label)."""
+        base, tok, source = self.refresher_endpoint()
+        if not base:
+            return None, source
+        try:
+            r = requests.get(base + "/health", headers={"X-Auth-Token": tok} if tok else {}, timeout=5)
+            body = r.json() if r.status_code == 200 else {}
+        except (requests.RequestException, ValueError) as e:
+            return None, f"unreachable ({type(e).__name__})"
+        if r.status_code != 200:
+            return None, f"HTTP {r.status_code}"
+        v = body.get("version") if isinstance(body, dict) else None
+        return (str(v).lstrip("v") if v else None), None
+
     def _refresher(self, force):
         base, tok, source = self.refresher_endpoint()
         if not base:

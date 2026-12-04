@@ -96,6 +96,49 @@ def setup(tmp):
     return rt.config, rt.hc, rt.p, rt.engine, srv
 
 
+def test_about_shows_versions():
+    import requests
+    import heliograph.web as web
+    from heliograph import __version__
+
+    class R:
+        def __init__(self, code, body): self.status_code, self._b = code, body
+        def json(self): return self._b
+    seen, health = [], {"ok": True}
+
+    def get(url, **kw):
+        seen.append(url)
+        if url.endswith("/releases/latest"):
+            return R(200, {"tag_name": "v9.9.9"}) if "heliograph" in url else R(404, {})
+        if "/tags" in url:
+            return R(200, [{"name": "v1.9.0"}, {"name": "v1.10.0"}, {"name": "nightly"}])
+        if url.endswith("/health"):
+            return R(200, health)
+        raise AssertionError(url)
+    real = requests.get; requests.get = get; web._latest.clear()
+    try:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            cfg, hc, p, eng, srv = setup(tmp)
+            try:
+                a = call(srv, "GET", "/api/about")[1]
+                assert a["heliograph"] == {"version": __version__, "latest": "9.9.9",
+                                           "url": "https://github.com/ClarkLindsay/heliograph/releases"}
+                assert "refresher" not in a                                  # none set up
+                gr = eng.provider("goodreads")
+                gr.cfg["cookie_refresh_url"] = "http://refresher:8080"
+                gr.refresher_version = lambda: (health.get("version"), None)  # the test service has none of its own
+                gr.refresher_endpoint = lambda: ("http://refresher:8080", None, "yours")
+                a = call(srv, "GET", "/api/about")[1]
+                assert a["refresher"]["version"] is None and a["refresher"]["latest"] == "1.10.0"   # highest tag
+                health["version"] = "1.10.0"
+                assert call(srv, "GET", "/api/about")[1]["refresher"]["version"] == "1.10.0"
+                assert sum("api.github.com" in u for u in seen) == 3                 # cached after the first look
+            finally:
+                srv.stop()
+    finally:
+        requests.get = real
+
+
 def test_pages_security_and_status():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -611,7 +654,7 @@ if __name__ == "__main__":
               test_first_account_needs_this_machine_or_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")

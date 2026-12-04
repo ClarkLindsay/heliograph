@@ -4,6 +4,11 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Added
+- **About** card at the bottom of Settings: the Heliograph version and the Goodreads cookie refresher's, each with the
+  latest version on GitHub (checked at most every 6 hours). The refresher's running version shows once its `/health`
+  reports one; until then the card shows its latest release.
+
 ### Fixed
 - **Linking books to your own shelves** accepts an entry with the same author and the same title apart from a
   subtitle or series tag ("The Sunlit Man (Cosmere)", "Planet Funny: How Comedy Ruined Everything"), as long as it's

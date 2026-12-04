@@ -259,6 +259,42 @@ def tail(path, n):
         return []
 
 
+HELIOGRAPH_REPO = "ClarkLindsay/heliograph"
+REFRESHER_REPO = "Lyfts/goodreads-cookie-refresher"
+RELEASE_CHECK_EVERY = 6 * 3600
+_latest = {}                                   # repo -> (checked at, version or None)
+
+
+def _vkey(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+def latest_release(repo):
+    """The newest version on GitHub: the latest release, else the highest vX.Y.Z tag (the refresher publishes tags
+    only). Checked at most every 6 hours; None if GitHub can't be reached."""
+    at, v = _latest.get(repo, (0, None))
+    if time.time() - at < RELEASE_CHECK_EVERY:
+        return v
+    import requests
+    v = None
+    try:
+        r = requests.get(f"https://api.github.com/repos/{repo}/releases/latest", timeout=5,
+                         headers={"Accept": "application/vnd.github+json", "User-Agent": "Heliograph"})
+        if r.status_code == 200:
+            v = r.json().get("tag_name")
+        else:
+            r = requests.get(f"https://api.github.com/repos/{repo}/tags?per_page=100", timeout=5,
+                             headers={"Accept": "application/vnd.github+json", "User-Agent": "Heliograph"})
+            names = [t.get("name", "") for t in r.json()] if r.status_code == 200 else []
+            tags = [n for n in names if re.fullmatch(r"v?\d+\.\d+(\.\d+)?", n)]
+            v = max(tags, key=_vkey) if tags else None
+    except Exception:
+        v = None
+    v = v.lstrip("v") if v else None
+    _latest[repo] = (time.time() if v else time.time() - RELEASE_CHECK_EVERY + 300, v)   # a failure: again in 5 min
+    return v
+
+
 class Api:
     """The JSON API for one user: their engine, settings and log."""
     def __init__(self, engine, config, log, log_path=LOG_PATH):
@@ -427,6 +463,20 @@ class Api:
             raise
         except Exception as e:
             return {"ok": False, "message": str(e)[:300]}
+
+    def about(self):
+        """Versions: this server, and the Goodreads cookie refresher when one is set up, each with GitHub's latest."""
+        from . import __version__
+        out = {"heliograph": {"version": __version__, "latest": latest_release(HELIOGRAPH_REPO),
+                              "url": f"https://github.com/{HELIOGRAPH_REPO}/releases"}}
+        gr = self.e.provider("goodreads")
+        if gr and gr.enabled and hasattr(gr, "refresher_version"):
+            base, _tok, _src = gr.refresher_endpoint()
+            if base:
+                running, problem = gr.refresher_version()
+                out["refresher"] = {"version": running, "problem": problem, "latest": latest_release(REFRESHER_REPO),
+                                    "url": f"https://github.com/{REFRESHER_REPO}"}
+        return out
 
     # ---- settings
     def settings(self):
@@ -816,6 +866,7 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/status": return api.status()
                 if path == "/api/books": return api.books(q)
                 if path == "/api/settings": return api.settings()
+                if path == "/api/about": return api.about()
                 if path == "/api/log": return api.log_lines(min(int((q.get("n") or ["120"])[0]), 500))
                 if path == "/api/import": return api.import_status()
                 if path == "/api/editions": return dict(api.e.ed_job)

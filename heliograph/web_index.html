@@ -836,6 +836,13 @@ async function settings(){const m=$('#main');m.replaceChildren(appearanceCard(),
    h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
    h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned'))));
   api('/api/matching').then(showM).catch(()=>{});
+  {const ab=h('div',{class:'small mut'},'Loading…');put(m,h('div',{class:'card',style:'margin-top:16px'},h('h3',{},'About'),ab));
+   const row=(name,v,latest,url,extra)=>h('div',{class:'row',style:'gap:8px;margin:4px 0'},h('b',{style:'min-width:13em'},name),
+     h('span',{},v?'v'+v:'version not reported'),
+     latest?h('span',{class:'small '+(v&&latest!==v?'':'mut')},v&&latest!==v?'· v'+latest+' is out':v?'· up to date':'· latest is v'+latest):null,
+     extra?h('span',{class:'small mut'},extra):null,h('span',{class:'grow'}),h('a',{href:url,target:'_blank',rel:'noopener',class:'small'},'GitHub'));
+   api('/api/about').then(a=>{const r=a.refresher;fill(ab,row('Heliograph',a.heliograph.version,a.heliograph.latest,a.heliograph.url),
+     r?row('Goodreads cookie refresher',r.version,r.latest,r.url,r.problem?'· '+r.problem:(!r.version?'(it doesn’t report its version)':null)):null)}).catch(e=>setText(ab,e.message))}
  }catch(e){m.replaceChildren(appearanceCard(),h('div',{class:'msg bad'},e.message))}}
 const IC={home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  books:'<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
