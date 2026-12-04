@@ -9,6 +9,11 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   buttons, a tab bar with icons, a large page title (the greeting on the Dashboard) and books listed as cards. The
   layout stays made for a wide screen.
 
+### Fixed
+- **Tools → Linked editions** no longer counts books it couldn't check as wrong editions. They're listed apart under
+  "Couldn't check", per service, and a service that fails three books in a row (Goodreads' bot check, say) is left
+  for the rest of the run instead of failing every remaining book.
+
 ## 0.7.0 (2026-12-02)
 
 ### Added

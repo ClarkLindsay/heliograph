@@ -1073,21 +1073,37 @@ class Engine(BookOrbitJobs):
                     if b and link["remote_id"] and not link["skip"]:
                         todo.append((b, p, link))
             job["total"] = len(todo)
+            # a service that fails three books in a row (say Goodreads' bot check) is left for this run: the rest of
+            # its books are counted as not checked instead of each failing in turn
+            streak, stopped, unchecked = {}, set(), {}
             for b, p, link in todo:
                 rid = link["remote_id"]
+                job["done"] += 1
+                if p.key in stopped:
+                    unchecked[p.label] = unchecked.get(p.label, 0) + 1
+                    continue
                 job["message"] = f"{p.label}: '{b.title}'"
                 try:
                     item = self._check_one_edition(b, p, rid, fix)
+                    streak[p.key] = 0
                 except Exception as e:
-                    item = {"problem": "couldn't check", "result": f"error: {str(e)[:200]}"}
+                    item = {"problem": "couldn't check", "error": True, "result": f"error: {str(e)[:200]}"}
+                    unchecked[p.label] = unchecked.get(p.label, 0) + 1
+                    streak[p.key] = streak.get(p.key, 0) + 1
+                    if streak[p.key] >= 3:
+                        stopped.add(p.key)
+                        self.log.warning("Editions check: %s failed 3 books in a row (%s); skipping its other books this run",
+                                         p.label, str(e)[:150])
                 if item:
                     item.update(id=b.ub_id, title=b.title, authors=", ".join(b.authors), service=p.key, label=p.label,
                                 old=rid, old_url=p.book_url(rid))
                     job["items"].append(item)
-                job["done"] += 1
-            bad = len(job["items"])
-            job["message"] = (f"Done: {bad} book(s) on the wrong edition" if bad else "Done: every linked edition is fine") + \
-                (" (fixed where possible)" if fix and bad else "")
+            job["unchecked"] = unchecked
+            bad = sum(1 for i in job["items"] if not i.get("error"))
+            job["message"] = (f"Done: {bad} book(s) on the wrong edition" if bad else "Done: every checked edition is fine") + \
+                (" (fixed where possible)" if fix and bad else "") + \
+                ("".join(f" · {label}: {n} not checked" for label, n in unchecked.items()) +
+                 (" (run it again later)" if unchecked else ""))
         except Exception as e:
             self.log.error("Editions check failed: %s", e)
             job["message"] = f"Failed: {e}"

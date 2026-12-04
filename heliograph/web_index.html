@@ -432,10 +432,15 @@ function editionsTool(){const m=toolMount,tok=tabToken,u={sig:''};
   setText(u.edMsg,ej.started?`${ej.message||''} · ${ej.done}/${ej.total} checked`+(ej.linked&&Object.keys(ej.linked).length?' · newly linked: '+Object.entries(ej.linked).map(([k,v])=>k+' '+v).join(', '):''):'');
   const fixable=(ej.items||[]).filter(i=>i.new&&!/^fixed/.test(i.result||''));
   u.edFix.style.display=!ej.running&&fixable.length?'':'none';setText(u.edFix,`Fix them (${fixable.length})`);
-  const items=ej.items||[],sg=sigOf(items);
-  if(sg!==u.sig){u.sig=sg;fill(u.edList,items.length?h('div',{class:'card',style:'margin-top:12px'},h('h3',{},`Wrong editions (${items.length})`),
+  const all=ej.items||[],sg=sigOf(all)+JSON.stringify(ej.unchecked||{});
+  const row=i=>h('div',{class:'cand'},h('div',{class:'grow'},h('b',{},i.title),h('div',{class:'small mut'},`${i.authors} · ${i.label} · ${i.problem}`),h('div',{class:'small'},i.result||'')),h('button',{class:'btn small',onclick:()=>openBook(i.id)},'Open'));
+  if(sg!==u.sig){u.sig=sg;const items=all.filter(i=>!i.error),errs=all.filter(i=>i.error),un=Object.entries(ej.unchecked||{});
+   fill(u.edList,items.length?h('div',{class:'card',style:'margin-top:12px'},h('h3',{},`Wrong editions (${items.length})`),
     h('p',{class:'small mut'},'Linked to an edition you don’t want. The line below each says what was, or would be, done.'),
-    items.map(i=>h('div',{class:'cand'},h('div',{class:'grow'},h('b',{},i.title),h('div',{class:'small mut'},`${i.authors} · ${i.label} · ${i.problem}`),h('div',{class:'small'},i.result||'')),h('button',{class:'btn small',onclick:()=>openBook(i.id)},'Open')))):null)}
+    items.map(row)):null,
+   un.length?h('div',{class:'card',style:'margin-top:12px'},h('h3',{},`Couldn’t check (${un.reduce((s,[,n])=>s+n,0)})`),
+    h('p',{class:'small mut'},un.map(([l,n])=>`${l}: ${n} book(s)`).join(' · ')+'. The service refused or stopped answering partway, so these weren’t checked and nothing was changed. Run the check again later.'),
+    errs.length?h('details',{},h('summary',{class:'small'},`The errors (${errs.length})`),errs.map(row)):null):null)}
   return ej.running?2000:8000}
  loop(async()=>{try{return await refresh()}catch(e){note(u.edOut,e.message,'bad');return 8000}},tok)}
 

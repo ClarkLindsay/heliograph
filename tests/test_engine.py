@@ -294,6 +294,30 @@ def test_editions_check_and_fix():
         assert len(run(False)["items"]) == 0                         # all fine now
 
 
+def test_editions_check_counts_errors_apart_and_leaves_a_failing_service():
+    import time as _t
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, "import_all")
+        for i in range(1, 7):
+            hc.lib[i] = Book(i, f"Book {i}", authors=["A"], status="read")
+        eng.run_once()                                               # links R1..R6
+        calls = []
+        def check(rid):
+            calls.append(rid)
+            raise RuntimeError("Goodreads: pausing after a WAF challenge")
+        p.check_edition, p.CHECKS_EDITIONS = check, True
+        eng.start_edition_check(False)
+        for _ in range(200):
+            if not eng.ed_job["running"]: break
+            _t.sleep(0.02)
+        job = eng.ed_job
+        assert len(calls) == 3                                       # stopped asking after three failures in a row
+        assert job["done"] == job["total"] == 6
+        assert job["unchecked"] == {"Fake": 6}
+        assert all(i["error"] for i in job["items"]) and len(job["items"]) == 3
+        assert job["message"].startswith("Done: every checked edition is fine") and "Fake: 6 not checked" in job["message"]
+
+
 def test_books_removed_from_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
@@ -473,6 +497,6 @@ if __name__ == "__main__":
     for t in (test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
               test_steps_and_throttle, test_import_all_and_want_filter, test_new_service_gets_own_baseline,
               test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled, test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
-              test_editions_check_and_fix, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
+              test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
         t()
     print("engine tests passed")
