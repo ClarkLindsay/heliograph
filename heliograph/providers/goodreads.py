@@ -21,7 +21,7 @@ REFRESHER_TIMEOUT = 75
 REFRESH_TRIES = 3          # attempts at /refresh before giving up on a WAF/expired-session response
 REFRESH_WAIT = 10          # seconds between those attempts
 MAX_HOPS = 5
-CSRF_TTL = 15 * 60         # reuse the homepage's CSRF token this long instead of re-fetching it before every write
+CSRF_TTL = 15 * 60         # reuse My Books' CSRF token this long instead of re-fetching it before every write
 PAGE_TTL = 120             # a book page fetched for matching is reused by the read-back right after it
 JSON = json.JSONDecoder()
 
@@ -528,10 +528,11 @@ class Goodreads(Provider):
     def _csrf_token(self, fresh=False):
         if not fresh and self._csrf and time.monotonic() - self._csrf[1] < CSRF_TTL:
             return self._csrf[0]
-        r = self._req("GET", BASE + "/")
+        # My Books, not the homepage: "/" is behind Goodreads' bot check (WAF) far more often, and both carry the token
+        r = self._req("GET", BASE + "/review/list")
         tok = extract_csrf(r.text)
         if not tok:
-            raise ProviderError("Goodreads: CSRF token not found on the homepage")
+            raise ProviderError("Goodreads: CSRF token not found on My Books")
         self._csrf = (tok, time.monotonic())
         return tok
 

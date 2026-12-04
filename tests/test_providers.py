@@ -195,7 +195,8 @@ def test_goodreads_pacing_and_reuse():
             p._pages("77"); p._book_page("77")                # second fetch of the same book page is reused
             p.set_status("77", "reading", b); p.set_progress("77", b, True, 200)
         assert [u for m, u in urls if u.endswith("/book/show/77")] == [gr.BASE + "/book/show/77"]
-        assert sum(1 for m, u in urls if u == gr.BASE + "/") == 1      # one CSRF fetch for both writes
+        assert sum(1 for m, u in urls if u == gr.BASE + "/review/list") == 1      # one CSRF fetch (My Books) for both writes
+        assert not any(u == gr.BASE + "/" for m, u in urls)                 # never the bot-checked homepage
         assert len(slept) == len(urls) - 1 and all(2.9 < s <= 3 for s in slept)   # steady gap between requests
 
 

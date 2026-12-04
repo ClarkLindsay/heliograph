@@ -18,6 +18,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Tools → Linked editions** no longer counts books it couldn't check as wrong editions. They're listed apart under
   "Couldn't check", per service, and a service that fails three books in a row (Goodreads' bot check, say) is left
   for the rest of the run instead of failing every remaining book.
+- **Goodreads** gets its security token from My Books instead of the homepage, which Goodreads' bot check challenges
+  far more often.
 - The Books tab's status and filter menus apply as soon as you pick one; Search is only needed for typed text.
 - On a phone, closing a book no longer leaves the book above it highlighted on the Books tab.
 
