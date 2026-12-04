@@ -15,7 +15,7 @@ those, and turns near misses into suggestions you can accept with one click inst
 import math
 import re
 
-from .matching import match_tokens, sequence_similarity, author_similarity, MIN_AUTHOR_SIMILARITY
+from .matching import match_tokens, sequence_similarity, author_similarity, isbn_forms, MIN_AUTHOR_SIMILARITY
 
 ACCEPT_TITLE = 0.8              # full-title similarity needed to link automatically (with a matching author)
 ACCEPT_TITLE_NO_AUTHOR = 0.95   # ...when either side has no usable author
@@ -77,7 +77,7 @@ def volume_numbers(title):
     """Volume/part numbers in a title: 'White Sand, Vol. 2' -> {2}; 'Volume II' -> {2}; 'Book One' -> {1}."""
     t = (title or "").lower().replace("’", "'")
     found = set()
-    for m in re.finditer(VOL_WORDS + r"\.?\s*(\d+|[ivxl]+|one|two|three|four|five|six|seven|eight|nine|ten)\b", t):
+    for m in re.finditer(r"(?<![a-z])" + VOL_WORDS + r"\.?\s*(\d+|[ivxl]+|one|two|three|four|five|six|seven|eight|nine|ten)\b", t):
         v = m.group(1)
         n = int(v) if v.isdigit() else ROMAN.get(v) or WORDS.get(v)
         if n is not None:
@@ -172,7 +172,8 @@ def assess(title, authors, cand, isbns=(), pages=None, rank=0):
     if a is not None and a < MIN_AUTHOR_SIMILARITY and not blocked:
         blocked = "a different author"
 
-    isbn = 1.0 if cand.get("isbn") and str(cand["isbn"]) in {str(i) for i in isbns or ()} else 0.0
+    mine = set().union(*(isbn_forms(i) or {str(i)} for i in isbns or ()))
+    isbn = 1.0 if cand.get("isbn") and (isbn_forms(cand["isbn"]) or {str(cand["isbn"])}) & mine else 0.0
     if isbn:
         reasons.append("same ISBN")
     if t < ACCEPT_TITLE and main < 0.95 and _contained(ours, theirs):

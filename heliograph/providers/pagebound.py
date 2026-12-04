@@ -86,8 +86,11 @@ class Pagebound(Provider):
     def _exchange(self):
         r = requests.post(API + "/api/v1/auth/firebase_auth", json={"id_token": self.cfg["id_token"]},
                           headers={"Authorization": "Bearer null"}, timeout=90)     # Render cold starts are slow
-        d = r.json() if r.content else {}
-        if r.status_code != 200 or not d.get("token"):
+        try:
+            d = r.json() if r.content else {}
+        except ValueError:                                   # an error page (Render waking up, say)
+            d = {}
+        if r.status_code != 200 or not isinstance(d, dict) or not d.get("token"):
             raise ProviderError(f"Pagebound token exchange failed (HTTP {r.status_code})")
         self._store(api_token=d["token"], user_id=(d.get("user") or {}).get("id") or self.cfg.get("user_id"))
 
@@ -297,7 +300,8 @@ class Pagebound(Provider):
         if not reads:
             return
         fin = book.finished_on[:10]
-        r = next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None)             or max(reads, key=lambda x: x["id"])
+        r = next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None) \
+            or max(reads, key=lambda x: x["id"])
         start = book.started_on and book.started_on[:10] <= fin and book.started_on[:10]
         want = {"started_reading_at": form_date(start) if start else form_date(iso_date(r.get("started_reading_at_date"))),
                 "finished_reading_at": form_date(fin)}

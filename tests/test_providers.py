@@ -243,8 +243,10 @@ def test_goodreads_book_page_falls_back_when_xml_stops_working():
                 return Resp(202, "", {"x-amzn-waf-action": "challenge"})          # say Goodreads closes it
             return Resp(200, page, url=url)
         with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"):
-            assert p._book_page("5").text == page and p._book_page("6").text == page
-        assert urls == ["/book/show/5.xml", "/book/show/5", "/book/show/6"]     # no waiting on it; never tried again
+            for i in range(5, 9):
+                assert p._book_page(str(i)).text == page
+        assert urls == ["/book/show/5.xml", "/book/show/5", "/book/show/6.xml", "/book/show/6",   # one challenge
+                        "/book/show/7.xml", "/book/show/7", "/book/show/8"]     # isn't the end; three running are
         with mock.patch("requests.request", return_value=Resp(404, "")), mock.patch("time.sleep"):
             p2 = gr.Goodreads(c, LOG); p2._book_page("9")
         assert p2._xml_pages                                                   # a missing book isn't a reason to stop

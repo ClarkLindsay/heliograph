@@ -463,6 +463,8 @@ class StoryGraph(Provider):
         r = send(STATUS[status])
         if status == "reading" and (r.status_code == 422 or (r.status_code == 302 and r.sign_in_redirect)):
             r = send("rereading")            # already-read books are "re-read" on StoryGraph
+        if r.sign_in_redirect:
+            raise ProviderError("StoryGraph sent the status update to its sign-in page (signed out?)")
         if not (200 <= r.status_code < 300 or r.status_code == 302):
             raise ProviderError(f"StoryGraph status update -> HTTP {r.status_code}")
 
@@ -480,6 +482,8 @@ class StoryGraph(Provider):
             "read_status[progress_number]": val, "read_status[progress_type]": kind,
             "read_status[book_num_of_pages]": info["pages"] or 0, "book_id": remote_id,
             "on_book_page": "true", "authenticity_token": info["csrf"]})
+        if r.sign_in_redirect:
+            raise ProviderError("StoryGraph sent the progress update to its sign-in page (signed out?)")
         if not (200 <= r.status_code < 300 or r.status_code == 302):
             raise ProviderError(f"StoryGraph progress update -> HTTP {r.status_code}")
 

@@ -63,8 +63,8 @@ class State:
         return self._row(r) if r else dict(self.DEFAULT)
 
     def save_link(self, ub_id, service, **fields):
-        cur = self.link(ub_id, service); cur.update(fields)
-        with self.lock:
+        with self.lock:                                     # read and write together: two threads can't undo each other
+            cur = self.link(ub_id, service); cur.update(fields)
             self.db.execute(
                 f"insert or replace into links(ub_id,service,{','.join(self.LINK_COLS)}) "
                 f"values(?,?,{','.join('?' * len(self.LINK_COLS))})",

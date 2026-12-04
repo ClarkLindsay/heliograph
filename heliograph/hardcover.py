@@ -378,6 +378,20 @@ class HardcoverClient:
             raise HardcoverError(f"Hardcover refused the change: {(res or {}).get('error') or 'no response'}")
         return res.get("id")
 
+    def hydrate_many(self, books):
+        """hydrate() for many books: their editions fetched 100 per query instead of one query each."""
+        ids = list(dict.fromkeys(b.edition_id for b in books
+                                 if not b.hydrated and b.edition_id and ("e", b.edition_id) not in self._ed_cache))
+        for i in range(0, len(ids), 100):
+            chunk = ids[i:i + 100]
+            rows = self._q("query($ids: [Int!]) { editions(where: {id: {_in: $ids}}) { id pages isbn_10 isbn_13 } }",
+                           {"ids": chunk}).get("editions") or []
+            got = {r["id"]: r for r in rows}
+            for e in chunk:
+                self._ed_cache[("e", e)] = got.get(e) or {}
+        for b in books:
+            self.hydrate(b)
+
     def hydrate(self, b: Book):
         """Fill ISBNs and the user's edition page count (one cached query), as the plugin's editions do."""
         if b.hydrated:

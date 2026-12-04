@@ -267,7 +267,7 @@ class LibraryThing(Provider):
     def search(self, query):
         return self.search_works(query)
 
-    def lookup_isbn(self, isbn):
+    def lookup_isbn(self, isbn, want_audio=False):
         books = self.search_works(isbn)
         return self.finalize(books[0]) if books else None
 

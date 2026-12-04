@@ -1,0 +1,157 @@
+"""Fixes from the December 2026 code audit."""
+import logging, os, sys, tempfile
+from unittest import mock
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+sys.path.insert(0, os.path.dirname(__file__))
+from heliograph import smartmatch
+from heliograph.matching import isbn_forms
+from heliograph.hardcover import Book, HardcoverClient
+
+LOG = logging.getLogger("t")
+
+
+def test_isbn_forms_ignores_malformed_isbns():
+    assert isbn_forms("12X4567890") == set() and isbn_forms("978X123456789") == set()      # used to raise
+    assert isbn_forms("0-306-40615-2") == {"0306406152", "9780306406157"}
+    assert isbn_forms("9780306406157") == {"9780306406157", "0306406152"}
+
+
+def test_volume_words_inside_other_words_are_not_volumes():
+    assert smartmatch.volume_numbers("Casino 3") == set()            # "no 3"
+    assert smartmatch.volume_numbers("The Notebook 2") == set()      # "book 2"
+    assert smartmatch.volume_numbers("Counterpart 2") == set()       # "part 2"
+    assert smartmatch.volume_numbers("Book 2") == {2} and smartmatch.volume_numbers("Saga #4") == {4}
+    assert smartmatch.volume_numbers("Fullmetal Alchemist, Vol. 2") == {2}
+
+
+def test_same_isbn_in_its_other_form_counts():
+    r = smartmatch.assess("Dune", ["Frank Herbert"], {"title": "Dune", "authors": ["Frank Herbert"], "isbn": "0306406152"},
+                          ["9780306406157"])
+    assert r["features"]["isbn"] == 1.0 and "same ISBN" in r["reasons"]
+
+
+def test_hydrate_many_fetches_editions_in_batches():
+    hc = HardcoverClient.__new__(HardcoverClient)
+    hc._ed_cache, queries = {}, []
+    def q(query, variables=None):
+        queries.append(variables)
+        return {"editions": [{"id": i, "pages": 100 + i, "isbn_13": f"978{i:010d}", "isbn_10": None}
+                             for i in variables["ids"] if i != 5]}
+    hc._q = q
+    books = [Book(n, f"B{n}", edition_id=n) for n in range(1, 151)]
+    hc.hydrate_many(books)
+    assert [len(v["ids"]) for v in queries] == [100, 50]                   # 2 queries, not 150
+    assert books[0].isbn13 == "9780000000001" and books[0].total_pages == 101 and books[0].hydrated
+    assert books[4].isbn13 is None and books[4].hydrated                    # edition 5: Hardcover has none
+    hc.hydrate_many(books)
+    assert len(queries) == 2                                                # already known
+
+
+def test_a_busy_service_is_not_backed_off_for_hours():
+    from test_bookorbit import owned_setup, wait
+    from heliograph.engine import Busy
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, hc, gr, sg, plain = owned_setup(tmp, [Book(10, "Dune", status="read", book_id=7)], owned=[7])
+        eng.state.save_link(10, "goodreads", remote_id="G10")
+        gr.fail = Busy("Goodreads is busy")
+        eng.sync_owned(); wait(eng, "_owned_thread")
+        assert eng.state.get("owned_failed") in (None, "{}")
+        gr.fail = None
+        eng.sync_owned(); wait(eng, "_owned_thread")
+        assert gr.calls == ["G10", "G10"] and "G10" in gr.owned             # tried again on the next cycle
+
+
+def test_fable_isbn_lookup_needs_that_isbn():
+    from heliograph.config import Config
+    from heliograph.providers.fable import Fable
+    from heliograph.providers.base import Match
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        p = Fable(Config(os.path.join(tmp, "c.json")), LOG)
+        other = {"id": "a", "title": "Some Other Book", "isbn": "9781111111111", "authors": [{"name": "X"}]}
+        mine = {"id": "b", "title": "Dune", "isbn": "0306406152", "authors": [{"name": "Frank Herbert"}]}
+        p.finalize = lambda c: Match(c["id"])
+        with mock.patch.object(p, "_books", return_value=[other]):
+            assert p.lookup_isbn("9780306406157") is None                   # used to link the first result
+        with mock.patch.object(p, "_books", return_value=[other, mine]):
+            assert p.lookup_isbn("9780306406157").id == "b"                 # its ISBN-10 is the same book
+
+
+def test_goodreads_isbn_search_fallback_checks_the_isbn():
+    from heliograph.config import Config
+    from heliograph.providers import goodreads as gr
+    from heliograph.providers.base import Match
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        p = gr.Goodreads(Config(os.path.join(tmp, "c.json")), LOG)
+        p.finalize = lambda c: Match(c["id"])
+        p._autocomplete = lambda q: []
+        shows = {"1": False, "2": True}
+        p._shows_isbn = lambda bid, isbn: shows[bid]
+        p.search = lambda q: [{"id": "1"}, {"id": "2"}]
+        assert p.lookup_isbn("9780306406157") is None                       # a results list: the first must show it
+        p.search = lambda q: [{"id": "1"}]
+        assert p.lookup_isbn("9780306406157").id == "1"                     # sent straight to the edition
+
+
+def test_web_rejects_bad_input_with_400():
+    from test_web import setup, call
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            assert call(srv, "GET", "/api/books?limit=abc")[0] == 400
+            assert call(srv, "GET", "/api/log?n=x")[0] == 400
+            assert call(srv, "GET", "/api/books?limit=-5")[0] == 200        # kept in range
+            assert call(srv, "POST", "/api/sync", body=[1, 2])[0] == 400     # not a JSON object
+        finally:
+            srv.stop()
+
+
+def test_about_only_says_newer_when_it_is():
+    import requests
+    from heliograph import web, __version__
+    from test_web import setup, call
+    class R:
+        def __init__(self, code, d): self.status_code, self._d = code, d
+        def json(self): return self._d
+    for latest, newer in (("0.0.1", False), (__version__, False), ("999.0.0", True)):
+        real = requests.get
+        requests.get = lambda url, **kw: R(200, {"tag_name": "v" + latest}); web._latest.clear()
+        try:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                cfg, hc, p, eng, srv = setup(tmp)
+                try:
+                    assert call(srv, "GET", "/api/about")[1]["heliograph"]["newer"] is newer, latest
+                finally:
+                    srv.stop()
+        finally:
+            requests.get = real
+
+
+def test_save_link_keeps_both_of_two_threads_changes():
+    import threading
+    from heliograph.state import State
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        st = State(os.path.join(tmp, "s.db"))
+        st.save_link(1, "fable", remote_id="R")
+        go = threading.Barrier(2)
+        def a():
+            go.wait()
+            for _ in range(200): st.save_link(1, "fable", error="x")
+        def b():
+            go.wait()
+            for _ in range(200): st.save_link(1, "fable", remote_pages=300)
+        ts = [threading.Thread(target=a), threading.Thread(target=b)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        l = st.link(1, "fable")
+        assert l["remote_id"] == "R" and l["error"] == "x" and l["remote_pages"] == 300
+
+
+ALL = [test_isbn_forms_ignores_malformed_isbns, test_volume_words_inside_other_words_are_not_volumes,
+       test_same_isbn_in_its_other_form_counts, test_hydrate_many_fetches_editions_in_batches,
+       test_a_busy_service_is_not_backed_off_for_hours, test_fable_isbn_lookup_needs_that_isbn,
+       test_goodreads_isbn_search_fallback_checks_the_isbn, test_web_rejects_bad_input_with_400,
+       test_about_only_says_newer_when_it_is, test_save_link_keeps_both_of_two_threads_changes]
+
+if __name__ == "__main__":
+    for t in ALL:
+        t()
+    print(f"{len(ALL)} passed")

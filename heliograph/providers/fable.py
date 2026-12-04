@@ -4,6 +4,7 @@ import requests
 from . import firebase
 from urllib.parse import quote
 from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_cover
+from ..matching import isbn_forms
 
 API = "https://api.fable.co"
 FIREBASE_KEY = "AIzaSyDEnLDTjMQ9v-XaQ7pk6pJxKrpVbX_rr6U"      # Fable's public Firebase web key (shipped to every browser; not a secret)
@@ -108,7 +109,7 @@ class Fable(Provider):
             self.log.warning("Fable: couldn't look up the page of %s (HTTP %s)", remote_id, code)
             raise ProviderError(f"Fable answered HTTP {code}; try again in a moment")
         r = (d or {}).get("response") if isinstance(d, dict) else None
-        b = r.get("book", r) if isinstance(r, dict) else {}
+        b = (r.get("book") or r) if isinstance(r, dict) else {}
         url = self._page(b)
         if not url and (b.get("isbn") or b.get("title")):       # no address in the reply: Fable's search has one
             hit = next((x for x in self._books(b.get("isbn") or b["title"]) if str(x.get("id")) == remote_id), None)
@@ -161,8 +162,9 @@ class Fable(Provider):
         return m.group(1) if m else None
 
     def lookup_isbn(self, isbn, want_audio=False):
+        forms = lambda i: isbn_forms(i) or ({str(i)} if i else set())          # an ISBN in either form, else as is
         cands = [self._cand(b) for b in self._books(isbn)]
-        hit = next((c for c in cands if c["isbn"] == isbn), cands[0] if cands else None)   # plugin: first if no exact
+        hit = next((c for c in cands if forms(c["isbn"]) & forms(isbn)), None)  # never just the first: another book
         return self.finalize(dict(hit, isbn=isbn, want_audio=want_audio)) if hit else None
 
     def finalize(self, cand):
@@ -260,7 +262,6 @@ class Fable(Provider):
             if self._status(remote_id) is None:
                 return True
         raise ProviderError("Fable didn't confirm the removal")
-        return True
 
     def set_status(self, remote_id, status, book):
         target = SYSTEM_TYPE.get(status)

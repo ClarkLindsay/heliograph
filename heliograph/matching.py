@@ -111,7 +111,9 @@ def best_match(title, authors, candidates):
 def isbn_forms(isbn):
     """An ISBN in both its forms (10 and 13 digits), for comparing; empty if there's none."""
     s = re.sub(r"[^0-9X]", "", str(isbn or "").upper())
-    out = {s} if len(s) in (10, 13) else set()
+    if not re.fullmatch(r"\d{9}[\dX]|\d{13}", s):
+        return set()                                         # an X anywhere but the last of 10 digits isn't an ISBN
+    out = {s}
     if len(s) == 10:
         core = "978" + s[:9]
         out.add(core + str((10 - sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(core)) % 10) % 10))

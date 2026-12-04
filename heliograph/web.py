@@ -265,6 +265,16 @@ RELEASE_CHECK_EVERY = 6 * 3600
 _latest = {}                                   # repo -> (checked at, version or None)
 
 
+def qint(q, name, default, lo=0, hi=None):
+    """A whole-number query parameter, kept within lo..hi; anything else is a 400, not a server error."""
+    try:
+        v = int((q.get(name) or [str(default)])[0])
+    except ValueError:
+        raise ApiError(400, f"{name} must be a whole number")
+    v = max(lo, v)
+    return min(hi, v) if hi is not None else v
+
+
 def _vkey(v):
     return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
 
@@ -329,7 +339,7 @@ class Api:
         text, status = (q.get("q") or [""])[0].strip(), (q.get("status") or [""])[0]
         flag = (q.get("problems") or [""])[0]
         problems = flag in ("1", "nomatch")
-        offset, limit = int((q.get("offset") or ["0"])[0]), min(int((q.get("limit") or ["50"])[0]), 200)
+        offset, limit = qint(q, "offset", 0), qint(q, "limit", 50, 1, 200)
         books = self.e.state.books(text or None, status or None)
         books.sort(key=lambda b: (STATUS_ORDER.get(b.status, 9), (b.title or "").lower()))
         by_book, prov = self.e.state.links_by_book(), self.enabled_providers
@@ -476,6 +486,8 @@ class Api:
                 running, problem = gr.refresher_version()
                 out["refresher"] = {"version": running, "problem": problem, "latest": latest_release(REFRESHER_REPO),
                                     "url": f"https://github.com/{REFRESHER_REPO}"}
+        for x in out.values():                              # only a newer release is "out" (not a dev build ahead of it)
+            x["newer"] = bool(x["version"] and x["latest"] and _vkey(x["latest"]) > _vkey(x["version"]))
         return out
 
     # ---- settings
@@ -735,7 +747,10 @@ def make_handler(hub, cfg, server_log):
                 if method == "POST":
                     if self.headers.get(HEADER) != HEADER_VALUE:            # CSRF: only the page's own requests
                         return self._send(403, {"error": "missing header"})
-                    n = int(self.headers.get("Content-Length") or 0)
+                    try:
+                        n = max(0, int(self.headers.get("Content-Length") or 0))
+                    except ValueError:
+                        return self._send(400, {"error": "bad Content-Length"})
                     if n > (AVATAR_BODY_MAX if path == "/api/account/avatar" else 65536):
                         # Read (and drop) a moderately oversized body first: replying while the sender is still
                         # sending breaks its connection on Linux, and the page would see no message at all.
@@ -749,6 +764,8 @@ def make_handler(hub, cfg, server_log):
                         return self._send(413, {"error": "too large"}, extra={"Connection": "close"})
                     raw = self.rfile.read(n) if n else b""
                     body = json.loads(raw or b"{}")
+                    if not isinstance(body, dict):
+                        raise ApiError(400, "send a JSON object")
                 if path.startswith("/auth/"):
                     code, res, extra = self._auth(method, path, body)
                     return self._send(code, res, extra=extra)
@@ -822,7 +839,7 @@ def make_handler(hub, cfg, server_log):
                     if not img:
                         return self._send(404, {"error": "no cover"})
                     return self._send(200, img[0], img[1], extra={"Cache-Control": "private, max-age=604800"})
-                m = re.fullmatch(r"/api/open/(fable)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", path)                     if method == "GET" else None
+                m = re.fullmatch(r"/api/open/(fable)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", path) if method == "GET" else None
                 if m:                                    # "open ↗" for a service whose page address needs looking up
                     prov = next((p for p in api.e.providers if p.key == m.group(1)), None)
                     try:
@@ -867,7 +884,7 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/books": return api.books(q)
                 if path == "/api/settings": return api.settings()
                 if path == "/api/about": return api.about()
-                if path == "/api/log": return api.log_lines(min(int((q.get("n") or ["120"])[0]), 500))
+                if path == "/api/log": return api.log_lines(qint(q, "n", 120, 1, 500))
                 if path == "/api/import": return api.import_status()
                 if path == "/api/editions": return dict(api.e.ed_job)
                 if path == "/api/link-all": return dict(api.e.link_job)

@@ -122,7 +122,10 @@ class Engine(BookOrbitJobs):
                 self.check_removed()
             except Exception as e:
                 self.log.error("Checking for books removed from Hardcover failed: %s", e)
-            self.refresh_profile_links()
+            try:
+                self.refresh_profile_links()
+            except Exception as e:
+                self.log.debug("Couldn't refresh profile links: %s", e)
             self.bookorbit_ebooks()
             try:
                 self.sync_owned()
@@ -685,6 +688,8 @@ class Engine(BookOrbitJobs):
                     if changed:
                         self.log.info("%s: '%s' %s (%s your Hardcover %s list)", p.label, b.title, did if want else undid,
                                       "it's on" if want else "taken off", name)
+                except Busy:
+                    retry.add(b.book_id)                   # the service is busy: next cycle, no 6-hour wait
                 except AuthError as e:
                     dead.add(p.key); retry.add(b.book_id)
                     self.log.error("%s: %s - your %s list will be retried next cycle", p.label, e, name)
@@ -1056,9 +1061,10 @@ class Engine(BookOrbitJobs):
         job = self.link_job
         try:
             linked = {k: v for k, v in self.link_from_libraries(provs, job).items() if v}
-            todo = []
+            todo, books = [], self.state.books()
+            self.hydrate_books(books)                      # searches by ISBN need them; stored books have none
             for p in provs:
-                for b in self.state.books():
+                for b in books:
                     l = self.state.link(b.ub_id, p.key)
                     if b.status and not l["remote_id"] and not l["skip"]:
                         todo.append((b, p, l))
@@ -1107,6 +1113,7 @@ class Engine(BookOrbitJobs):
         often has none. -> {service label: books linked or moved}"""
         books, linked, shelves = self.state.books(), {}, {}
         provs = providers or [p for p in self.providers if p.enabled]
+        self.hydrate_books(books)                          # stored books carry no ISBNs
         for p in provs:
             links = {b.ub_id: self.state.link(b.ub_id, p.key) for b in books}
             if not any(l["remote_id"] or not l["skip"] for l in links.values()):
@@ -1452,6 +1459,20 @@ class Engine(BookOrbitJobs):
         hydrate = getattr(self.hc(), "hydrate", None)
         if hydrate:
             hydrate(b)
+
+    def hydrate_books(self, books):
+        """ISBNs and page counts for many books (stored books have none): a query per 100 books, not per book."""
+        hc = self.hc()
+        try:
+            if hasattr(hc, "hydrate_many"):
+                hc.hydrate_many(books)
+            else:
+                for b in books:
+                    self.hydrate_book(b)
+        except HardcoverDailyLimit:
+            raise
+        except Exception as e:
+            self.log.warning("Couldn't read the ISBNs of your Hardcover editions: %s", e)
 
     def cancel_import(self):
         if self.job.get("running"):

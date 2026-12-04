@@ -178,7 +178,8 @@ def book_apollo(html, book_id):
     return None, None
 
 
-SHELF_STATUS = {"to-read": "want", "currently-reading": "reading", "read": "read"}
+SHELF_STATUS = {"to-read": "want", "currently-reading": "reading", "read": "read",
+                "paused": "paused", "did-not-finish": "dnf"}            # the shelves set_status writes them to
 
 
 def viewer_shelf(html, book_id):
@@ -416,7 +417,7 @@ class Goodreads(Provider):
         self._cooldown_until = 0.0
         self._csrf = None         # (token, fetched at)
         self._page_cache = {}     # book id -> (fetched at, response)
-        self._xml_pages = True    # book pages via /book/show/<id>.xml (see _book_page) until that stops working
+        self._xml_pages, self._xml_challenged = True, 0    # book pages via /book/show/<id>.xml (see _book_page) until that stops working
         self._gap = 0.0           # extra spacing after bot-check challenges (0 = just request_delay_seconds)
         self._calm = 0            # requests through since the last challenge
 
@@ -721,11 +722,14 @@ class Goodreads(Provider):
         if self._xml_pages:
             x = self._req("GET", f"{BASE}/book/show/{book_id}.xml", challenge_ok=True)
             if x.status_code == 200 and "getBookByLegacyId" in x.text:
-                r = x
+                r, self._xml_challenged = x, 0
         if r is None:
             r = self._req("GET", f"{BASE}/book/show/{book_id}")
-            if x is not None and (x.status_code == 202 or (r.status_code == 200 and "getBookByLegacyId" in r.text)):
-                self._xml_pages = False                   # challenged, or not the page the plain address serves
+            if x is not None and x.status_code == 202:
+                self._xml_challenged = getattr(self, "_xml_challenged", 0) + 1
+            if x is not None and r.status_code == 200 and "getBookByLegacyId" in r.text and (
+                    x.status_code == 200 or getattr(self, "_xml_challenged", 0) >= 3):
+                self._xml_pages = False                   # not the page the plain address serves, or challenged 3 times running
                 self.log.warning("Goodreads: the .xml book page stopped working (HTTP %s); using the regular page, "
                                  "which Goodreads' bot check challenges more often", x.status_code)
         if keep and r.status_code == 200:
@@ -784,14 +788,19 @@ class Goodreads(Provider):
         """Autocomplete first; its hit counts only if the book page shows that ISBN (the search page, the fallback,
         sends an exact ISBN straight to its edition)."""
         hit = (self._autocomplete(isbn) or [None])[0]
-        if hit:
-            r = self._book_page(hit["id"], keep=True)           # finalize() reuses this page
-            _, node = book_apollo(r.text, hit["id"]) if r.status_code == 200 else (None, None)
-            det = (node or {}).get("details") or {}
-            if isbn_forms(isbn) & (isbn_forms(det.get("isbn")) | isbn_forms(det.get("isbn13"))):
-                return self.finalize(dict(hit, want_audio=want_audio))
+        if hit and self._shows_isbn(hit["id"], isbn):
+            return self.finalize(dict(hit, want_audio=want_audio))
         res = self.search(isbn)
-        return self.finalize(dict(res[0], want_audio=want_audio)) if res else None
+        if len(res) == 1 or (res and self._shows_isbn(res[0]["id"], isbn)):    # one = sent straight to the edition
+            return self.finalize(dict(res[0], want_audio=want_audio))
+        return None
+
+    def _shows_isbn(self, book_id, isbn):
+        """Does the book's page carry this ISBN? (The page is kept: finalize() reuses it.)"""
+        r = self._book_page(book_id, keep=True)
+        _, node = book_apollo(r.text, book_id) if r.status_code == 200 else (None, None)
+        det = (node or {}).get("details") or {}
+        return bool(isbn_forms(isbn) & (isbn_forms(det.get("isbn")) | isbn_forms(det.get("isbn13"))))
 
     def finalize(self, cand):
         """Refuse audiobook / other-language editions (Settings), so find() moves on to the next candidate."""

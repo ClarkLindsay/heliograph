@@ -64,10 +64,11 @@ class BookOrbitClient:
     def books(self):
         out, page = [], 0
         while True:
-            d = self._req("POST", "/api/v1/books/query", json={"pagination": {"page": page, "size": 100}})
-            out += d.get("items") or []
-            if not d.get("items") or len(out) >= (d.get("total") or 0):
-                return out
+            d = self._req("POST", "/api/v1/books/query", json={"pagination": {"page": page, "size": 100}}) or {}
+            items = d.get("items") or []
+            out += items
+            if len(items) < 100 or (d.get("total") is not None and len(out) >= d["total"]):
+                return out                               # a short page is the last, whether or not a total is sent
             page += 1
 
     def update(self, book_id, fields):

@@ -472,7 +472,8 @@ class BookOrbitJobs:
         sent = self._bo_sent()
         first = books is None or self.state.get("bookorbit_from_hc_done") != "1"
         # ratings held back (BookOrbit out of step with Hardcover) are retried hourly: you may have fixed BookOrbit
-        retry = any(v.get("rating_skip") for v in sent.values()) and             time.time() - float(self.state.get("bookorbit_retry_at") or 0) > 3600
+        retry = any(v.get("rating_skip") for v in sent.values()) and \
+            time.time() - float(self.state.get("bookorbit_retry_at") or 0) > 3600
         if first or retry:
             books = self.hc().fetch_library()
             self.state.set("bookorbit_retry_at", str(time.time()))

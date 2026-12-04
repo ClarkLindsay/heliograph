@@ -266,7 +266,7 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
 <div id="mhead"><div class="grow"><div id="mtitle"></div><div id="msub" class="mut small"></div></div><button id="mme" class="glassbtn" type="button" aria-label="Account" aria-haspopup="menu"></button></div><div id="mmenu" role="menu"></div><main id="main"></main><nav id="tabbar" aria-label="Tabs"><div class="tb-full" id="tbfull"></div><div class="tb-mini"><button class="glassbtn" id="tbcur" type="button" aria-label="Show tabs"></button><button class="glassbtn" id="tbsearch" type="button" aria-label="Search books"></button></div></nav><div id="modal"></div>
 <script>
 const $=s=>document.querySelector(s);
-function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='href'&&!/^(https?:\/\/|\/(?!\/)|#|\?)/i.test(String(v)))continue;else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}
  for(const c of kids.flat())if(c!=null&&c!==false)e.append(c.nodeType?c:document.createTextNode(String(c)));return e}
 const pct=x=>Math.round((x||0)*100)+'%';
 const hm=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}m`};
@@ -837,12 +837,12 @@ async function settings(){const m=$('#main');m.replaceChildren(appearanceCard(),
    h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned'))));
   api('/api/matching').then(showM).catch(()=>{});
   {const ab=h('div',{class:'small mut'},'Loading…');put(m,h('div',{class:'card',style:'margin-top:16px'},h('h3',{},'About'),ab));
-   const row=(name,v,latest,url,extra)=>h('div',{class:'row',style:'gap:8px;margin:4px 0'},h('b',{style:'min-width:13em'},name),
+   const row=(name,v,latest,url,extra,newer)=>h('div',{class:'row',style:'gap:8px;margin:4px 0'},h('b',{style:'min-width:13em'},name),
      h('span',{},v?'v'+v:'version not reported'),
-     latest?h('span',{class:'small '+(v&&latest!==v?'':'mut')},v&&latest!==v?'· v'+latest+' is out':v?'· up to date':'· latest is v'+latest):null,
+     latest?h('span',{class:'small '+(newer?'':'mut')},newer?'· v'+latest+' is out':v?'· up to date':'· latest is v'+latest):null,
      extra?h('span',{class:'small mut'},extra):null,h('span',{class:'grow'}),h('a',{href:url,target:'_blank',rel:'noopener',class:'small'},'GitHub'));
-   api('/api/about').then(a=>{const r=a.refresher;fill(ab,row('Heliograph',a.heliograph.version,a.heliograph.latest,a.heliograph.url),
-     r?row('Goodreads cookie refresher',r.version,r.latest,r.url,r.problem?'· '+r.problem:(!r.version?'(it doesn’t report its version)':null)):null)}).catch(e=>setText(ab,e.message))}
+   api('/api/about').then(a=>{const r=a.refresher;fill(ab,row('Heliograph',a.heliograph.version,a.heliograph.latest,a.heliograph.url,null,a.heliograph.newer),
+     r?row('Goodreads cookie refresher',r.version,r.latest,r.url,r.problem?'· '+r.problem:(!r.version?'(it doesn’t report its version)':null),r.newer):null)}).catch(e=>setText(ab,e.message))}
  }catch(e){m.replaceChildren(appearanceCard(),h('div',{class:'msg bad'},e.message))}}
 const IC={home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  books:'<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',

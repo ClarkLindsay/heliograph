@@ -121,7 +121,7 @@ def test_about_shows_versions():
             cfg, hc, p, eng, srv = setup(tmp)
             try:
                 a = call(srv, "GET", "/api/about")[1]
-                assert a["heliograph"] == {"version": __version__, "latest": "9.9.9",
+                assert a["heliograph"] == {"version": __version__, "latest": "9.9.9", "newer": True,
                                            "url": "https://github.com/ClarkLindsay/heliograph/releases"}
                 assert "refresher" not in a                                  # none set up
                 gr = eng.provider("goodreads")

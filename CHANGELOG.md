@@ -30,6 +30,25 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Owned and favorites lists:** a book a service won't mark is tried again after 6 hours instead of every cycle.
   Relinking it tries again at once. On Goodreads, the warning says when the book isn't on your shelves (Goodreads
   only marks a shelved book as owned).
+- **Link everything and shelf linking now use your Hardcover ISBNs.** The books Heliograph keeps had none stored,
+  so both searched by title only. Their editions' ISBNs are now read first, 100 books per Hardcover request.
+- **A service that's busy** (a long Goodreads job, say) no longer puts a book's owned/favorites change off for
+  6 hours. It's tried again on the next cycle.
+- **ISBN lookups check the ISBN.** On Fable, and in Goodreads' search-page fallback, the first result was linked even
+  when it was another book. Now a result is used only if it carries that ISBN (either the 10- or 13-digit form).
+- **ISBNs in either form** count as the same in smart matching (an ISBN-10 on the service, an ISBN-13 on Hardcover).
+- **Volume numbers**: words that merely end in "no", "book" or "part" ("Casino 3", "The Notebook 2") were read as a
+  volume number, which could keep the right book from matching.
+- **Goodreads**: one bot check on the faster `.xml` book page no longer turns it off until a restart. It takes three
+  in a row. Books on your Paused and Did-not-finish shelves are read back with those statuses.
+- **StoryGraph**: a status or progress update that StoryGraph sent to its sign-in page counted as done. It's now an
+  error, and the update is retried.
+- **About card**: says a newer version is out only when it really is newer (not for a build ahead of the latest
+  release).
+- **BookOrbit** libraries are read to the end even if BookOrbit doesn't send a total.
+- **Robustness**: a malformed ISBN, an error page in place of JSON (Fable/Pagebound sign-in, Pagebound waking up),
+  a bad number or a non-object body sent to the web API (now a 400, not a server error), and two threads updating the
+  same link at once no longer cause errors or lost changes. Links in the web UI only ever open web addresses.
 
 ## 0.8.1 (2026-12-04)
 
