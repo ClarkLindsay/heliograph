@@ -564,8 +564,9 @@ BookOrbit**). Hardcover is the source: each cycle, the ratings and reviews of bo
 copied to the BookOrbit books linked to them. The first run goes through your whole library.
 - **Reviews** go into BookOrbit's *Personal Review*. A different note you wrote there yourself is kept unless
   **…even replacing a different review…** is on. Deleting a review on Hardcover never deletes the note.
-- **Ratings:** BookOrbit only takes whole stars. A half or quarter star leaves BookOrbit's rating blank instead of
-  rounding it, because BookOrbit's own sync would send the rounded value back over yours.
+- **Ratings:** half stars are copied to BookOrbit 3.12.0 or newer. A quarter star, or a half star on an older
+  BookOrbit, leaves BookOrbit's rating blank instead of rounding it, because BookOrbit's own sync would send the
+  rounded value back over yours.
 - **BookOrbit's *sync on rating change*:** in BookOrbit, a rating change makes BookOrbit sync that book to Hardcover,
   and that sync sends BookOrbit's status, dates and edition too. While that setting is on, Heliograph only copies a
   rating when all of those already agree with Hardcover, and logs the rest once. Held-back books are retried hourly.

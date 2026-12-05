@@ -12,6 +12,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   no longer used.
 
 ### Added
+- **BookOrbit: half-star ratings.** With BookOrbit 3.12.0 or newer, a half star on Hardcover is copied to BookOrbit
+  as it is. Before, its rating was left blank, because BookOrbit's own Hardcover sync sent the rounded whole star back
+  over yours (BookOrbit bug #2451, fixed in 3.12.0). Quarter stars are still left blank: BookOrbit takes half steps.
 - **BookOrbit: progress stuck on its way to Hardcover.** Heliograph checks this hourly. When BookOrbit says it sent your
   reading progress but Hardcover is still behind, the Dashboard and the log say which books. The cause is BookOrbit
   writing to a Hardcover read that was deleted (BookOrbit bug #2362). The wiki's BookOrbit page explains the fix.

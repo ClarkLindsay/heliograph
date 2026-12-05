@@ -14,6 +14,7 @@ from .providers.base import AuthError
 OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books added since are marked this often
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
+HALF_STARS = (3, 12, 0)          # first BookOrbit whose Hardcover sync keeps half stars (bookorbit#2451)
 
 
 def review_norm(text):
@@ -462,10 +463,10 @@ class BookOrbitJobs:
 
     def bookorbit_from_hardcover(self, books=None):
         """Hardcover leads: your star rating and review there are copied to the BookOrbit book linked to it.
-        - Ratings: BookOrbit takes whole stars only, so a half/quarter star clears BookOrbit's rating rather than
-          rounding it (BookOrbit's own Hardcover sync would send the rounded value back over yours). A rating is
-          also skipped while BookOrbit's reading status disagrees with Hardcover's: a rating change makes BookOrbit
-          re-sync the book, status included.
+        - Ratings: BookOrbit 3.12.0+ takes half stars; a quarter star (or a half star on an older BookOrbit, whose
+          Hardcover sync would send the rounded value back over yours) leaves BookOrbit's rating blank rather than
+          rounding it. A rating is also skipped while BookOrbit's reading status disagrees with Hardcover's: a rating
+          change makes BookOrbit re-sync the book, status included.
         - Reviews: into the Personal Review. A different note you wrote in BookOrbit isn't replaced unless
           "overwrite reviews" is on; deleting a review on Hardcover doesn't delete the note.
         books: the books this cycle looked at; the first run (or books=None) goes through your whole library."""
@@ -489,6 +490,10 @@ class BookOrbitJobs:
             guarded = bool(hs.get("effectiveEnabled", hs.get("enabled", True)) and hs.get("autoSyncOnRatingChange", True))
         except Exception:
             guarded = True
+        try:
+            halves = (client.version() or (0,)) >= HALF_STARS
+        except Exception:
+            halves = False                                   # unsure: whole stars only, as before
         held = 0
         by_hc = {}
         for bo in client.books():
@@ -500,7 +505,7 @@ class BookOrbitJobs:
             mine = sent.setdefault(str(b.ub_id), {})
             for bo in matches:
                 try:
-                    n += self._bo_copy(client, b, bo, mine, guarded)
+                    n += self._bo_copy(client, b, bo, mine, guarded, halves)
                     held += bool(mine.get("rating_skip"))
                 except Exception as e:
                     self.log.warning("BookOrbit: couldn't update '%s': %s", bo.get("title") or b.title, e)
@@ -517,19 +522,19 @@ class BookOrbitJobs:
             self.log.info("BookOrbit: ratings and reviews copied from Hardcover (%d change(s))", n)
         return n
 
-    def _bo_copy(self, client, b, bo, mine, guarded=True):
+    def _bo_copy(self, client, b, bo, mine, guarded=True, halves=False):
         n, title, locked = 0, bo.get("title") or b.title, set(bo.get("lockedFields") or [])
-        # rating
-        # TODO: once https://github.com/bookorbit/bookorbit/issues/2451 is fixed (BookOrbit's Hardcover sync sends
-        # ratingExact, not the rounded whole star), copy half stars into BookOrbit via PATCH /books/:id/personal-rating
-        # (3.11.0+) instead of leaving the rating blank. Until then a half star here would go back to Hardcover rounded up.
-        whole = b.rating is not None and float(b.rating) == int(b.rating) and 1 <= b.rating <= 5
-        want = int(b.rating) if whole else None
-        if b.rating and not whole and mine.get("rating_note") != b.rating:
-            self.log.info("BookOrbit: '%s' is rated %s on Hardcover; BookOrbit only takes whole stars, so its rating "
-                          "is left blank", title, b.rating)
+        # rating: whole stars on any BookOrbit; half stars from 3.12.0, whose Hardcover sync sends them back unrounded
+        r = float(b.rating) if b.rating else None
+        step = 2 if halves else 1                            # 2: half stars, 1: whole stars only
+        fits = r is not None and (r * step).is_integer() and 1 / step <= r <= 5
+        want = (int(r) if r.is_integer() else r) if fits else None
+        if r and not fits and mine.get("rating_note") != b.rating:
+            self.log.info("BookOrbit: '%s' is rated %s on Hardcover; BookOrbit only takes %s, so its rating is left "
+                          "blank", title, b.rating, "half stars" if halves else
+                          "whole stars before 3.12.0 (update BookOrbit to copy half stars)")
             mine["rating_note"] = b.rating
-        have = bo.get("rating")
+        have = bo.get("ratingExact") if bo.get("ratingExact") is not None else bo.get("rating")
         clear_ok = b.rating or mine.get("rating") is not None        # only clear a rating Heliograph put there,
         if want != have and (want is not None or (clear_ok and have is not None)) and "rating" not in locked:   # or one Hardcover no longer has whole
             why = bookorbit.out_of_step(bo, b) if guarded else None
@@ -540,13 +545,18 @@ class BookOrbitJobs:
                     mine["rating_skip"] = why
             else:
                 mine.pop("rating_skip", None)
-                client.update(bo["id"], {"rating": want})
+                if halves:
+                    client.set_rating(bo["id"], want)
+                    bo["ratingExact"] = want
+                else:
+                    client.update(bo["id"], {"rating": want})
                 bo["rating"] = want
                 self.log.info("BookOrbit: '%s' rating %s", title, want if want is not None else "cleared")
                 n += 1
         else:
             mine.pop("rating_skip", None)                    # nothing to copy (any more)
-        mine["rating"] = want if bo.get("rating") == want else mine.get("rating")
+        now = bo.get("ratingExact") if bo.get("ratingExact") is not None else bo.get("rating")
+        mine["rating"] = want if now == want else mine.get("rating")
         # review
         sig = self.review_sig(b)
         if sig and mine.get("review") not in (sig, "kept:" + sig):

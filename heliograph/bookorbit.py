@@ -74,6 +74,17 @@ class BookOrbitClient:
     def update(self, book_id, fields):
         return self._req("PATCH", f"/api/v1/books/{int(book_id)}/metadata", json=fields)
 
+    def version(self):
+        """BookOrbit's version as a tuple, e.g. (3, 12, 0); None if it doesn't say."""
+        v = str((self._req("GET", "/api/v1/app-info") or {}).get("version") or "")
+        nums = re.findall(r"\d+", v)[:3]
+        return tuple(int(n) for n in nums) + (0,) * (3 - len(nums)) if nums else None
+
+    def set_rating(self, book_id, rating):
+        """Your star rating: half steps from 0.5 to 5, or None to clear it. Half stars need BookOrbit 3.12.0+, whose
+        Hardcover sync sends them as they are (before that it sent the rounded whole star back to Hardcover)."""
+        return self._req("PATCH", f"/api/v1/books/{int(book_id)}/personal-rating", json={"rating": rating})
+
     def hardcover_settings(self):
         return self._req("GET", "/api/v1/hardcover/settings") or {}
 
