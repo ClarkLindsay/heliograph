@@ -43,6 +43,7 @@ DEFAULTS = {
         "api_key": "",               # BookOrbit -> Settings -> API keys
         "auto_ebook": True,          # adding an ebook to an audiobook switches its Hardcover edition to the ebook
         "from_hardcover": True,      # copy your Hardcover star ratings and reviews into BookOrbit
+        "reviews_to_hardcover": False,   # BookOrbit Personal Reviews -> Hardcover (and on to the services)
         "mark_owned": False,         # your BookOrbit books -> your Hardcover Owned list, and owned on the services
     },
     "web": {

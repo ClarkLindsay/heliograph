@@ -576,6 +576,66 @@ def test_half_stars_go_to_bookorbit_3_12_and_newer():
         assert new.calls == [("personal", 1, None)], new.calls
 
 
+def test_personal_reviews_go_from_bookorbit_to_hardcover():
+    from heliograph.config import Config
+    from heliograph.engine import Engine
+    from heliograph.hardcover import Book
+    from heliograph.state import State
+
+    class Client:
+        def __init__(self):
+            self.lib = [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune"),
+                        book(2, "Emma", ["Jane Austen"], ["epub"], hardcoverId="42"),
+                        book(3, "Loose", ["X"], ["epub"]),                       # not linked to Hardcover
+                        book(4, "Gone", ["Y"], ["epub"], hardcoverId="gone")]    # not in your Hardcover library
+            self.notes = {1: "Spice.", 2: "Witty.", 3: "ignored", 4: "nowhere to go"}
+        def books(self): return [dict(b) for b in self.lib]
+        def book(self, i): return {"id": i, "personalNote": self.notes.get(i)}
+        def update(self, i, f): raise AssertionError("ratings aren't touched here")
+        def set_note(self, i, t): raise AssertionError("BookOrbit leads: its notes aren't overwritten")
+
+    class HC:
+        def __init__(self, books): self.lib, self.calls = books, []
+        def fetch_library(self): return list(self.lib)
+        def set_review(self, ub, t):
+            self.calls.append((ub, t)); next(b for b in self.lib if b.ub_id == ub).review = t
+
+    dune = Book(10, "Dune", status="read", rating=4.0, slug="dune")
+    emma = Book(12, "Emma", status="read", book_id=42, review="An older review I wrote on Hardcover")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg = Config(os.path.join(tmp, "c.json"))
+        cfg["bookorbit"].update(url="http://bo", api_key="k", from_hardcover=True, reviews_to_hardcover=True)
+        hc = HC([dune, emma])
+        eng = Engine(cfg, [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"), hardcover=hc)
+        client = Client()
+        eng.bookorbit = lambda: client
+        eng.hc = lambda: hc
+        assert eng.bookorbit_reviews_to_hardcover() == 1
+        assert hc.calls == [(10, "Spice.")]              # Emma's different Hardcover review is kept (overwrite off)
+        assert eng.bookorbit_reviews_to_hardcover() == 0  # checked hourly
+        hc.calls.clear()
+        assert eng.bookorbit_reviews_to_hardcover(force=True) == 0 and hc.calls == []   # nothing new
+        client.notes[1] = "Spice! Edited in BookOrbit."
+        eng.bookorbit_reviews_to_hardcover(force=True)
+        assert hc.calls == [(10, "Spice! Edited in BookOrbit.")]   # its own earlier copy is replaced
+        hc.calls.clear()
+        eng.common["overwrite_reviews"] = True
+        client.notes[2] = "Witty, edited."                # a new edit asks again; overwrite on -> replaced
+        eng.bookorbit_reviews_to_hardcover(force=True)
+        assert hc.calls == [(12, "Witty, edited.")], hc.calls
+        hc.calls.clear()
+        client.notes[1] = ""                              # cleared in BookOrbit: the Hardcover review stays
+        eng.bookorbit_reviews_to_hardcover(force=True)
+        assert hc.calls == [] and dune.review == "Spice! Edited in BookOrbit."
+        dune.rating = 5.0                                 # Hardcover -> BookOrbit still copies ratings, never reviews
+        client.update = lambda i, f: hc.calls.append(("rating", i, f["rating"]))
+        client.lib[0]["readStatus"] = {"status": "read"}
+        eng.bookorbit_from_hardcover([dune, emma])
+        assert hc.calls == [("rating", 1, 5)], hc.calls
+        cfg["bookorbit"]["reviews_to_hardcover"] = False
+        assert eng.bookorbit_reviews_to_hardcover(force=True) == 0
+
+
 def test_your_library_record_of_a_book_wins():
     look = Look()
     mine = {"id": 3, "slug": "dune-1965", "title": "Dune", "authors": ["Frank Herbert"]}
@@ -690,7 +750,7 @@ def test_add_owned_waits_for_hardcover_to_show_it():
         assert "Owned list" in str(x) and hc.inserts == 1
 
 
-ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services, test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_half_stars_go_to_bookorbit_3_12_and_newer, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
+ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services, test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_half_stars_go_to_bookorbit_3_12_and_newer, test_personal_reviews_go_from_bookorbit_to_hardcover, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
        test_scan_pauses_at_hardcovers_daily_limit, test_parse_ref, test_find_on_hardcover_and_paste,
        test_apply_uses_a_ticked_suggestion_and_hardcover_url]
 

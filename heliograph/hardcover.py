@@ -293,6 +293,13 @@ class HardcoverClient:
                         "suggested": (same or cands or [{}])[0].get("id")})
         return out
 
+    def set_review(self, ub_id, text):
+        """Your review of one of your Hardcover books, from Markdown (Hardcover turns it into its own format)."""
+        res = self._q("""mutation($id: Int!, $o: UserBookUpdateInput!) { update_user_book(id: $id, object: $o) { id error } }""",
+                      {"id": int(ub_id), "o": {"review_markdown": text}})["update_user_book"]
+        if not res or res.get("error"):
+            raise HardcoverError(f"Hardcover refused the review: {(res or {}).get('error') or 'no response'}")
+
     def set_edition(self, ub_id, edition_id, language=None):
         """Point one of your Hardcover books (and any reading session on the old edition) at another edition of the
         same book. Checks the edition really belongs to that book (and is in `language`, if given) before writing."""

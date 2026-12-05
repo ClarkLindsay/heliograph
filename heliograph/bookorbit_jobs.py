@@ -5,7 +5,7 @@ owned on the services that can (Goodreads, StoryGraph, Pagebound).
 Optional: nothing here runs unless BookOrbit is set up in Settings. The engine inherits these methods; they use its
 state, config, log, Hardcover client and matcher. The only thing they send to your services is "owned".
 """
-import json, threading, time
+import hashlib, json, threading, time
 
 from . import bookorbit, smartmatch
 from .hardcover import HardcoverDailyLimit
@@ -14,6 +14,7 @@ from .providers.base import AuthError
 OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books added since are marked this often
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
+REVIEWS_EVERY = 3600             # how often BookOrbit's Personal Reviews are checked for Hardcover
 HALF_STARS = (3, 12, 0)          # first BookOrbit whose Hardcover sync keeps half stars (bookorbit#2451)
 
 
@@ -557,8 +558,8 @@ class BookOrbitJobs:
             mine.pop("rating_skip", None)                    # nothing to copy (any more)
         now = bo.get("ratingExact") if bo.get("ratingExact") is not None else bo.get("rating")
         mine["rating"] = want if now == want else mine.get("rating")
-        # review
-        sig = self.review_sig(b)
+        # review (not while BookOrbit's Personal Reviews go the other way, to Hardcover)
+        sig = None if self.config["bookorbit"].get("reviews_to_hardcover") else self.review_sig(b)
         if sig and mine.get("review") not in (sig, "kept:" + sig):
             note = (client.book(bo["id"]) or {}).get("personalNote") or ""
             if note and review_norm(note) == review_norm(b.review):
@@ -573,6 +574,62 @@ class BookOrbitJobs:
                 mine["review"] = sig
                 self.log.info("BookOrbit: '%s' review copied from Hardcover (%d characters)", title, len(b.review))
                 n += 1
+        return n
+
+    def bookorbit_reviews_to_hardcover(self, force=False):
+        """BookOrbit leads for reviews: a Personal Review you write or change in BookOrbit becomes your Hardcover review,
+        and from there goes to the other services like any Hardcover review. Checked hourly: BookOrbit's book list
+        doesn't include the review, so each book linked to Hardcover is read. Clearing a Personal Review never deletes
+        the Hardcover review. A different Hardcover review that Heliograph didn't write is replaced only when
+        "overwrite reviews" is on. -> the number of reviews written."""
+        c = self.config["bookorbit"]
+        if self.dry or not (c.get("url") and c.get("api_key") and c.get("reviews_to_hardcover")):
+            return 0
+        if not force and time.time() - float(self.state.get("bookorbit_reviews_at") or 0) < REVIEWS_EVERY:
+            return 0
+        self.state.set("bookorbit_reviews_at", str(time.time()))
+        sig = lambda text: hashlib.sha1(review_norm(text).encode()).hexdigest()[:16]
+        try:
+            seen = json.loads(self.state.get("bookorbit_reviews_seen") or "{}")   # BookOrbit id -> review handled
+        except (TypeError, ValueError):
+            seen = {}
+        client, lib, done, n = self.bookorbit(), None, set(), 0
+        try:
+            for bo in client.books():
+                if not bo.get("hardcoverId"):
+                    continue
+                key, title = str(bo["id"]), bo.get("title") or "?"
+                try:
+                    note = ((client.book(bo["id"]) or {}).get("personalNote") or "").strip()
+                except Exception as e:
+                    self.log.debug("BookOrbit: couldn't read the Personal Review of '%s': %s", title, e)
+                    continue
+                if not note or seen.get(key) == sig(note):
+                    continue                                 # nothing to send, or already handled
+                if lib is None:                              # Hardcover is only read once there's something to send
+                    lib = {}
+                    for b in self.hc().fetch_library():
+                        for k in (b.slug, b.book_id):
+                            if k:
+                                lib.setdefault(str(k), b)
+                b = lib.get(str(bo["hardcoverId"]))
+                if not b or b.ub_id in done:                 # not in your Hardcover library (yet), or written this pass
+                    continue
+                theirs = sig(b.review) if b.review else None
+                if theirs == sig(note):
+                    seen[key] = theirs
+                elif theirs and theirs != seen.get(key) and not self.common.get("overwrite_reviews"):
+                    self.log.info("BookOrbit: '%s' has a different review on Hardcover that Heliograph didn't write: "
+                                  "left alone (Settings → overwrite reviews to replace it)", title)
+                    seen[key] = sig(note)                    # said once; a new edit in BookOrbit asks again
+                else:
+                    self.hc().set_review(b.ub_id, note)
+                    b.review, seen[key] = note, sig(note)
+                    done.add(b.ub_id)
+                    self.log.info("BookOrbit: '%s' review copied to Hardcover (%d characters)", title, len(note))
+                    n += 1
+        finally:
+            self.state.set("bookorbit_reviews_seen", json.dumps(seen))
         return n
 
     def bookorbit_check_progress(self, force=False):

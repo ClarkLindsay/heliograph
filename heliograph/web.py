@@ -169,6 +169,7 @@ SPEC = {
         ("api_key", "API key (BookOrbit → Settings → API keys)", "secret"),
         ("auto_ebook", "When you add an ebook to an audiobook you haven't read yet, switch its Hardcover edition to the ebook", "bool"),
         ("from_hardcover", "Copy your Hardcover star ratings and reviews into BookOrbit (Hardcover is the source)", "bool"),
+        ("reviews_to_hardcover", "Copy your BookOrbit Personal Reviews to Hardcover, and from there to the other services (BookOrbit is the source for reviews; checked hourly)", "bool"),
         ("mark_owned", "Your BookOrbit books are copies you own: add them to your Hardcover Owned list and mark them as owned on Goodreads, StoryGraph and Pagebound (and books you add later, every 6 hours)", "bool")]),
     "common": ("Sync behaviour", [
         ("poll_interval_minutes", "Poll Hardcover every (minutes)", "int"),

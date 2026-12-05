@@ -119,6 +119,10 @@ class Engine(BookOrbitJobs):
             except Exception as e:
                 self.log.warning("BookOrbit: couldn't copy ratings and reviews: %s", e)
             try:
+                self.bookorbit_reviews_to_hardcover()
+            except Exception as e:
+                self.log.warning("BookOrbit: couldn't copy reviews to Hardcover: %s", e)
+            try:
                 self.check_removed()
             except Exception as e:
                 self.log.error("Checking for books removed from Hardcover failed: %s", e)
