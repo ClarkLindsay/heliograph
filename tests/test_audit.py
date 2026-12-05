@@ -177,12 +177,38 @@ def test_librarything_doesnt_add_a_finish_date_it_already_has():
         assert saved[-1][-1] == {"started": "", "finished": "2026-12-01"} and len(saved[-1]) == 3
 
 
+def test_bookorbit_progress_that_never_reaches_hardcover_is_flagged():
+    """BookOrbit bug #2362: it logs progress as synced while writing to a deleted Hardcover read."""
+    from test_bookorbit import owned_setup
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        books = [Book(10, "Stuck", status="reading", book_id=1, slug="stuck"), Book(11, "Fine", status="reading", book_id=2, slug="fine"),
+                 Book(12, "Read on", status="reading", book_id=3, slug="read-on"), Book(13, "Audio", status="reading", book_id=4, slug="audio")]
+        eng, hc, gr, sg, plain = owned_setup(tmp, books)
+        hc.lib = books
+        hc.read_progress = lambda ids: {10: 19.4, 11: 31.1, 12: 10.0, 13: 5.0}
+        synced = "2026-12-04T23:59:11.091Z"
+        bo = lambda i, slug, fmt="epub": {"id": i, "title": slug.title(), "hardcoverId": slug, "readStatus": {"status": "reading"},
+                                          "files": [{"role": "primary", "format": fmt}]}
+        class Client:
+            def hardcover_settings(self): return {"effectiveEnabled": True, "autoSyncOnProgressUpdate": True}
+            def books(self): return [bo(1, "stuck"), bo(2, "fine"), bo(3, "read-on"), bo(4, "audio", "m4b")]
+            def sync_state(self, i): return {"lastSyncedAt": synced, "syncError": None}
+            def progress(self, i):
+                at = "2026-12-05T01:00:00.000Z" if i == 3 else "2026-12-04T23:59:02.000Z"   # 3: read on since its sync
+                return [{"fileId": 1, "percentage": 31.16 if i != 4 else 50, "updatedAt": at}, {"fileId": 2, "percentage": 0, "updatedAt": None}]
+        eng.bookorbit = lambda: Client()
+        hc.fetch_library = lambda: list(books)
+        assert eng.bookorbit_check_progress(force=True) == [{"title": "Stuck", "bookorbit": 31, "hardcover": 19}]
+        assert eng.bo_stuck and eng.bookorbit_check_progress() is eng.bo_stuck              # hourly, not every cycle
+
+
 ALL = [test_isbn_forms_ignores_malformed_isbns, test_volume_words_inside_other_words_are_not_volumes,
        test_same_isbn_in_its_other_form_counts, test_hydrate_many_fetches_editions_in_batches,
        test_a_busy_service_is_not_backed_off_for_hours, test_fable_isbn_lookup_needs_that_isbn,
        test_goodreads_isbn_search_fallback_checks_the_isbn, test_web_rejects_bad_input_with_400,
        test_about_only_says_newer_when_it_is, test_save_link_keeps_both_of_two_threads_changes,
-       test_fable_reads_every_page_of_your_lists, test_librarything_doesnt_add_a_finish_date_it_already_has]
+       test_fable_reads_every_page_of_your_lists, test_librarything_doesnt_add_a_finish_date_it_already_has,
+       test_bookorbit_progress_that_never_reaches_hardcover_is_flagged]
 
 if __name__ == "__main__":
     for t in ALL:

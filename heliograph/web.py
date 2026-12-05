@@ -329,6 +329,7 @@ class Api:
         st = dict(self.e.status)
         st["hardcover_home"] = self.hardcover_home()
         st.update(books=self.e.state.book_count(), services=services, now=time.time(), progress_back=len(self.e.held_back()),
+                  bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],
                   poll_minutes=self.cfg["common"]["poll_interval_minutes"], job=self.import_status(),
                   secrets={"encrypted": self.cfg.encryption_enabled, "plaintext": self.cfg._plaintext_on_disk,
                          "detail": self.cfg.crypto.describe()})

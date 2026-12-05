@@ -12,6 +12,8 @@ from .hardcover import HardcoverDailyLimit
 from .providers.base import AuthError
 
 OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books added since are marked this often
+STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
+STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
 
 
 def review_norm(text):
@@ -22,6 +24,7 @@ def review_norm(text):
 class BookOrbitJobs:
     def _bo_init(self):
         self.bo_job = {"running": False}
+        self.bo_stuck = None                             # books whose progress BookOrbit fails to get to Hardcover
         self.own_job = {"running": False}
         self._bo_found = {}                              # BookOrbit book key -> the last Hardcover search you ran for it
         try:                                             # the last scan's list survives a restart
@@ -561,6 +564,59 @@ class BookOrbitJobs:
                 self.log.info("BookOrbit: '%s' review copied from Hardcover (%d characters)", title, len(b.review))
                 n += 1
         return n
+
+    def bookorbit_check_progress(self, force=False):
+        """Books you're reading whose progress BookOrbit says it sent to Hardcover, but Hardcover doesn't have: BookOrbit
+        is writing to a Hardcover read that was deleted (BookOrbit bug #2362: Hardcover accepts the write and changes
+        nothing, and BookOrbit logs it as synced). Checked hourly; -> [{title, bookorbit, hardcover}], also kept in
+        self.bo_stuck for the dashboard. Only books whose main file is an ebook: an audiobook's position isn't readable."""
+        c = self.config["bookorbit"]
+        if not (c.get("url") and c.get("api_key")):
+            self.bo_stuck = []
+            return []
+        if not force and getattr(self, "bo_stuck", None) is not None and \
+                time.time() - float(self.state.get("bookorbit_stuck_at") or 0) < STUCK_EVERY:
+            return self.bo_stuck
+        self.state.set("bookorbit_stuck_at", str(time.time()))
+        client = self.bookorbit()
+        hs = client.hardcover_settings()
+        if not (hs.get("effectiveEnabled", hs.get("enabled")) and hs.get("autoSyncOnProgressUpdate", True)):
+            self.bo_stuck = []
+            return []
+        lib = {}
+        for b in self.hc().fetch_library():
+            if b.status == "reading":
+                for k in (b.slug, b.book_id):
+                    if k:
+                        lib[str(k)] = b
+        cands = []
+        for bo in client.books():
+            hb = lib.get(str(bo.get("hardcoverId") or ""))
+            if not hb or (bo.get("readStatus") or {}).get("status") != "reading":
+                continue
+            primary = next((f for f in bo.get("files") or [] if f.get("role") == "primary"), None)
+            if primary and (primary.get("format") or "").lower() in bookorbit.AUDIO:
+                continue
+            ss = client.sync_state(bo["id"])
+            if ss.get("syncError") or not ss.get("lastSyncedAt"):
+                continue                                 # a failure BookOrbit shows itself, or never synced
+            prog = [p for p in client.progress(bo["id"]) if p.get("updatedAt") and p.get("percentage") is not None]
+            if not prog or max(p["updatedAt"] for p in prog) > ss["lastSyncedAt"]:
+                continue                                 # read further since: BookOrbit hasn't sent that yet
+            cands.append((bo, hb, max(float(p["percentage"]) for p in prog)))
+        have = self.hc().read_progress([hb.ub_id for _, hb, _ in cands])
+        stuck, before = [], {s["title"] for s in getattr(self, "bo_stuck", None) or []}
+        for bo, hb, pct in cands:
+            on_hc = have.get(hb.ub_id)
+            if on_hc is not None and pct - on_hc >= STUCK_GAP:
+                title = bo.get("title") or hb.title
+                stuck.append({"title": title, "bookorbit": round(pct), "hardcover": round(on_hc)})
+                if title not in before:
+                    self.log.warning("BookOrbit: '%s' is at %d%% in BookOrbit, which says it sent that to Hardcover, but "
+                                     "Hardcover has %d%%. BookOrbit is probably writing to a Hardcover read that was "
+                                     "deleted (BookOrbit bug #2362)", title, round(pct), round(on_hc))
+        self.bo_stuck = stuck
+        return stuck
 
     def bookorbit_ebooks(self, force=False):
         """An audiobook you've since added an ebook to: switch its Hardcover edition to the ebook (if you allow it)."""

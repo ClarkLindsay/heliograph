@@ -128,6 +128,10 @@ class Engine(BookOrbitJobs):
                 self.log.debug("Couldn't refresh profile links: %s", e)
             self.bookorbit_ebooks()
             try:
+                self.bookorbit_check_progress()
+            except Exception as e:
+                self.log.debug("BookOrbit: couldn't check its progress sync: %s", e)
+            try:
                 self.sync_owned()
             except Exception as e:
                 self.log.warning("Couldn't check your Hardcover Owned and Favorites lists: %s", e)

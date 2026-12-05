@@ -378,6 +378,15 @@ class HardcoverClient:
             raise HardcoverError(f"Hardcover refused the change: {(res or {}).get('error') or 'no response'}")
         return res.get("id")
 
+    def read_progress(self, ub_ids):
+        """{user_book id: percent} of each book's open read (the one in progress), for the ids given."""
+        if not ub_ids:
+            return {}
+        rows = self._q("""query($i: [Int!]) { user_books(where: {id: {_in: $i}}) { id
+            user_book_reads(where: {finished_at: {_is_null: true}}, order_by: {id: desc}, limit: 1) { progress } } }""",
+                       {"i": [int(i) for i in ub_ids]}).get("user_books") or []
+        return {r["id"]: float((r["user_book_reads"] or [{}])[0].get("progress") or 0) for r in rows}
+
     def hydrate_many(self, books):
         """hydrate() for many books: their editions fetched 100 per query instead of one query each."""
         ids = list(dict.fromkeys(b.edition_id for b in books

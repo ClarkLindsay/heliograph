@@ -352,13 +352,13 @@ function closeModal(){$('#modal').replaceChildren();if(onClose)onClose()}
 function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
  function build(){
   const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),reading:h('div'),readKey:null,readAt:0,
-   imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
+   imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
   u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',offset:0};setTab('books')}},'Review them on the Books tab'));
   u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open the Import tab'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
      h('button',{class:'btn',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/refresh-library',{});note(u.res,`Library refreshed: ${r.books} books.`,'good')}catch(x){note(u.res,x.message,'bad')}e.target.disabled=false}},'Refresh library')),
-   u.sec,u.back,u.imp,u.res,u.cnt,u.reading,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
+   u.sec,u.back,u.stuck,u.imp,u.res,u.cnt,u.reading,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
  function cards(s){const list=[{key:'hardcover',label:'Hardcover (source)',enabled:true,counts:null,home:s.hardcover_home},...s.services];
   const keys=list.map(x=>x.key+'|'+x.home).join();
   if(keys!==ui.keys){ui.keys=keys;ui.refs={};fill(ui.cards,list.map(x=>{const r={state:h('div',{class:'small'}),counts:h('div',{class:'small mut'})};ui.refs[x.key]=r;const out=h('div',{class:'small mut'});
@@ -374,6 +374,8 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
   setText(ui.sum,s.last_end?`${s.examined} book(s) examined, ${s.pushed} update(s) pushed — ${s.result}`:s.result);
   setText(ui.nxt,next>0?`next in ~${Math.ceil(next/60)} min (every ${s.poll_minutes} min)`:'');
   const pl=s.secrets&&s.secrets.plaintext;ui.sec.style.display=pl?'':'none';setText(ui.sec,pl?`${pl} secret(s) are stored unencrypted in config.json. See README → Protecting secrets.`:'');
+  {const st=s.bookorbit_stuck||[];ui.stuck.style.display=st.length?'':'none';
+   if(st.length)fill(ui.stuck,`BookOrbit isn't getting your progress to Hardcover: `+st.map(x=>`“${x.title}” (${x.bookorbit}% in BookOrbit, ${x.hardcover}% on Hardcover)`).join(', ')+`. BookOrbit says it synced, but it's writing to a Hardcover read that was deleted (a BookOrbit bug). `,h('a',{href:'https://github.com/ClarkLindsay/heliograph/wiki/BookOrbit#progress-stuck-on-hardcover',target:'_blank',rel:'noopener noreferrer'},'How to fix it'))}
   const nb=s.progress_back||0;ui.back.style.display=nb?'':'none';setText(ui.backText,nb?`↩ ${nb} book(s): Hardcover says your progress went backwards. It wasn't sent, so your services keep the further position until you confirm it.`:'');
   const j=s.job||{};ui.imp.style.display=j.running?'':'none';if(j.running)setText(ui.impText,`${j.dry?'Preview':'Import'} running: ${j.done}/${j.total} books — ${j.message||''}.`);
   {const st=(n,u,l)=>h('div',{},h('b',{},n,u?h('small',{},u):null),h('span',{},l));fill(ui.cnt,st(s.books??0,'','in library'),st(s.last_end?s.examined??0:'—','','examined'),st(s.last_end?s.pushed??0:'—','','pushed'),st(next>0?Math.ceil(next/60):'—',next>0?'m':'','next sync'))}cards(s);

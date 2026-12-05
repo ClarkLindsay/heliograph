@@ -80,6 +80,14 @@ class BookOrbitClient:
     def book(self, book_id):
         return self._req("GET", f"/api/v1/books/{int(book_id)}")
 
+    def progress(self, book_id):
+        """Your reading position in each of the book's files: [{fileId, percentage, updatedAt, ...}]."""
+        return self._req("GET", f"/api/v1/books/{int(book_id)}/progress") or []
+
+    def sync_state(self, book_id):
+        """BookOrbit's own Hardcover sync for the book: {lastSyncedAt, syncError, ...}."""
+        return self._req("GET", f"/api/v1/hardcover/books/{int(book_id)}/sync-state") or {}
+
     def set_note(self, book_id, text):
         """The book's "Personal Review" (BookOrbit calls it the personal note)."""
         return self._req("PATCH", f"/api/v1/books/{int(book_id)}/personal-note", json={"note": text})

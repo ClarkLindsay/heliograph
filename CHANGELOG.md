@@ -12,6 +12,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   no longer used.
 
 ### Added
+- **BookOrbit: progress stuck on its way to Hardcover.** Heliograph checks this hourly. When BookOrbit says it sent your
+  reading progress but Hardcover is still behind, the Dashboard and the log say which books. The cause is BookOrbit
+  writing to a Hardcover read that was deleted (BookOrbit bug #2362). The wiki's BookOrbit page explains the fix.
 - **About** card at the bottom of Settings: the Heliograph version and the Goodreads cookie refresher's, each with the
   latest version on GitHub (checked at most every 6 hours). The refresher's running version shows once its `/health`
   reports one; until then the card shows its latest release.
