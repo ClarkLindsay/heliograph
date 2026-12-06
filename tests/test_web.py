@@ -661,12 +661,32 @@ def test_open_on_fable_redirects():
         finally:
             srv.stop()
 
+def test_page_scripts_parse():
+    """A syntax error anywhere in a page's inline script stops all of it: the sign-in form then just reloads."""
+    import re, shutil, subprocess
+    node = shutil.which("node")
+    if not node:
+        print("skipped test_page_scripts_parse: node isn't installed")
+        return
+    pages = os.path.join(os.path.dirname(__file__), "..", "heliograph")
+    for name in ("web_login.html", "web_index.html"):
+        html = open(os.path.join(pages, name), encoding="utf-8").read()
+        for i, js in enumerate(re.findall(r"<script>(.*?)</script>", html, re.S)):
+            with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+                f.write(js)
+            try:
+                r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
+            finally:
+                os.unlink(f.name)
+            assert r.returncode == 0, f"{name} script {i + 1}: {r.stderr.strip()[-400:]}"
+
+
 if __name__ == "__main__":
     for t in (test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions, test_page_scripts_parse):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")

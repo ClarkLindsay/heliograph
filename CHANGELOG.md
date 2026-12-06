@@ -27,6 +27,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   reports one; until then the card shows its latest release.
 
 ### Fixed
+- **Signing in did nothing** (the fields cleared and the page reloaded): a typo in the sign-in page's script, from
+  the setup-code change, stopped it from running in every browser. Already signed-in browsers weren't affected.
 - **Covers browsers can't show** (Hardcover has a TIFF for some editions, such as one of 1984's) are replaced
   with the book's own cover.
 - **Linking books to your own shelves** accepts an entry with the same author and the same title apart from a
