@@ -263,6 +263,7 @@ def tail(path, n):
 HELIOGRAPH_REPO = "ClarkLindsay/heliograph"
 REFRESHER_REPO = "Lyfts/goodreads-cookie-refresher"
 RELEASE_CHECK_EVERY = 6 * 3600
+_refresher_seen = {}                            # refresher URL -> (checked at, (version, problem))
 _latest = {}                                   # repo -> (checked at, version or None)
 
 
@@ -485,7 +486,11 @@ class Api:
         if gr and gr.enabled and hasattr(gr, "refresher_version"):
             base, _tok, _src = gr.refresher_endpoint()
             if base:
-                running, problem = gr.refresher_version()
+                at, seen = _refresher_seen.get(base, (0, None))
+                if time.time() - at > 300:                  # its /health takes ~1 s: asked at most every 5 minutes
+                    seen = gr.refresher_version()
+                    _refresher_seen[base] = (time.time(), seen)
+                running, problem = seen
                 out["refresher"] = {"version": running, "problem": problem, "latest": latest_release(REFRESHER_REPO),
                                     "url": f"https://github.com/{REFRESHER_REPO}"}
         for x in out.values():                              # only a newer release is "out" (not a dev build ahead of it)

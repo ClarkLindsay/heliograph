@@ -115,7 +115,7 @@ def test_about_shows_versions():
         if url.endswith("/health"):
             return R(200, health)
         raise AssertionError(url)
-    real = requests.get; requests.get = get; web._latest.clear()
+    real = requests.get; requests.get = get; web._latest.clear(); web._refresher_seen.clear()
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             cfg, hc, p, eng, srv = setup(tmp)
@@ -131,6 +131,8 @@ def test_about_shows_versions():
                 a = call(srv, "GET", "/api/about")[1]
                 assert a["refresher"]["version"] is None and a["refresher"]["latest"] == "1.10.0"   # highest tag
                 health["version"] = "1.10.0"
+                assert call(srv, "GET", "/api/about")[1]["refresher"]["version"] is None    # asked at most every 5 min
+                web._refresher_seen.clear()
                 assert call(srv, "GET", "/api/about")[1]["refresher"]["version"] == "1.10.0"
                 assert sum("api.github.com" in u for u in seen) == 3                 # cached after the first look
             finally:

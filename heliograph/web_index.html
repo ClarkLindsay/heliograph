@@ -178,7 +178,7 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
  #mtitle{font-size:34px}
  main{padding-top:12px}
  main>h2,main>h3,h3.sect{font-size:20px}
- .card{border-radius:20px;padding:16px;background:var(--glass2);border-color:var(--glassline);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4)}
+ .card{border-radius:20px;padding:16px;background:var(--glass2);border-color:var(--glassline)}   /* no backdrop blur: without graphics acceleration it cost seconds per page on a 2x screen */
  button.btn{border-radius:999px;padding:6px 15px}
  input[type=text],input[type=password],input[type=number],input[type=url],input[type=search],input[type=email],input:not([type]),select,textarea{border-radius:12px;padding:7px 11px}
  .seg{border-radius:999px;padding:4px;background:var(--glass);border-color:var(--glassline)}

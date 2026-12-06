@@ -4,6 +4,17 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Fixed
+- **Slow page changes on desktop.** Cards no longer blur what's behind them on wide screens. In a browser drawing
+  without graphics acceleration, that blur took seconds per page; the cards look the same, as they were already
+  nearly opaque. If Heliograph still feels slow on a computer, check the browser's "Use graphics acceleration when
+  available" setting.
+- **Settings opens faster:** the Goodreads cookie refresher's version (about a second to ask) is checked at most
+  every 5 minutes instead of on every visit.
+
+### Added
+- **Slow requests are logged:** any web request taking over half a second, with its path and time.
+
 ## 0.9.0 (2026-12-05)
 
 ### Security
