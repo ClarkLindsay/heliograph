@@ -13,6 +13,7 @@ from .providers.goodreads import REFRESHER_ACCOUNT
 INDEX = Path(__file__).with_name("web_index.html")
 LOGIN = Path(__file__).with_name("web_login.html")
 COOKIE = "hg_session"
+SLOW_REQUEST = 0.5                  # seconds: a request slower than this is logged
 SERVICE_KEYS = ("goodreads", "storygraph", "fable", "pagebound", "librarything")
 APP_ICON_KEY = "heliograph"          # icons/heliograph.png (or .svg/.webp/.jpg) in the data volume is the app's own icon / favicon
 FALLBACK_ICON = Path(__file__).with_name("heliograph.svg").read_bytes()   # built-in app icon / favicon
@@ -718,6 +719,15 @@ def make_handler(hub, cfg, server_log):
             return self._send(200, ICON_512 if path == "/icon-512.png" else TOUCH_ICON, "image/png")
 
         def _route(self, method):
+            started = time.monotonic()
+            try:
+                return self._route_inner(method)
+            finally:
+                took = time.monotonic() - started
+                if took > SLOW_REQUEST:                      # where the time goes when the app feels slow
+                    server_log.info("Slow request: %s %s took %.1f s", method, urlparse(self.path).path[:80], took)
+
+        def _route_inner(self, method):
             u = urlparse(self.path); path, q = u.path, parse_qs(u.query)
             try:
                 # public: app icons (Home Screen fetches send no cookie), service logos, the sign-in page
