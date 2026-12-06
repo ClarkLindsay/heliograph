@@ -4,6 +4,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+## 0.9.0 (2026-12-05)
+
 ### Security
 - **Creating the first account needs a setup code** from Heliograph's log (`docker logs heliograph`, the line with
   "Setup code"). There's a new one at every start until the first account exists, and it works once. Before, opening
@@ -27,8 +29,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   reports one; until then the card shows its latest release.
 
 ### Fixed
-- **Signing in did nothing** (the fields cleared and the page reloaded): a typo in the sign-in page's script, from
-  the setup-code change, stopped it from running in every browser. Already signed-in browsers weren't affected.
+- **Signing in did nothing** (the fields cleared and the page reloaded) in builds from `main` after 0.8.1: a typo in
+  the sign-in page's script stopped it from running in every browser. No release had it. The tests now syntax-check
+  every page script.
 - **Covers browsers can't show** (Hardcover has a TIFF for some editions, such as one of 1984's) are replaced
   with the book's own cover.
 - **Linking books to your own shelves** accepts an entry with the same author and the same title apart from a

@@ -666,6 +666,7 @@ def test_page_scripts_parse():
     import re, shutil, subprocess
     node = shutil.which("node")
     if not node:
+        assert not os.environ.get("CI"), "node is needed to check the page scripts"   # never skipped in CI
         print("skipped test_page_scripts_parse: node isn't installed")
         return
     pages = os.path.join(os.path.dirname(__file__), "..", "heliograph")
