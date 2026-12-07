@@ -902,6 +902,7 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/hardcover/dates": return dict(api.e.dates_job)
                 if path == "/api/matching": return api.e.matching_status()
                 if path == "/api/bookorbit/owned": return dict(api.e.own_job)
+                if path == "/api/bookorbit/covers": return dict(api.e.cover_job)
                 if path == "/api/bookorbit": return dict(api.e.bo_job, bo_url=api.cfg["bookorbit"].get("url") or "",
                                                               bo_web=api.cfg["bookorbit"].get("web_url") or "")
                 m = re.fullmatch(r"/api/book/(\d+)", path)
@@ -922,6 +923,9 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/matching/reset": return api.e.reset_matching()
                 if path == "/api/bookorbit/scan": return dict(api._guard(api.e.start_bookorbit_scan, bool(body.get("full"))))
                 if path == "/api/bookorbit/owned": return dict(api._guard(api.e.start_bookorbit_owned))
+                if path == "/api/bookorbit/covers":
+                    return dict(api._guard(api.e.start_bookorbit_covers, body.get("apply") is True,
+                                           str(body.get("ratio") or "")[:20]))
                 if path == "/api/bookorbit/apply":
                     keys = body.get("keys")
                     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):

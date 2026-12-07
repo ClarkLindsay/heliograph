@@ -525,6 +525,25 @@ function ownedCard(tok){const o={msg:h('span',{class:'small'}),bar:h('i'),out:h(
   h('div',{class:'row'},h('span',{class:'grow'},o.msg),o.go),h('div',{class:'prog'},h('div',{class:'bar'},o.bar)),o.out,o.errs);
  loop(async()=>{try{return await poll()||(tok===tabToken?8000:0)}catch(e){note(o.out,e.message,'bad');return 8000}},tok);
  return card}
+function coversCard(tok){const c={msg:h('span',{class:'small'}),bar:h('i'),out:h('div'),list:h('div',{class:'small'}),
+  ratio:h('input',{type:'text',placeholder:'auto',style:'width:5.5em',title:'Ebook cover shape as width:height, for example 2:3. Blank: the shape most of your ebook covers already have.'})};
+ async function start(apply){try{await api('/api/bookorbit/covers',{apply,ratio:c.ratio.value.trim()});fill(c.out);setTimeout(()=>tok===tabToken&&poll(),300)}catch(e){note(c.out,e.message,'bad')}}
+ c.scan=h('button',{class:'btn',onclick:()=>start(false)},'Check covers');
+ c.apply=h('button',{class:'btn',onclick:()=>{if(confirm('Reshape these covers in BookOrbit? Each original is saved in Heliograph’s data folder first. If your BookOrbit library writes covers to files, BookOrbit also puts each new cover into that book’s files.'))start(true)}},'Reshape them');
+ async function poll(){const j=await api('/api/bookorbit/covers');if(tok!==tabToken)return 0;const items=j.items||[];
+  c.scan.disabled=!!j.running;c.apply.disabled=!!j.running||!items.some(i=>!i.result&&!i.locked);
+  c.bar.style.width=(j.total?Math.round(100*j.done/j.total):0)+'%';
+  setText(c.msg,j.started?(j.message||'')+(j.running&&j.total?` · ${j.done}/${j.total}`:'')+(!j.running&&j.ratio?` · ebook shape 1:${Number(j.ratio).toFixed(3)}`:''):'');
+  fill(c.list,items.slice(0,300).map(i=>h('div',{style:'margin:2px 0'},h('b',{},i.title||'(untitled)'),
+   h('span',{class:'mut'},` · ${i.medium==='audio'?'audiobook':'ebook'} cover · ${i.width}×${i.height} → ${i.to[0]}×${i.to[1]} · ${i.how}`),
+   i.result?h('span',{style:`color:var(--${i.result==='changed'?'ok':'bad'})`},' · '+i.result):i.locked?h('span',{class:'mut'},' · locked in BookOrbit, will be skipped'):null)));
+  return j.running?1500:0}
+ const card=h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Cover shapes'),
+  h('p',{class:'small mut'},'Covers of mixed shapes show as tiles of mixed heights on a Kobo and in BookOrbit’s grids. This makes every audiobook cover square and gives every ebook cover one shape: the one most of your ebook covers already have, unless you set one (width:height, such as 2:3). A cover that’s close is stretched slightly; one further off keeps its artwork whole and gets blurred bars made from the cover. Covers aren’t enlarged or shrunk. Check covers lists what would change; nothing changes until you press Reshape them.'),
+  h('div',{class:'row'},h('span',{class:'grow'},c.msg),h('label',{class:'small'},'Ebook shape ',c.ratio),c.scan,c.apply),h('div',{class:'prog'},h('div',{class:'bar'},c.bar)),c.out,c.list);
+ c.apply.disabled=true;
+ loop(async()=>{try{return await poll()||(tok===tabToken?8000:0)}catch(e){note(c.out,e.message,'bad');return 8000}},tok);
+ return card}
 function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
  const FIX={relink:'Wrong Hardcover book',link:'Not linked yet',edition:'Edition',language:'Language',ok:'Needs a look',error:'Error',aside:'Set aside',done:'Done'};
  // items keep their identity across polls (merged by key) and each row is rebuilt only when its own data changes,
@@ -632,6 +651,7 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
    h('div',{class:'row'},h('span',{class:'grow'},d.msg),h('label',{class:'small'},full,' Recheck every book'),d.bulk,d.scan,d.apply),
    h('div',{class:'prog'},h('div',{class:'bar'},d.bar)),d.out,d.filters,d.list),
   ownedCard(tok),
+  coversCard(tok),
   h('p',{class:'small mut',style:'margin-top:10px'},'Set the BookOrbit URL and API key in Settings → BookOrbit. With “switch its Hardcover edition to the ebook” on, Heliograph checks every 6 hours for audiobooks you’ve added an ebook to and moves them to the ebook edition.'));
  loop(async()=>{try{return await poll()}catch(e){note(d.out,e.message,'bad');return 8000}},tok)}
 

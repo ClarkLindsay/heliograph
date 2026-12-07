@@ -663,6 +663,37 @@ def test_open_on_fable_redirects():
         finally:
             srv.stop()
 
+def test_bookorbit_cover_shapes_route():
+    """Tools -> BookOrbit -> Cover shapes: checking lists the covers that are off, and only "apply": true changes them."""
+    from test_covershape import Fake as Covers
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            assert call(srv, "GET", "/api/bookorbit/covers")[1] == {"running": False}
+            code, r = call(srv, "POST", "/api/bookorbit/covers")                # BookOrbit isn't set up yet
+            assert code >= 400 and "BookOrbit" in r["error"], (code, r)
+            fake = Covers({1: {"ebook": (450, 680)}, 2: {"ebook": (450, 680)}, 3: {"ebook": (900, 900)}})
+            eng.bookorbit, eng.cover_pause = (lambda: fake), 0
+
+            def done():
+                for _ in range(300):
+                    j = call(srv, "GET", "/api/bookorbit/covers")[1]
+                    if not j["running"]: return j
+                    time.sleep(0.02)
+                raise AssertionError("the job never finished")
+
+            assert call(srv, "POST", "/api/bookorbit/covers", {"ratio": "3:2"})[0] == 400      # landscape: refused
+            assert call(srv, "POST", "/api/bookorbit/covers", {"apply": "yes"})[0] == 200      # not true: only a check
+            j = done()
+            assert [i["book_id"] for i in j["items"]] == [3] and not fake.uploads and j["changed"] == 0, j
+            assert call(srv, "POST", "/api/bookorbit/covers", {"apply": True})[0] == 200
+            j = done()
+            assert j["changed"] == 1 and fake.covers[3]["ebook"] == (900, 1360) and j["items"][0]["result"] == "changed", j
+            assert call(srv, "GET", "/api/bookorbit/covers", cookie="")[0] in (401, 403)       # signed out: nothing
+        finally:
+            srv.stop()
+
+
 def test_page_scripts_parse():
     """A syntax error anywhere in a page's inline script stops all of it: the sign-in form then just reloads."""
     import re, shutil, subprocess
@@ -689,7 +720,7 @@ if __name__ == "__main__":
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,
-              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions, test_page_scripts_parse):
+              test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded, test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices, test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions, test_bookorbit_cover_shapes_route, test_page_scripts_parse):
         try: t()
         except Exception: print("FAILED", t.__name__); raise
     print("web tests passed")

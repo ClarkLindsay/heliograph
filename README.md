@@ -559,6 +559,23 @@ the right Hardcover book and edition. **Tools → BookOrbit** (0.6.0+) does that
   every 6 hours and moves such books to the ebook edition.
 - **Fields locked in BookOrbit** are never changed.
 
+**Cover shapes** (the card under the list). Covers of mixed shapes show as tiles of mixed heights on a Kobo and in
+BookOrbit's grids. This makes every audiobook cover square and gives every ebook cover one shape.
+- **The ebook shape** is the one most of your ebook covers already have, so the fewest covers change. To choose one,
+  type it as width:height (for example `2:3`) in **Ebook shape**.
+- **How a cover is reshaped:** one within 6% of the shape is stretched to it, which you won't notice. One further off,
+  such as square art on an ebook, keeps its artwork whole and gets blurred bars made from the cover itself. Covers are
+  never enlarged or shrunk.
+- **Check covers** lists what would change. Nothing changes until you press **Reshape them**.
+- **Originals:** each changed cover's original is saved first in `cover-backup` in your Heliograph data folder
+  (`<book id>_ebook.jpg` or `_audio.jpg`). In BookOrbit the new cover is a custom cover.
+- **Your book files:** if the BookOrbit library has *write cover to files* on, BookOrbit puts each new cover into
+  that book's files as well. That takes a while for audiobooks with many files.
+- **Left alone:** covers locked in BookOrbit, and books in a read-only library.
+- **Without Heliograph:** the same thing is one file that runs on its own with `requests` and `pillow` installed:
+  `python heliograph/covershape.py --url http://localhost:3000 --key bok_...` lists what would change, and adding
+  `--apply` changes it (originals go to `./cover-backup`). `--help` lists the other options.
+
 **Ratings and reviews from Hardcover** (on by default, **Copy your Hardcover star ratings and reviews into
 BookOrbit**). Hardcover is the source: each cycle, the ratings and reviews of books that changed on Hardcover are
 copied to the BookOrbit books linked to them. The first run goes through your whole library.

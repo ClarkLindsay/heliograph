@@ -13,6 +13,13 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   every 5 minutes instead of on every visit.
 
 ### Added
+- **BookOrbit cover shapes** (Tools → BookOrbit → Cover shapes): makes every audiobook cover square and gives every
+  ebook cover one shape, so a Kobo and BookOrbit's grids show tiles of one size. The ebook shape is the one most of
+  your covers already have, unless you set one (such as 2:3). A cover that's close is stretched slightly; one further
+  off keeps its artwork whole and gets blurred bars made from the cover. **Check covers** lists what would change, and
+  nothing changes until you press **Reshape them**; each original is saved in Heliograph's data folder first. The same
+  thing runs on its own, without Heliograph: `python heliograph/covershape.py --url ... --key ...` (needs `requests`
+  and `pillow`). Heliograph's image now includes Pillow for this.
 - **Slow requests are logged:** any web request taking over half a second, with its path and time.
 
 ## 0.9.0 (2026-12-05)

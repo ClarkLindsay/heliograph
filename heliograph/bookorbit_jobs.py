@@ -7,7 +7,7 @@ state, config, log, Hardcover client and matcher. The only thing they send to yo
 """
 import hashlib, json, threading, time
 
-from . import bookorbit, smartmatch
+from . import bookorbit, covershape, smartmatch
 from .hardcover import HardcoverDailyLimit
 from .providers.base import AuthError
 
@@ -24,10 +24,13 @@ def review_norm(text):
 
 
 class BookOrbitJobs:
+    cover_pause = 0.3                                    # seconds between cover uploads
+
     def _bo_init(self):
         self.bo_job = {"running": False}
         self.bo_stuck = None                             # books whose progress BookOrbit fails to get to Hardcover
         self.own_job = {"running": False}
+        self.cover_job = {"running": False}
         self._bo_found = {}                              # BookOrbit book key -> the last Hardcover search you ran for it
         try:                                             # the last scan's list survives a restart
             saved = json.loads(self.state.get("bookorbit_job") or "null")
@@ -684,6 +687,57 @@ class BookOrbitJobs:
                                      "deleted (BookOrbit bug #2362)", title, round(pct), round(on_hc))
         self.bo_stuck = stuck
         return stuck
+
+    # ---- one shape for every cover: audiobook covers square, ebook covers one portrait shape
+    def start_bookorbit_covers(self, apply=False, ratio=""):
+        """List the BookOrbit covers that are off-shape; with apply, reshape them and upload them back."""
+        if self.cover_job.get("running"):
+            raise ValueError("Already working on your BookOrbit covers")
+        try:
+            want = covershape.parse_ratio(ratio)
+        except covershape.CoverError as e:
+            raise ValueError(str(e))
+        client = self.bookorbit()
+        self.cover_job = {"running": True, "started": time.time(), "finished": 0, "apply": bool(apply), "total": 0,
+                          "done": 0, "changed": 0, "failed": 0, "seen": 0, "ratio": 0, "items": [],
+                          "message": "Reading your BookOrbit covers..."}
+        threading.Thread(target=self._bo_covers, args=(client, bool(apply), want), daemon=True,
+                         name="bookorbit-covers").start()
+        return self.cover_job
+
+    def _bo_covers(self, client, apply, want):
+        j = self.cover_job
+        try:
+            def reading(n, total):
+                j["done"], j["total"] = n, total
+            ratio, items, seen = covershape.find(client, want, progress=reading)
+            j.update(ratio=round(ratio, 4), seen=seen, items=items, done=0, total=len(items) if apply else 0)
+            if apply and items:
+                j["message"] = "Reshaping covers..."
+                backups = self.import_dir.parent / "cover-backup"
+                for i in items:
+                    if i["locked"]:
+                        i["result"] = "skipped: cover locked in BookOrbit"
+                    else:
+                        try:
+                            covershape.fix(client, i, ratio, backup_dir=backups)
+                            i["result"] = "changed"
+                            j["changed"] += 1
+                            time.sleep(self.cover_pause)     # BookOrbit may rewrite the book's files after each one
+                        except Exception as e:
+                            i["result"] = f"failed: {e}"[:200]
+                            j["failed"] += 1
+                    j["done"] += 1
+                self.log.info("BookOrbit covers: %d reshaped, %d failed (originals in %s)", j["changed"], j["failed"], backups)
+            n = len(items)
+            j["message"] = ((f"Changed {j['changed']} cover(s)" + (f", {j['failed']} failed" if j["failed"] else ""))
+                            if apply and items else
+                            f"{n} of {seen} covers are a different shape" if n else f"All {seen} covers are the same shape")
+        except Exception as e:
+            j["message"] = f"Stopped: {e}"
+            self.log.warning("BookOrbit covers: %s", e)
+        finally:
+            j.update(running=False, finished=time.time())
 
     def bookorbit_ebooks(self, force=False):
         """An audiobook you've since added an ebook to: switch its Hardcover edition to the ebook (if you allow it)."""

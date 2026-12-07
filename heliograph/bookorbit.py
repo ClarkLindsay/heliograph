@@ -80,6 +80,27 @@ class BookOrbitClient:
         nums = re.findall(r"\d+", v)[:3]
         return tuple(int(n) for n in nums) + (0,) * (3 - len(nums)) if nums else None
 
+    def cover(self, book_id, medium):
+        """A book's full-size ebook or audio cover as bytes, or None when it has none of that kind."""
+        try:
+            r = requests.get(f"{self.url}/api/v1/books/{int(book_id)}/cover", timeout=self.timeout,
+                             params={"medium": medium, "strict": "true"}, headers={"Authorization": f"Bearer {self.key}"})
+        except requests.RequestException as e:
+            raise BookOrbitError(f"BookOrbit unreachable at {self.url}: {e}")
+        return r.content if r.status_code == 200 and len(r.content) <= 30_000_000 else None
+
+    def upload_cover(self, book_id, medium, data):
+        """Replace a book's ebook or audio cover with a JPEG. BookOrbit keeps it as a custom cover."""
+        try:
+            r = requests.post(f"{self.url}/api/v1/books/{int(book_id)}/cover", timeout=self.timeout, params={"medium": medium},
+                              headers={"Authorization": f"Bearer {self.key}"}, files={"file": ("cover.jpg", data, "image/jpeg")})
+        except requests.RequestException as e:
+            raise BookOrbitError(f"BookOrbit unreachable at {self.url}: {e}")
+        if r.status_code in (401, 403):
+            raise BookOrbitError("BookOrbit refused the API key (it needs permission to edit metadata)")
+        if r.status_code >= 400:
+            raise BookOrbitError(f"BookOrbit wouldn't take the cover: HTTP {r.status_code}: {r.text[:200]}")
+
     def set_rating(self, book_id, rating):
         """Your star rating: half steps from 0.5 to 5, or None to clear it. Half stars need BookOrbit 3.12.0+, whose
         Hardcover sync sends them as they are (before that it sent the rounded whole star back to Hardcover)."""
