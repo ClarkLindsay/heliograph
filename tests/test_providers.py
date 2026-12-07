@@ -507,7 +507,11 @@ def test_storygraph_read_dates():
             calls.clear(); p.set_status("x", "read", lost)    # an older read finished that day: that one, not the newest
             assert [u for u, _ in posts()] == ["/read_instances/77"] and st["reads"][77] == ["2026-04-10", "2026-04-20"]
             st["keep"] = False; calls.clear()
-            try: p.set_status("x", "read", Book(1, "T", status="read", finished_on="2026-04-21")); assert False
+            late = Book(1, "T", status="read", finished_on="2026-04-21")
+            with mock.patch.object(p.log, "warning") as warned:   # StoryGraph kept its own dates: said, and the status stands
+                p.set_status("x", "read", late)
+            assert "didn't keep" in str(warned.call_args)
+            try: p._set_read_dates("x", late); assert False
             except ProviderError as e: assert "didn't keep" in str(e)
             st.update(reads={}, status="Read"); calls.clear()
             p.set_status("x", "read", lost)                   # no read to edit on the page: none is made
@@ -825,8 +829,11 @@ def test_fable_flow():
             shelf["B1"] = "finished"; p.set_status("B1", "read", late)          # a start after the finish isn't sent
             assert "book_started_at" not in calls[-1][2] and calls[-1][2]["book_finished_at"] == "2026-04-20"
             shelf["B5"] = "finished"
-            try: p.set_status("B5", "read", done); assert False
-            except fb.ProviderError as e: assert "didn't keep" in str(e)       # Fable answered with another date
+            with mock.patch.object(p.log, "warning") as warned:    # Fable answered with another date: said, and the status stands
+                p.set_status("B5", "read", done)
+            assert "didn't keep" in str(warned.call_args)
+            try: p._set_read_dates("B5", "read", done); assert False
+            except fb.ProviderError as e: assert "didn't keep" in str(e)
             calls.clear(); p.set_status("B1", "read", Book(1, "T", status="read"))
             assert calls == []                                     # no finish date on Hardcover: none invented
         calls.clear()                                              # already reviewed: the review is updated in place

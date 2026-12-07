@@ -510,7 +510,10 @@ class StoryGraph(Provider):
                 raise ProviderError(f"StoryGraph status update -> HTTP {r.status_code}")
             info = None                          # the page has changed
         if status == "read" and book is not None and getattr(book, "finished_on", None):
-            self._set_read_dates(remote_id, book, info)
+            try:
+                self._set_read_dates(remote_id, book, info)
+            except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the dates don't fail it
+                self.log.warning("StoryGraph: read dates for '%s' not saved: %s", book.title, e)
 
     def _set_read_dates(self, remote_id, book, info=None):
         """Hardcover's start and finish dates on the finished read, through that read's own dates form: the read

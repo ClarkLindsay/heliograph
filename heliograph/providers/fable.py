@@ -308,7 +308,10 @@ class Fable(Provider):
                 "exclude_from": [ids[t] for t in SYSTEM_TYPE.values() if t != target and t in ids]})
             if not (200 <= (code or 0) < 300 or code == 409):
                 raise ProviderError(f"Fable status update -> HTTP {code}")
-        self._set_read_dates(remote_id, status, book)
+        try:
+            self._set_read_dates(remote_id, status, book)
+        except (ProviderError, requests.RequestException, ValueError) as e:     # the list is right: the dates don't fail it
+            self.log.warning("Fable: read dates for '%s' not saved: %s", book.title, e)
 
     def _set_read_dates(self, remote_id, status, book):
         """Hardcover's dates for the read, sent as Fable's own "Edit read dates" does. Left to itself Fable stamps the
