@@ -904,6 +904,17 @@ class Goodreads(Provider):
                    params={"no_lightbox": "true", "queue": "false", "stars_click": "true",
                            "rating": f"{stars:g}", "ref": "undefined"})
 
+    def clear_rating(self, remote_id, book):
+        """Take your stars off, as the site's "Clear rating" does (a rating of 0). True once the book page shows none."""
+        self._post(BASE + f"/review/rate/{remote_id}", "",
+                   {"X-Requested-With": "XMLHttpRequest", "Accept": "*/*", "Origin": BASE,
+                    "Referer": BASE + f"/review/edit/{remote_id}",
+                    "Content-Type": "application/x-www-form-urlencoded"},
+                   params={"no_lightbox": "true", "queue": "false", "stars_click": "true", "rating": "0", "ref": "undefined"})
+        self._page_cache.pop(str(remote_id), None)
+        now = self.read_state(remote_id) or {}
+        return "rating" in (now.get("known") or ()) and now.get("rating") is None
+
     # ---- review text (the review editor's save action, everything else sent back unchanged)
     supports_reviews = True
 

@@ -1057,7 +1057,28 @@ def test_pagebound_read_dates_go_on_the_read():
             assert not [u for m, u, j in calls if u.startswith("/api/v1/reading_instances")]
 
 
-ALL = [test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers, test_goodreads_refresher_on_waf,
+def test_pagebound_rating_taken_off():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["pagebound"].update(enabled=True, id_token="I", refresh_token="R", api_token="A", token_expires_at=time.time() + 3000)
+        p = pb.Pagebound(c, LOG); calls = []
+        review = {"id": 77, "overall_rating": "0.5", "review": ""}
+        def fake(method, url, **kw):
+            path = url.replace(pb.API, ""); calls.append((method, path))
+            if path.startswith("/api/v1/user_books"):
+                return Resp(200, {"total_pages": 1, "user_books": [{"book_id": 5, "review": dict(review) if review else None}]})
+            return Resp(200, {})
+        b = Book(1, "Bedlam", status="reading")
+        with mock.patch("requests.request", side_effect=fake):
+            assert p.clear_rating("5:UU", b) is True                           # no text: the review holding the stars goes
+            assert ("DELETE", "/api/v1/reviews/77") in calls
+            calls.clear(); review["review"] = "Loved it"
+            assert p.clear_rating("5:UU", b) is False                          # your written review is never deleted
+            assert not [c for c in calls if c[0] == "DELETE"]
+            review.clear()
+            assert p.clear_rating("5:UU", b) is True and not [c for c in calls if c[0] == "DELETE"]   # nothing to remove
+
+
+ALL = [test_pagebound_rating_taken_off, test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers, test_goodreads_refresher_on_waf,
        test_goodreads_waf_challenge_waits_and_retries_the_same_request, test_goodreads_book_page_falls_back_when_xml_stops_working,
        test_goodreads_searches_through_autocomplete,
        test_goodreads_refresher_accounts, test_profile_links, test_goodreads_cools_down_after_uncleared_waf, test_goodreads_pacing_and_reuse,

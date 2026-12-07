@@ -145,6 +145,7 @@ class Provider:
     def set_status(self, remote_id, status, book): raise NotImplementedError
     def set_progress(self, remote_id, book, by_pages, remote_pages): raise NotImplementedError
     def set_rating(self, remote_id, rating, book): raise NotImplementedError
+    def clear_rating(self, remote_id, book): return False               # -> True once your rating there is gone
 
     supports_reviews = False
     def get_review(self, remote_id, book): return None                  # -> your review text there, or None

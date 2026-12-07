@@ -433,6 +433,16 @@ class Pagebound(Provider):
         if not (code and 200 <= code < 300):
             raise ProviderError(f"Pagebound rating -> HTTP {code}")
 
+    def clear_rating(self, remote_id, book):
+        """Take your rating off. It lives in a review: a review with no text is deleted, one with text is left alone."""
+        rv = self._review(int(self._split(remote_id)[0]), getattr(book, "title", None))
+        if not rv or rv.get("overall_rating") is None:
+            return True
+        if (rv.get("review") or "").strip():
+            return False
+        code, _d = self._req(f"/api/v1/reviews/{rv['id']}", "DELETE")
+        return bool(code and 200 <= code < 300)
+
     supports_reviews = True
 
     def get_review(self, remote_id, book):

@@ -618,7 +618,7 @@ class StoryGraph(Provider):
         if not forms:
             raise ProviderError("StoryGraph: review form not found (page layout changed?)")
         form = forms[0]
-        whole, dec = star_fields(rating)
+        whole, dec = star_fields(rating) if rating is not None else ("", "")
         fields = [(n, v) for n, v in form["fields"] if n not in ("stars_integer", "stars_decimal")]
         fields += [("stars_integer", whole), ("stars_decimal", dec)]
         names = {n for n, _ in fields}
@@ -634,3 +634,10 @@ class StoryGraph(Provider):
             "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
         if r.status_code not in (200, 302, 303):
             raise ProviderError(f"StoryGraph rating -> HTTP {r.status_code}")
+
+    def clear_rating(self, remote_id, book):
+        """Take your stars off: the review form sent back with no stars. True once the book page shows no rating."""
+        if self.read_state(remote_id)["rating"] is None:
+            return True
+        self.set_rating(remote_id, None, book)
+        return self.read_state(remote_id)["rating"] is None

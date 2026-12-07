@@ -32,6 +32,7 @@ PROFILE_EVERY = 7 * 86400        # how often each service is asked where your pr
 REMOVAL_CHECK_EVERY = 30 * 60  # how often the whole library is compared with ours to spot removed books
 REMOVAL_BREAKER = 5              # more books than this gone at once: hold them for you to confirm (glitch / wrong account?)
 UI_WAIT = 15                    # a web UI action waits this long for a busy service before saying so
+DATES_CHECK = 3600              # how often finished books are checked for read dates changed on Hardcover
 CYCLE_WAIT = 120                 # a poll cycle waits this long for a busy service before skipping it this cycle
 
 
@@ -151,6 +152,30 @@ class Engine(BookOrbitJobs):
             self.status.update(running=False, last_end=time.time())
             self._cycle_lock.release()
 
+    def _date_edits(self, hc, active, seen):
+        """Finished books whose dates on Hardcover differ from the dates that were sent. Changing a read's dates
+        doesn't mark the book as updated, so once an hour the whole library is looked at for it."""
+        last = float(self.state.get("dates_checked") or 0)
+        if time.time() - last < DATES_CHECK:
+            return []
+        out = []
+        for b in hc.fetch_library():
+            sig = self.dates_sig(b)
+            if not sig or b.ub_id in seen:
+                continue
+            for p in active:
+                st = self.state.link(b.ub_id, p.key)
+                if st["skip"] or not st["remote_id"] or st["status"] != "read":
+                    continue
+                if not st.get("dates"):
+                    if not self.dry:
+                        self.state.save_link(b.ub_id, p.key, dates=sig)      # first look: what's there counts as sent
+                elif st["dates"] != sig and b not in out:
+                    out.append(b)
+        if not self.dry:
+            self.state.set("dates_checked", str(time.time()))
+        return out
+
     def _cycle(self):
         active = [p for p in self.providers if p.enabled]
         if not active:
@@ -169,6 +194,8 @@ class Engine(BookOrbitJobs):
             if catch_up:                          # reviews written before review syncing was turned on
                 for b in hc.fetch_reviewed():
                     seen.setdefault(b.ub_id, b)
+            for b in self._date_edits(hc, active, seen):
+                seen[b.ub_id] = b
             books = list(seen.values())
         base = self.common["initial_sync"] == "baseline"
         self._cycle_books = books
@@ -308,6 +335,16 @@ class Engine(BookOrbitJobs):
             return None
         return hashlib.sha1((review_norm(b.review) + ("|spoilers" if b.review_spoilers else "")).encode()).hexdigest()[:16]
 
+    @staticmethod
+    def dates_sig(b):
+        """The read dates a finished book carries ("start|finish"): links remember them, so dates changed on Hardcover
+        after the book was marked Read still go out. None for a book that isn't finished or has no finish date."""
+        fin = (b.finished_on or "")[:10]
+        if b.status != "read" or not fin:
+            return None
+        start = (b.started_on or "")[:10]
+        return f"{start if start <= fin else ''}|{fin}"
+
     def _twin(self, b, p, st, rid, twin_ok):
         """Before sending a book to a record that isn't on your shelves there: if another entry of yours there is the
         same book, ask (link that one, or Push now to add this one anyway) instead of making a second copy."""
@@ -330,7 +367,7 @@ class Engine(BookOrbitJobs):
         if baseline:
             if not dry:
                 self.state.save_link(b.ub_id, p.key, status=b.status, pages=b.position, unit=self.unit(b), rating=b.rating, pushed_at=now,
-                                     **({"review": rsig} if rsig else {}))
+                                     dates=self.dates_sig(b), **({"review": rsig} if rsig else {}))
             return 0
         if st["skip"] or not b.status or not self._allowed(p, b.status):
             return 0
@@ -339,8 +376,15 @@ class Engine(BookOrbitJobs):
         if progress_changed and not status_changed and self._held_back(b, p, st, dry):
             progress_changed = False
         rating_changed = bool(c["sync_ratings"] and b.status == "read" and b.rating and b.rating != st["rating"])
+        # the rating was taken off on Hardcover (also: a book that was Read by mistake for a moment, then put back)
+        rating_cleared = bool(c["sync_ratings"] and not b.rating and st["rating"] and st["remote_id"])
         review_changed = bool(rsig and st.get("review") not in (rsig, "kept:" + rsig))
-        if not (status_changed or progress_changed or rating_changed or review_changed):
+        dsig = self.dates_sig(b)
+        # dates changed on Hardcover since they were sent. Dates never recorded (links older than this) count as sent.
+        dates_changed = bool(dsig and not status_changed and st.get("dates") and st["dates"] != dsig)
+        if dsig and not st.get("dates") and not status_changed and not dry:
+            self.state.save_link(b.ub_id, p.key, dates=dsig)
+        if not (status_changed or progress_changed or rating_changed or rating_cleared or review_changed or dates_changed):
             self.log.debug("%s: '%s' unchanged (Hardcover: %s p.%s/%s, last synced: %s p.%s)", p.label, b.title,
                            b.status, b.position, b.total_pages or "?", st["status"], st["pages"])
             return 0
@@ -363,6 +407,13 @@ class Engine(BookOrbitJobs):
                 if not dry:
                     p.set_status(rid, b.status, b)
                 done += 1; upd["status"] = b.status
+            if dates_changed:
+                self.log.info("%s%s: '%s' read dates %s", tag, p.label, b.title, dsig.replace("|", " to ").strip())
+                if not dry:
+                    p.set_status(rid, b.status, b)       # the status is the same: it carries the dates
+                done += 1
+            if dsig and (status_changed or dates_changed):
+                upd["dates"] = dsig
             if progress_changed:
                 by_pages = (c["progress_mode"] == "pages" and not b.timed) or b.percent is None
                 self.log.info("%s%s: '%s' progress %s", tag, p.label, b.title,
@@ -376,6 +427,12 @@ class Engine(BookOrbitJobs):
                 if not dry:
                     p.set_rating(rid, b.rating, b)
                 done += 1; upd["rating"] = b.rating
+            if rating_cleared:
+                self.log.info("%s%s: '%s' rating removed (it has none on Hardcover now)", tag, p.label, b.title)
+                if not dry and not p.clear_rating(rid, b):
+                    self.log.warning("%s: '%s' has no rating on Hardcover any more, but its rating on %s couldn't be "
+                                     "removed from here: remove it there yourself", p.label, b.title, p.label)
+                done += 1; upd["rating"] = None
             if review_changed:
                 done += self._sync_review(b, p, rid, st, rsig, upd, dry, tag)
             if b.status == "read":

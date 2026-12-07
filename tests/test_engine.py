@@ -516,8 +516,66 @@ def test_a_second_copy_is_not_added_when_you_already_have_the_book():
         assert ("status", "R-other", "reading") in p.calls, p.calls
 
 
+def test_dates_changed_later_and_a_rating_taken_off():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        cleared = []
+        p.clear_rating = lambda r, b: cleared.append(r) or True
+        hc.lib[1] = Book(1, "Old", status="read", rating=4.0, finished_on="2025-03-02", started_on="2025-02-01")
+        eng.run_once(); assert p.calls == []                                   # baseline: its dates count as sent
+        assert eng.state.link(1, "goodreads")["dates"] == "2025-02-01|2025-03-02"
+        hc.lib[2] = Book(2, "New", status="read", rating=5.0, finished_on="2026-01-10")
+        eng.run_once()
+        assert p.calls == [("status", "R2", "read"), ("rating", "R2", 5.0)]
+        assert eng.state.link(2, "goodreads")["dates"] == "|2026-01-10"
+        p.calls.clear(); eng.run_once(); assert p.calls == []
+        hc.lib[2].started_on = "2026-01-02"; eng.run_once()                    # a start date added on Hardcover later
+        assert p.calls == [("status", "R2", "read")], p.calls                  # the status goes again: it carries the dates
+        p.calls.clear(); eng.run_once(); assert p.calls == []
+        hc.lib[2].started_on = "2026-02-02"; eng.run_once()                    # a start after the finish isn't one
+        assert p.calls == [("status", "R2", "read")] and eng.state.link(2, "goodreads")["dates"] == "|2026-01-10"
+        p.calls.clear()
+        hc.lib[2].finished_on = None; eng.run_once(); assert p.calls == []     # no finish date: nothing to send
+        hc.lib[2].finished_on = "2026-01-10"; hc.lib[2].started_on = None
+        hc.lib[2].rating = None; eng.run_once()                                # the rating taken off on Hardcover
+        assert p.calls == [] and cleared == ["R2"]
+        assert eng.state.link(2, "goodreads")["rating"] is None
+        eng.run_once(); assert cleared == ["R2"]                               # once
+        hc.lib[2].rating = 3.0; eng.run_once(); assert p.calls == [("rating", "R2", 3.0)]
+        p.calls.clear(); del p.clear_rating                                    # a service that can't remove one: a warning, once
+        logs = []
+        h = logging.Handler(); h.emit = lambda r: logs.append(r.getMessage()); eng.log.addHandler(h)
+        hc.lib[2].rating = None; eng.run_once(); eng.run_once()
+        eng.log.removeHandler(h)
+        assert p.calls == [] and sum("remove it there yourself" in m for m in logs) == 1, logs
+        # a links row from before dates were remembered: recorded, not re-sent
+        eng.state.save_link(1, "goodreads", dates=None); eng.run_once()
+        assert p.calls == [] and eng.state.link(1, "goodreads")["dates"] == "2025-02-01|2025-03-02"
+
+
+def test_date_edits_are_found_without_the_book_counting_as_updated():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        eng.run_once()                                                         # baseline of an empty library
+        hc.lib[1] = Book(1, "Old", status="read", finished_on="2025-03-02")
+        hc.lib[2] = Book(2, "Other", status="read", finished_on="2025-04-02")
+        eng.run_once(); assert [c[1] for c in p.calls] == ["R1", "R2"]
+        p.calls.clear()
+        hc.fetch_updated_since = lambda ts: []                                 # Hardcover: nothing changed
+        hc.lib[1].finished_on = "2025-03-03"
+        eng.run_once(); assert p.calls == []                                   # looked at within the hour: not yet
+        eng.state.set("dates_checked", "0"); eng.run_once()
+        assert p.calls == [("status", "R1", "read")], p.calls                  # only the book whose dates differ
+        assert eng.state.link(1, "goodreads")["dates"] == "|2025-03-03"
+        p.calls.clear(); eng.state.set("dates_checked", "0"); eng.run_once(); assert p.calls == []
+        eng.state.save_link(2, "goodreads", dates=None)                        # never recorded: what's there counts as sent
+        hc.lib[2].finished_on = "2025-04-09"
+        eng.state.set("dates_checked", "0"); eng.run_once()
+        assert p.calls == [] and eng.state.link(2, "goodreads")["dates"] == "|2025-04-09"
+
+
 if __name__ == "__main__":
-    for t in (test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
+    for t in (test_dates_changed_later_and_a_rating_taken_off, test_date_edits_are_found_without_the_book_counting_as_updated, test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
               test_steps_and_throttle, test_import_all_and_want_filter, test_new_service_gets_own_baseline,
               test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled, test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
               test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service, test_link_everything_links_recorded_books_and_sends_nothing, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
