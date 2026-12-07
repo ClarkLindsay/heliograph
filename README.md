@@ -50,6 +50,8 @@ other services. All credit for working out how to talk to each service goes to t
 | Progress goes backwards | Held until you confirm it (0.6.4+): see [Behaviour notes](#behaviour-notes) |
 | Marked Read | Read shelf, start and finish dates (Goodreads/Pagebound/Fable/StoryGraph), then your rating |
 | Rating changed later | Rating re-pushed |
+| Read dates changed later | The new dates, within about an hour |
+| Rating taken off | Removed on Pagebound, Goodreads and StoryGraph (Fable: a line in the log asks you to) |
 | Review written or edited | Review text and spoiler flag (Goodreads, StoryGraph, Fable, Pagebound). Off by default: **Sync reviews** (0.6.0+) |
 | Book on your **Owned** list | Marked as owned (Goodreads, StoryGraph, Pagebound). On by default: **Sync owned books** (0.6.4+) |
 | Book on your **Favorites** list | StoryGraph favorites, Fable's *Favorites* list, a *favorites* shelf on Goodreads and Pagebound. On by default: **Sync favorites** (0.6.5+) |

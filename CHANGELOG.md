@@ -20,6 +20,15 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   and switching a read book's edition was reported as failed even when it had worked.
 
 ### Added
+- **Read dates changed later on Hardcover are sent.** Until now a book's dates went out only when it was marked Read,
+  so a start or finish date corrected afterwards needed an import. Heliograph now remembers the dates it sent, checks
+  your finished books once an hour, and re-sends the dates of a book whose dates on Hardcover have changed. Dates that
+  were already there when you update count as sent: nothing is re-sent on the first run.
+- **A rating taken off on Hardcover is taken off your services.** That includes a book that was Read with a rating
+  for a moment and then put back to Reading. Pagebound: the rating is removed unless its review has text (a written
+  review is never deleted). Goodreads and StoryGraph: the stars are cleared and the book is read back; if the rating
+  is still there, the log says to remove it yourself. Fable can't remove a rating from here, so the log says so.
+  BookOrbit already did this.
 - **StoryGraph gets your start and finish dates.** A book marked Read is given Hardcover's dates for the read, through
   the read's own "edit read dates" form on StoryGraph. Before, StoryGraph kept the day the book was marked Read and
   no start date. Heliograph only ever edits a read that is already there: it never adds one. If StoryGraph or Fable
