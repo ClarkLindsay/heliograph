@@ -14,8 +14,18 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Fable counted a book as finished after it went back to Reading.** Fable keeps the finish date it stamped when a
   book reached the Finished list, and its year chart counts that date even once the book is on Reading again. When a
   book returns to Reading and Hardcover has no finished read of it, Heliograph now clears that date on Fable.
+- **StoryGraph: books marked Read were seen as not on your shelves.** StoryGraph changed the status button on its book
+  pages, and Heliograph stopped recognizing "Read" there (the other statuses still worked). An import with **Skip
+  books that are already up to date** re-sent every read book to StoryGraph, removing a read book there did nothing,
+  and switching a read book's edition was reported as failed even when it had worked.
 
 ### Added
+- **StoryGraph gets your start and finish dates.** A book marked Read is given Hardcover's dates for the read, through
+  the read's own "edit read dates" form on StoryGraph. Before, StoryGraph kept the day the book was marked Read and
+  no start date. Heliograph only ever edits a read that is already there: it never adds one.
+- **Import fills in missing start dates on Pagebound and StoryGraph.** With **Skip books that are already up to date**
+  on, an import now compares the start date on both (and the finish date on StoryGraph) and re-sends only the books
+  where one differs. Pagebound already got both dates when a book was marked Read; books shelved before that had none.
 - **Fable gets your start and finish dates.** A book marked Read is sent with Hardcover's dates for the read, the way
   Fable's own "Edit read dates" sends them. Before, Fable only had the day the book reached its Finished list, and no
   start date at all, so its year chart could put a book in the wrong month or leave it out. To fill in books already

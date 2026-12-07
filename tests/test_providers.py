@@ -1,4 +1,4 @@
-import json, logging, sys, os, tempfile, time
+import json, logging, re, sys, os, tempfile, time
 from unittest import mock
 from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -429,6 +429,89 @@ def test_storygraph_search_and_status_parsing():
     info = sg.parse_book_page(_page("Currently Reading", review=("/reviews/9", "See review")), "x")
     assert info["status"] == "reading" and info["pages"] == 310 and info["review_href"] == "/reviews/9" and info["csrf"] == "CS"
     assert sg.parse_book_page(_page("Read"), "x")["status"] == "read" and sg.parse_book_page(_page("To-Read"), "x")["status"] == "want"
+    for label, want in (("Read", "read"), ("Rereading", "reading"), ("Currently reading", "reading"), ("To-Read", "want")):
+        assert sg.parse_book_page(_page() + SG_BUTTON.format(label), "x")["status"] == want    # the button as StoryGraph writes it now
+
+
+# StoryGraph's own status button (December 2026): a ">" sits inside its data-action
+SG_BUTTON = ('<button class="read-status-label h-[40px] w-full" data-status-menu-target="button" data-action="click->status-menu#toggle" '
+             'aria-haspopup="true" aria-expanded="false" title="Book marked as read" aria-label="Book marked as read">{}</button>')
+
+
+def _read_form(rid, started=None, finished=None):
+    """A read's dates form as StoryGraph sends it: a menu each for the day, month and year of the start and the finish."""
+    def menu(name, chosen):
+        opts = [str(n) for n in (range(2026, 2019, -1) if "year" in name else range(1, 32))]
+        return f'<select name="read_instance[{name}]"><option value=""></option>' + "".join(
+            '<option %svalue="%s">%s</option>' % ('selected="selected" ' if o == chosen else "", o, o) for o in opts) + "</select>"
+    def parts(day):
+        return [str(int(x)) for x in day.split("-")] if day else ["", "", ""]
+    (sy, sm, sd), (y, m, d) = parts(started), parts(finished)
+    return (f'<turbo-stream action="update" target="edit_{rid}"><template><form class="edit_read_instance" action="/read_instances/{rid}" '
+            'accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch">'
+            '<input type="hidden" name="authenticity_token" value="RT">'
+            + menu("start_day", sd) + menu("start_month", sm) + menu("start_year", sy) + menu("day", d) + menu("month", m) + menu("year", y)
+            + f'<input type="hidden" name="book_id" value="x"><input type="hidden" name="read_instance_id" value="{rid}">'
+            '<input type="submit" name="commit" value="Update"></form></template></turbo-stream>')
+
+
+def test_storygraph_read_dates():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["storygraph"].update(enabled=True, session_cookie="S", remember_user_token="R")
+        p = sg.StoryGraph(c, LOG); calls = []
+        st = {"status": "Read", "reads": {77: [None, "2026-04-20"]}, "keep": True}
+        def fake(method, url, **kw):
+            path = url.replace(sg.BASE, ""); calls.append((method, path, kw.get("data")))
+            m = re.search(r"read_instance_id=(\d+)|/read_instances/(\d+)", path)
+            rid = m and int(m.group(1) or m.group(2))
+            if method == "GET" and rid:
+                return Resp(200, _read_form(rid, *st["reads"][rid]), url=url)
+            if method == "GET":
+                links = "".join(f'<a data-method="get" href="/edit-read-instance-from-book?book_id=x&amp;read_instance_id={i}">e</a>' for i in st["reads"])
+                return Resp(200, _page() + SG_BUTTON.format(st["status"]) + links, url=url)
+            if "update-status" in path:                      # finishing a book makes its read, dated today
+                st["status"] = "Read"; st["reads"][78] = ["2026-11-30", "2026-12-07"]
+                return Resp(302, "", {"location": "/books/x"})
+            if rid and st["keep"]:
+                f = dict(kw["data"])
+                day = lambda pre: (lambda y, mo, d: f"{int(y):04d}-{int(mo):02d}-{int(d):02d}" if y and mo and d else None)(
+                    *(f[f"read_instance[{pre}{k}]"] for k in ("year", "month", "day")))
+                st["reads"][rid] = [day("start_"), day("")]
+            return Resp(200, "")
+        posts = lambda: [(u, dict(d)) for m, u, d in calls if m == "POST"]
+        lost = Book(1, "The Lost World", status="read", started_on="2026-04-10", finished_on="2026-04-20")
+        with mock.patch("requests.request", side_effect=fake):
+            state = p.read_state("x")
+            assert state["status"] == "read" and state["finished_dates"] == {"2026-04-20"} and state["started_dates"] == set()
+            assert state["known"] == {"rating", "finished_on", "started_on"}
+            p.set_status("x", "read", lost)                   # already Read: only the dates go, on the read's own form
+            (url, sent), = posts()
+            assert url == "/read_instances/77" and sent["_method"] == "patch" and sent["authenticity_token"] == "RT"
+            assert [sent[f"read_instance[{k}]"] for k in ("start_year", "start_month", "start_day", "year", "month", "day")] \
+                == ["2026", "4", "10", "2026", "4", "20"] and sent["read_instance_id"] == "77" and "commit" not in sent
+            assert p.read_state("x")["started_dates"] == {"2026-04-10"}
+            calls.clear(); p.set_status("x", "read", lost)    # dates already right: left alone
+            assert posts() == []
+            p.set_status("x", "read", Book(1, "T", status="read", started_on="2026-05-01", finished_on="2026-04-20"))
+            assert posts() == []                              # a start after the finish isn't a start for this read
+            p.set_status("x", "read", Book(1, "T", status="read"))
+            assert posts() == []                              # no finish date on Hardcover: no dates to send
+            st["reads"][77] = ["2026-04-01", "2026-04-19"]; calls.clear()
+            p.set_status("x", "read", Book(1, "T", status="read", finished_on="2026-04-20"))
+            (url, sent), = posts()                            # only a finish date: the start there stays as it was
+            assert sent["read_instance[day]"] == "20" and sent["read_instance[start_day]"] == "1" and st["reads"][77] == ["2026-04-01", "2026-04-20"]
+            st.update(status="Currently reading"); calls.clear()
+            p.set_status("x", "read", Book(1, "T", status="read", started_on="2026-11-01", finished_on="2026-12-05"))
+            assert [u for u, _ in posts()] == ["/update-status.js", "/read_instances/78"]      # finished, then the new read is dated
+            assert st["reads"][78] == ["2026-11-01", "2026-12-05"] and st["reads"][77] == ["2026-04-01", "2026-04-20"]
+            calls.clear(); p.set_status("x", "read", lost)    # an older read finished that day: that one, not the newest
+            assert [u for u, _ in posts()] == ["/read_instances/77"] and st["reads"][77] == ["2026-04-10", "2026-04-20"]
+            st["keep"] = False; calls.clear()
+            try: p.set_status("x", "read", Book(1, "T", status="read", finished_on="2026-04-21")); assert False
+            except ProviderError as e: assert "didn't keep" in str(e)
+            st.update(reads={}, status="Read"); calls.clear()
+            p.set_status("x", "read", lost)                   # no read to edit on the page: none is made
+            assert posts() == [] and p.read_state("x")["known"] == {"rating"}
 
 
 def test_storygraph_edition_redirect_and_audio_refusal():
@@ -955,8 +1038,11 @@ def test_pagebound_read_dates_go_on_the_read():
             return Resp(200, {})
         b = Book(1, "Nemesis Games", status="read", started_on="2025-11-10", finished_on="2025-11-20")
         with mock.patch("requests.request", side_effect=fake):
-            assert p.read_state("5:UU")["finished_dates"] == {"2025-11-20"}     # seen on the finished read
+            seen = p.read_state("5:UU")
+            assert seen["finished_dates"] == {"2025-11-20"}                     # seen on the finished read
+            assert seen["started_dates"] == set() and seen["known"] == {"finished_on", "started_on"}   # no start there yet
             p.set_status("5:UU", "read", b)
+            assert p.read_state("5:UU")["started_dates"] == {"2025-11-10"}
             sent = [j for m, u, j in calls if u == "/api/v1/reading_instances/41"]
             assert len(sent) == 1 and sent[0]["started_reading_at"] == "11/10/2025"                 and sent[0]["finished_reading_at"] == "11/20/2025" and sent[0]["format"] == "print"
             calls.clear()
@@ -974,7 +1060,7 @@ ALL = [test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, te
        test_storygraph_picks_the_right_edition, test_edition_problem_rules, test_goodreads_and_fable_refuse_wrong_editions,
        test_audiobook_books_get_audiobook_editions, test_state_keeps_audio_and_upgrades_old_databases,
        test_hardcover_edition_cleanup_and_set_edition,
-       test_storygraph_writes, test_storygraph_form_roundtrip, test_fable_flow, test_pagebound_flow, test_pagebound_read_dates_go_on_the_read,
+       test_storygraph_writes, test_storygraph_form_roundtrip, test_storygraph_read_dates, test_fable_flow, test_pagebound_flow, test_pagebound_read_dates_go_on_the_read,
        test_pagebound_search_candidates, test_pagebound_link_from_url, test_env_overrides]
 
 if __name__ == "__main__":

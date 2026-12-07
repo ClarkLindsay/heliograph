@@ -256,12 +256,16 @@ class Pagebound(Provider):
         m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", str(fin or ""))
         if m:
             state["finished_dates"].add(f"{int(m.group(3)):04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}")
-        for r in (existing or {}).get("reads") or []:          # finished reads keep their dates on the read itself
+        reads = (existing or {}).get("reads") or []
+        for r in reads:                                        # finished reads keep their dates on the read itself
             d = iso_date(r.get("finished_reading_at_date"))
             if d:
                 state["finished_dates"].add(d)
         if state["status"] == "read":
             state["known"].add("finished_on")
+            if reads:                                          # a start date lives on a read, so there has to be one
+                state["started_dates"] = {s for s in (iso_date(r.get("started_reading_at_date")) for r in reads) if s}
+                state["known"].add("started_on")
         return state
 
     CAN_REMOVE = True

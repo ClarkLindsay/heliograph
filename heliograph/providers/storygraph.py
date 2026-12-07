@@ -12,6 +12,9 @@ BASE = "https://app.thestorygraph.com"
 STATUS = {"want": "to-read", "reading": "currently-reading", "read": "read",
           "paused": "paused", "dnf": "did-not-finish"}
 JS_ACCEPT = "text/javascript, application/javascript, application/ecmascript, application/x-ecmascript, */*; q=0.01"
+TURBO_ACCEPT = "text/vnd.turbo-stream.html, text/html, application/xhtml+xml"
+# A read's "edit read dates" link on the book page: /edit-read-instance-from-book?…&read_instance_id=N, or the older /read_instances/N/edit
+READ_EDIT = re.compile(r'href="(/edit-read-instance-from-book\?[^"]*|/read_instances/\d+/edit[^"]*)"')
 
 
 class _Forms(HTMLParser):
@@ -58,6 +61,23 @@ def trix_html(text):
     from html import escape
     paras = [p for p in re.split(r"\n\s*\n", str(text or "").strip()) if p.strip()]
     return "".join("<div>" + "<br>".join(escape(line) for line in p.strip().split("\n")) + "</div>" for p in paras)
+
+
+def parse_read_form(html):
+    """One read's dates form ("edit read dates") -> {"id", "action", "fields", "started", "finished"}. A date is
+    YYYY-MM-DD, or None where its day, month or year is blank. None when the page has no such form."""
+    for form in parse_forms(html):
+        m = re.match(r"^/read_instances/(\d+)$", form["action"])
+        f = dict(form["fields"])
+        if not m or "read_instance[year]" not in f:
+            continue
+
+        def day(prefix):
+            y, mo, d = ((f.get(f"read_instance[{prefix}{k}]") or "").strip() for k in ("year", "month", "day"))
+            return f"{int(y):04d}-{int(mo):02d}-{int(d):02d}" if y.isdigit() and mo.isdigit() and d.isdigit() else None
+        return {"id": int(m.group(1)), "action": form["action"], "fields": form["fields"],
+                "started": day("start_"), "finished": day("")}
+    return None
 
 
 def star_fields(rating):
@@ -134,7 +154,8 @@ def parse_editions(html):
 def parse_book_page(html, book_id):
     """Status / pages / format / review link from a /books/<id> page (findUserBook's scrape)."""
     soup = BeautifulSoup(html, "html.parser")
-    m = re.search(r'class="read-status-label[^"]*"[^>]*>\s*([^<]*?)\s*</button>', html)
+    # the rest of the button's tag can hold a ">" inside quotes (data-action="click->status-menu#toggle")
+    m = re.search(r'class="read-status-label[^"]*"(?:[^"\'>]|"[^"]*"|\'[^\']*\')*>\s*([^<]*?)\s*</button>', html)
     text = htmllib.unescape(m.group(1)).lower() if m else ""
     status = None
     if "currently reading" in text or "rereading" in text: status = "reading"
@@ -157,7 +178,8 @@ def parse_book_page(html, book_id):
         if not review and re.search(r"see review|add a review|add review", t):
             review = href
     return {"has_button": bool(m), "status": status, "pages": pages, "audio": is_audio(fmt), "format": fmt,
-            "language": meta.get("language", ""), "other_edition": other, "review_href": review, "csrf": _csrf(html)}
+            "language": meta.get("language", ""), "other_edition": other, "review_href": review, "csrf": _csrf(html),
+            "read_edits": sorted({htmllib.unescape(p) for p in READ_EDIT.findall(html)})}
 
 
 def _csrf(html):
@@ -452,21 +474,72 @@ class StoryGraph(Provider):
                     total = whole + dec / 100
                     state["rating"] = total if total > 0 else None
                     break
+        if info["status"] == "read":
+            reads = self._reads(remote_id, info["read_edits"])
+            state["finished_dates"] = {r["finished"] for r in reads if r["finished"]}
+            state["started_dates"] = {r["started"] for r in reads if r["started"]}
+            if reads:                                         # a read whose dates can be changed: worth comparing
+                state["known"] |= {"finished_on", "started_on"}
         return state
+
+    def _reads(self, remote_id, edit_paths):
+        """Your finished reads of a book: each one's own dates form, opened from its "edit read dates" link."""
+        out = []
+        for path in edit_paths:
+            r = self._req("GET", path, headers={"Accept": TURBO_ACCEPT, "Referer": f"{BASE}/books/{remote_id}"})
+            form = parse_read_form(r.text) if r.status_code == 200 else None
+            if not form:
+                raise ProviderError(f"StoryGraph: a read's dates didn't open (HTTP {r.status_code})")
+            out.append(dict(form, path=path))
+        return out
 
     # ---- writes
     def set_status(self, remote_id, status, book):
-        csrf = self._page(remote_id)["csrf"]
+        info = self._page(remote_id)
+        csrf = info["csrf"]
         def send(s):
             return self._req("POST", "/update-status.js", params={"book_id": remote_id, "status": s},
                              data={"authenticity_token": csrf}, headers=self._xhr(remote_id, csrf))
-        r = send(STATUS[status])
-        if status == "reading" and (r.status_code == 422 or (r.status_code == 302 and r.sign_in_redirect)):
-            r = send("rereading")            # already-read books are "re-read" on StoryGraph
+        if info["status"] != status:         # already there (a status re-sent for its dates): nothing to change
+            r = send(STATUS[status])
+            if status == "reading" and (r.status_code == 422 or (r.status_code == 302 and r.sign_in_redirect)):
+                r = send("rereading")            # already-read books are "re-read" on StoryGraph
+            if r.sign_in_redirect:
+                raise ProviderError("StoryGraph sent the status update to its sign-in page (signed out?)")
+            if not (200 <= r.status_code < 300 or r.status_code == 302):
+                raise ProviderError(f"StoryGraph status update -> HTTP {r.status_code}")
+            info = None                          # the page has changed
+        if status == "read" and book is not None and getattr(book, "finished_on", None):
+            self._set_read_dates(remote_id, book, info)
+
+    def _set_read_dates(self, remote_id, book, info=None):
+        """Hardcover's start and finish dates on the finished read, through that read's own dates form: the read
+        finished that day, else the newest. A read is never made from here (StoryGraph makes it with the status)."""
+        fin = book.finished_on[:10]
+        reads = self._reads(remote_id, (info or self._page(remote_id))["read_edits"])
+        if not reads:
+            return
+        read = next((x for x in reads if x["finished"] == fin), None) or max(reads, key=lambda x: x["id"])
+        start = (book.started_on or "")[:10]
+        start = start if start and start <= fin else None
+        if read["finished"] == fin and (not start or read["started"] == start):
+            return
+        parts = dict(zip(("read_instance[year]", "read_instance[month]", "read_instance[day]"), (str(int(x)) for x in fin.split("-"))))
+        if start:
+            parts.update(zip(("read_instance[start_year]", "read_instance[start_month]", "read_instance[start_day]"),
+                             (str(int(x)) for x in start.split("-"))))
+        fields = [(n, parts.get(n, v)) for n, v in read["fields"]]      # everything else on the form goes back as it was
+        csrf = next((v for n, v in fields if n == "authenticity_token"), "")
+        r = self._req("POST", read["action"], data=fields, headers={
+            "X-CSRF-Token": csrf, "Referer": urljoin(BASE, read["path"]), "Accept": TURBO_ACCEPT,
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
         if r.sign_in_redirect:
-            raise ProviderError("StoryGraph sent the status update to its sign-in page (signed out?)")
-        if not (200 <= r.status_code < 300 or r.status_code == 302):
-            raise ProviderError(f"StoryGraph status update -> HTTP {r.status_code}")
+            raise ProviderError("StoryGraph sent the read dates to its sign-in page (signed out?)")
+        if r.status_code not in (200, 302, 303):
+            raise ProviderError(f"StoryGraph read dates -> HTTP {r.status_code}")
+        kept = next((x for x in self._reads(remote_id, [read["path"]])), {})
+        if kept.get("finished") != fin or (start and kept.get("started") != start):
+            raise ProviderError("StoryGraph didn't keep the read dates")
 
     def set_progress(self, remote_id, book, by_pages, remote_pages):
         info = self._page(remote_id)
