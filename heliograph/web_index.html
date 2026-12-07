@@ -648,11 +648,11 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   render();return j.running?1500:8000}
  fill(m,h('div',{class:'card'},h('h3',{},'BookOrbit: Hardcover books and editions'),
    h('p',{class:'small mut'},'Gets every book in your BookOrbit library ready for BookOrbit’s own Hardcover sync. For each book it checks the linked Hardcover book (wrong ones are replaced, missing ones found by ISBN, then title and author, with smart matching) and picks the edition: a book already in your Hardcover library keeps the edition you read there; any other book gets the English edition that matches your files (an ebook file → the ebook edition; only audio → the audiobook edition; neither → print). It never picks an audiobook when you have the ebook, and normalises the language field to “eng”. Nothing changes until you press Apply; a ticked book with only a suggestion is linked to the suggestion. Books found right are remembered and skipped next time unless they change.'),
+   h('p',{class:'small mut'},'With “switch its Hardcover edition to the ebook” on (Settings → BookOrbit), Heliograph checks every 6 hours for audiobooks you’ve added an ebook to and moves them to the ebook edition. The BookOrbit URL and API key are set there too.'),
    h('div',{class:'row'},h('span',{class:'grow'},d.msg),h('label',{class:'small'},full,' Recheck every book'),d.bulk,d.scan,d.apply),
    h('div',{class:'prog'},h('div',{class:'bar'},d.bar)),d.out,d.filters,d.list),
   ownedCard(tok),
-  coversCard(tok),
-  h('p',{class:'small mut',style:'margin-top:10px'},'Set the BookOrbit URL and API key in Settings → BookOrbit. With “switch its Hardcover edition to the ebook” on, Heliograph checks every 6 hours for audiobooks you’ve added an ebook to and moves them to the ebook edition.'));
+  coversCard(tok));
  loop(async()=>{try{return await poll()}catch(e){note(d.out,e.message,'bad');return 8000}},tok)}
 
 function importTab(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
