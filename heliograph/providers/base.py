@@ -134,7 +134,8 @@ class Provider:
     def read_state(self, remote_id):
         """What the service holds for this book now, or None if it can't be read:
         {"status": want|reading|read|None, "rating": float|None, "finished_dates": {"YYYY-MM-DD"},
-         "known": subset of {"rating", "finished_on"} that is actually readable from this service}"""
+         "started_dates": {"YYYY-MM-DD"} (only where the service keeps start dates),
+         "known": subset of {"rating", "finished_on", "started_on"} that is actually readable from this service}"""
         return None
 
     # --- subclasses implement these

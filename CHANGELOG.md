@@ -11,8 +11,16 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   available" setting.
 - **Settings opens faster:** the Goodreads cookie refresher's version (about a second to ask) is checked at most
   every 5 minutes instead of on every visit.
+- **Fable counted a book as finished after it went back to Reading.** Fable keeps the finish date it stamped when a
+  book reached the Finished list, and its year chart counts that date even once the book is on Reading again. When a
+  book returns to Reading and Hardcover has no finished read of it, Heliograph now clears that date on Fable.
 
 ### Added
+- **Fable gets your start and finish dates.** A book marked Read is sent with Hardcover's dates for the read, the way
+  Fable's own "Edit read dates" sends them. Before, Fable only had the day the book reached its Finished list, and no
+  start date at all, so its year chart could put a book in the wrong month or leave it out. To fill in books already
+  on Fable, run **Import** for Fable with **Skip books that are already up to date** on: it now compares both dates
+  and re-sends only the books where one differs. Tick **Preview only** first to see the list.
 - **BookOrbit cover shapes** (Tools → BookOrbit → Cover shapes): makes every audiobook cover square and gives every
   ebook cover one shape, so a Kobo and BookOrbit's grids show tiles of one size. The ebook shape is the one most of
   your covers already have, unless you set one (such as 2:3). A cover that's close is stretched slightly; one further

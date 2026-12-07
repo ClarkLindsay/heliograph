@@ -48,7 +48,7 @@ other services. All credit for working out how to talk to each service goes to t
 | Want to Read | Want/Interested shelf (toggle) |
 | Progress changes | Page (mapped to that service's edition page count) or %, throttled with step sizes. Audiobooks tracked by time are sent as % |
 | Progress goes backwards | Held until you confirm it (0.6.4+): see [Behaviour notes](#behaviour-notes) |
-| Marked Read | Read shelf, finish date (Goodreads/Pagebound), then your rating |
+| Marked Read | Read shelf, finish date (Goodreads/Pagebound/Fable; Fable gets the start date too), then your rating |
 | Rating changed later | Rating re-pushed |
 | Review written or edited | Review text and spoiler flag (Goodreads, StoryGraph, Fable, Pagebound). Off by default: **Sync reviews** (0.6.0+) |
 | Book on your **Owned** list | Marked as owned (Goodreads, StoryGraph, Pagebound). On by default: **Sync owned books** (0.6.4+) |
@@ -267,7 +267,8 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
     written, and a wrong rating only gets the rating. What can be compared depends on the service:
     - shelf on all services;
     - rating on StoryGraph, Fable and Goodreads (when its page shows it);
-    - finish date on Goodreads, Pagebound and LibraryThing.
+    - finish date on Goodreads, Pagebound, LibraryThing and Fable;
+    - start date on Fable (so an import fills in the start dates Fable is missing).
 
     Anything a service doesn't let Heliograph read back is assumed correct when the book is already on the right shelf.
     Reading books on the right shelf are skipped too, because progress follows from later updates.

@@ -69,10 +69,27 @@ def test_fable_and_pagebound_and_librarything_read_state():
         def ffake(method, url, **kw):
             path = url.replace("https://api.fable.co", "")
             if path == "/api/books/B1": return Resp(200, {"response": {"status": "finished"}})
+            if path == "/api/books/B2": return Resp(200, {"response": {"status": "current_reading"}})
+            if path.startswith("/api/v2/users/U1/book_lists?"):
+                return Resp(200, {"results": [{"type": "system", "system_type": t, "id": "L-" + t} for t in fb.SYSTEM_TYPE.values()]})
+            if path == "/api/v2/users/U1/book_lists/L-finished/books/B1/": return Resp(*entry)
             return Resp(200, {"rating": 4.5})
+        entry = (200, {"book": {"id": "B1", "started_reading_at": "2026-04-10", "started_reading_date_type": "full",
+                                "finished_reading_at": "2026-04-20", "finished_reading_date_type": "full"}})
         with mock.patch("requests.request", side_effect=ffake):
             st = p.read_state("B1")
-        assert st["status"] == "read" and st["rating"] == 4.5 and st["known"] == {"rating"}
+            assert st["status"] == "read" and st["rating"] == 4.5 and st["known"] == {"rating", "finished_on", "started_on"}
+            assert st["finished_dates"] == {"2026-04-20"} and st["started_dates"] == {"2026-04-10"}
+            entry = (200, {"book": {"id": "B1", "finished_reading_at": "2022-01-01", "finished_reading_date_type": "year-only"}})
+            st = p.read_state("B1")                                # only a year there: not a date to compare with
+            assert st["finished_dates"] == set() and st["started_dates"] == set() and "finished_on" in st["known"]
+            entry = (404, "")
+            assert p.read_state("B1")["finished_dates"] == set()
+            st = p.read_state("B2")                                # still reading: no dates to compare
+            assert st["status"] == "reading" and st["known"] == {"rating"} and st["finished_dates"] == set()
+            entry = (500, "")
+            try: p.read_state("B1"); assert False
+            except fb.ProviderError: pass
 
         c = cfg(tmp); c["pagebound"].update(enabled=True, id_token="I", refresh_token="R", api_token="A", token_expires_at=time.time() + 3000)
         p = pb.Pagebound(c, PLOG)
@@ -153,6 +170,16 @@ def test_only_what_differs_is_written():
     assert calls["goodreads"] == [("rating", 5.0)]                           # wrong stars: just the rating
     calls, _ = run_import([GOT()], {"goodreads": dict(SAME, finished_dates={"2021-01-01"})})
     assert calls["goodreads"] == [("status", "read")]                        # wrong date: re-send status (carries the date)
+    started = lambda: Book(1, "Game of Thrones", status="read", rating=5.0, finished_on="2022-09-25", started_on="2022-09-01")
+    keeps_start = dict(SAME, known={"rating", "finished_on", "started_on"})
+    calls, _ = run_import([started()], {"fable": dict(keeps_start, started_dates=set())})
+    assert calls["fable"] == [("status", "read")]                            # no start date there: re-send (it carries both)
+    calls, job = run_import([started()], {"fable": dict(keeps_start, started_dates={"2022-09-01"})})
+    assert calls["fable"] == [] and job["skipped"] == 1                      # both dates right
+    calls, _ = run_import([started()], {"goodreads": dict(SAME)})
+    assert calls["goodreads"] == []                                          # a service that can't show its start date is left alone
+    calls, _ = run_import([GOT()], {"fable": dict(keeps_start, started_dates=set())})
+    assert calls["fable"] == []                                              # no start date on Hardcover: nothing to send
     calls, _ = run_import([GOT()], {"goodreads": dict(SAME, status="reading")})
     assert calls["goodreads"] == [("status", "read"), ("rating", 5.0)]       # on another shelf: everything
     calls, _ = run_import([GOT()], {"goodreads": dict(SAME, rating=None)})

@@ -1461,6 +1461,10 @@ class Engine(BookOrbitJobs):
                 out["rating"] = b.rating if same else None       # unreadable ratings are assumed right
             if b.finished_on and "finished_on" in known and b.finished_on[:10] not in remote.get("finished_dates", ()):
                 out["status"] = None                             # date differs: re-send the status (it carries the date)
+            start = (b.started_on or "")[:10]
+            if (b.finished_on and start and start <= b.finished_on[:10] and "started_on" in known
+                    and start not in remote.get("started_dates", ())):
+                out["status"] = None                             # the same for the start date, where a service keeps one
         return out
 
     def hydrate_book(self, b):

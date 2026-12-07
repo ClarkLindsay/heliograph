@@ -712,6 +712,40 @@ def test_fable_flow():
         assert post[1][2]["selected_mode"] == "page_count" and post[1][2]["current_page"] == 128 and post[1][2]["page_count"] == 320
         assert post[2][2]["selected_mode"] == "percentage" and post[2][2]["current_percentage"] == 40
         assert post[3][1] == "/api/books/B1/reviews" and post[3][2]["rating"] == 4.5
+        calls.clear()                                              # read dates go as Fable's "Edit read dates" sends them
+        shelf = {"B1": "finished"}
+        def dated(method, url, **kw):
+            path = url.replace("https://api.fable.co", "")
+            if path.startswith("/api/books/") and path.count("/") == 3:
+                return Resp(200, {"response": {"status": shelf.get(path.rsplit("/", 1)[1], "want_to_read")}})
+            if path.endswith("/reading_status"):
+                calls.append((method, path, kw.get("json")))
+                kept = dict(kw["json"])
+                return Resp(404, "") if "B404" in path else Resp(200, dict(kept, book_finished_at="2026-12-07") if "B5" in path else kept)
+            return fake(method, url, **kw)
+        done = Book(1, "T", status="read", finished_on="2026-04-20", started_on="2026-04-10")
+        with mock.patch("requests.request", side_effect=dated):
+            p.set_status("B1", "read", done)                       # already on Finished: no list move, the dates still go
+            assert calls == [("PATCH", "/api/users/U1/books/B1/reading_status", {
+                "status": "finished", "book_finished_at": "2026-04-20", "book_finished_date_type": "full",
+                "book_started_at": "2026-04-10", "book_started_date_type": "full"})]
+            calls.clear(); p.set_status("B3", "read", done)        # newly finished: the list move, then the dates
+            assert [(m, u.rsplit("/", 1)[1]) for m, u, _ in calls] == [("POST", "book"), ("PATCH", "reading_status")]
+            calls.clear(); shelf["B1"] = "current_reading"
+            p.set_status("B1", "reading", Book(1, "T", status="reading"))      # never finished on Hardcover: no finish kept
+            assert calls == [("PATCH", "/api/users/U1/books/B1/reading_status", {"status": "reading", "book_finished_at": None})]
+            calls.clear(); p.set_status("B404", "reading", Book(1, "T", status="reading")); shelf["B404"] = "current_reading"
+            p.set_status("B404", "reading", Book(1, "T", status="reading"))     # nothing kept for it: nothing to clear
+            calls.clear(); p.set_status("B1", "reading", Book(1, "T", status="reading", finished_on="2024-08-09"))
+            assert calls == []                                     # a re-read: the earlier finish stays
+            late = Book(1, "T", status="read", finished_on="2026-04-20", started_on="2026-05-01")
+            shelf["B1"] = "finished"; p.set_status("B1", "read", late)          # a start after the finish isn't sent
+            assert "book_started_at" not in calls[-1][2] and calls[-1][2]["book_finished_at"] == "2026-04-20"
+            shelf["B5"] = "finished"
+            try: p.set_status("B5", "read", done); assert False
+            except fb.ProviderError as e: assert "didn't keep" in str(e)       # Fable answered with another date
+            calls.clear(); p.set_status("B1", "read", Book(1, "T", status="read"))
+            assert calls == []                                     # no finish date on Hardcover: none invented
         calls.clear()                                              # already reviewed: the review is updated in place
         def reviewed(method, url, **kw):
             if url.endswith("/reviews/B2") and method == "GET":

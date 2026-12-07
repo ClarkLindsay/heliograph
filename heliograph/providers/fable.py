@@ -216,7 +216,28 @@ class Fable(Provider):
             state["rating"] = rating if rating > 0 else None
         elif code not in (200, 404):
             raise ProviderError(f"Fable: couldn't read your review (HTTP {code})")
+        if state["status"] == "read":
+            dates = self._read_dates(remote_id)
+            state["finished_dates"] = {dates["finished"]} if dates["finished"] else set()
+            state["started_dates"] = {dates["started"]} if dates["started"] else set()
+            state["known"] |= {"finished_on", "started_on"}
         return state
+
+    def _read_dates(self, remote_id):
+        """{"started", "finished"}: your dates for a book on the Finished list, each YYYY-MM-DD or None. Only full
+        dates count (Fable also keeps a year, or a year and month, on their own)."""
+        lid = self._list_ids().get("finished")
+        code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists/{lid}/books/{remote_id}/") if lid else (404, None)
+        if code == 404:
+            return {"started": None, "finished": None}
+        if code != 200 or not isinstance(d, dict):
+            raise ProviderError(f"Fable: couldn't read your read dates (HTTP {code})")
+        b = d.get("book") or {}
+
+        def full(which):
+            day = b.get(f"{which}_reading_at")
+            return day[:10] if isinstance(day, str) and b.get(f"{which}_reading_date_type") in (None, "full") else None
+        return {"started": full("started"), "finished": full("finished")}
 
     def _all_lists(self):
         """Every list on your account (shelves and your own lists), however many pages."""
@@ -278,16 +299,38 @@ class Fable(Provider):
         target = SYSTEM_TYPE.get(status)
         if not target:
             return
-        if self._status(remote_id) == status:       # Fable 409s on a repeat add
+        if self._status(remote_id) != status:       # Fable 409s on a repeat add
+            ids = self._list_ids()
+            if target not in ids:
+                raise ProviderError(f"Fable: no '{target}' list on this account")
+            code, _ = self._req(f"/api/v2/users/{self._uid()}/book_lists/book", "POST", {
+                "type": "multiselect", "book_id": remote_id, "book_list_ids": [ids[target]],
+                "exclude_from": [ids[t] for t in SYSTEM_TYPE.values() if t != target and t in ids]})
+            if not (200 <= (code or 0) < 300 or code == 409):
+                raise ProviderError(f"Fable status update -> HTTP {code}")
+        self._set_read_dates(remote_id, status, book)
+
+    def _set_read_dates(self, remote_id, status, book):
+        """Hardcover's dates for the read, sent as Fable's own "Edit read dates" does. Left to itself Fable stamps the
+        day a book reached the Finished list, and keeps that finish date when the book goes back to Reading (which
+        is what its year chart counts)."""
+        fin, start = (book.finished_on or "")[:10], (book.started_on or "")[:10]
+        if status == "read" and fin:
+            body = {"status": "finished", "book_finished_at": fin, "book_finished_date_type": "full"}
+            if start and start <= fin:
+                body.update(book_started_at=start, book_started_date_type="full")
+        elif status == "reading" and not fin:
+            body = {"status": "reading", "book_finished_at": None}     # never finished on Hardcover: not finished here
+        else:
             return
-        ids = self._list_ids()
-        if target not in ids:
-            raise ProviderError(f"Fable: no '{target}' list on this account")
-        code, _ = self._req(f"/api/v2/users/{self._uid()}/book_lists/book", "POST", {
-            "type": "multiselect", "book_id": remote_id, "book_list_ids": [ids[target]],
-            "exclude_from": [ids[t] for t in SYSTEM_TYPE.values() if t != target and t in ids]})
-        if not (200 <= (code or 0) < 300 or code == 409):
-            raise ProviderError(f"Fable status update -> HTTP {code}")
+        code, d = self._req(f"/api/users/{self._uid()}/books/{remote_id}/reading_status", "PATCH", body)
+        if code == 404 and status == "reading":
+            return                                                     # no dates kept for it yet: nothing to clear
+        if not 200 <= (code or 0) < 300:
+            raise ProviderError(f"Fable read dates -> HTTP {code}")
+        kept = d if isinstance(d, dict) else {}
+        if any(kept.get(k) != v for k, v in body.items() if k in ("book_started_at", "book_finished_at")):
+            raise ProviderError("Fable didn't keep the read dates")
 
     supports_favorites = True
     FAVORITES = "favorites"
