@@ -12,7 +12,10 @@ Cookie handling:
 Writes: shelf (/shelf/add_to_shelf), progress (/user_status.json), rating (/review/rate/<id>, quarter stars),
 and the "date read" through the Next.js review editor's server action.
 """
-import html as htmllib, json, re, time
+import html as htmllib
+import json
+import re
+import time
 from urllib.parse import quote, urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
@@ -59,7 +62,8 @@ def refresher_hint(r):
 
 # ---------- small helpers (ported 1:1 where the plugin has an equivalent)
 DROP_COOKIES = {"jwt_token"}     # a 5-minute token every book page sets; a browser works without it, and the plugin,
-                                  # its refresher and goodreadskosync all drop it because a stale one gets requests rejected
+                                  # its refresher and goodreadskosync all drop it because a stale one gets requests
+                                  # rejected
 
 
 def merge_cookies(header, new):
@@ -212,7 +216,8 @@ def parse_search_results(html):
     title, in the same order, so they're zipped by position (as the plugin does)."""
     kca = [m.start() for m in re.finditer(r'data-testid="book-item-kca://book/', html)]
     out, seen = [], set()
-    for idx, m in enumerate(re.finditer(r'data-testid="book-item-title"><a href="/book/show/(\d+)[^"]*">(.*?)</a>', html, re.S)):
+    for idx, m in enumerate(re.finditer(r'data-testid="book-item-title"><a href="/book/show/(\d+)[^"]*">(.*?)</a>',
+                                        html, re.S)):
         bid = m.group(1)
         if bid in seen:
             continue
@@ -277,7 +282,8 @@ def parse_review_state(html):
                or (re.search(r'"id":"(kca://book/.*?)"', flight) or [None, None])[1])
     if not book_id:
         return None
-    first = lambda *names: next((v for n in names if (v := json_property(flight, n, str)) is not None), "")
+    def first(*names):
+        return next((v for n in names if (v := json_property(flight, n, str)) is not None), "")
     return {
         "book_id": book_id, "reading_sessions": sessions,
         "review_text": first("userFormattedText", "reviewText"),
@@ -299,7 +305,8 @@ def chunk_paths(html):
                      or ("/app/review/edit/" in path and "/error-" in path))
         if path.startswith("/_next/static/chunks/") and path.endswith(".js") and ".." not in path \
                 and not unrelated and path not in seen:
-            paths.append(path); seen.add(path)
+            paths.append(path)
+            seen.add(path)
     return paths
 
 
@@ -318,7 +325,8 @@ def find_server_action_id(source, name):
         frm = at + len(label)
 
 
-SUMMON = re.compile(r"reviewEditor\.summon\(this,\s*\d+,\s*'(started_at|read_at)',\s*\{value:\s*(?:\"([^\"]*)\"|\{\s*\})\s*,"
+SUMMON = re.compile(r"reviewEditor\.summon\(this,\s*\d+,\s*'(started_at|read_at)',"
+                    r"\s*\{value:\s*(?:\"([^\"]*)\"|\{\s*\})\s*,"
                     r"\s*reading_session_id:\s*\"([^\"]+)\"")
 
 
@@ -341,10 +349,11 @@ def parse_read_list(html):
         for el in tr.select("td.field.date_started a[onclick], td.field.date_read a[onclick]"):
             mm = SUMMON.search(el.get("onclick") or "")
             if mm:
-                sessions.setdefault(mm.group(3), {"started": None, "finished": None})[
-                    "started" if mm.group(1) == "started_at" else "finished"] = mm.group(2) or None
+                which = "started" if mm.group(1) == "started_at" else "finished"
+                sessions.setdefault(mm.group(3), {"started": None, "finished": None})[which] = mm.group(2) or None
         out.append({"id": m.group(1), "title": " ".join((a.get("title") or a.get_text(" ", strip=True)).split()),
-                    "authors": [" ".join(x.get_text(" ", strip=True).split()) for x in tr.select("td.field.author a")][:1],
+                    "authors": [" ".join(x.get_text(" ", strip=True).split())
+                                for x in tr.select("td.field.author a")][:1],
                     "isbns": isbns, "reads": list(sessions.values())})
     return out
 
@@ -404,6 +413,7 @@ def next_action_ok(response):
 
 SESSIONS_TTL = 3600        # reading sessions read up front for a health check are trusted this long
 
+
 class Goodreads(Provider):
     key, label = "goodreads", "Goodreads"
     HOME = "https://www.goodreads.com/"
@@ -419,7 +429,8 @@ class Goodreads(Provider):
         self._cooldown_until = 0.0
         self._csrf = None         # (token, fetched at)
         self._page_cache = {}     # book id -> (fetched at, response)
-        self._xml_pages, self._xml_challenged = True, 0    # book pages via /book/show/<id>.xml (see _book_page) until that stops working
+        # book pages via /book/show/<id>.xml (see _book_page) until that stops working
+        self._xml_pages, self._xml_challenged = True, 0
         self._gap = 0.0           # extra spacing after bot-check challenges (0 = just request_delay_seconds)
         self._calm = 0            # requests through since the last challenge
 
@@ -462,7 +473,8 @@ class Goodreads(Provider):
                             f"trying again in {int(left // 60) + 1} min")
 
     # ---- cookie plumbing
-    shared_refresher = None     # set by the hub for non-admin users: () -> {"url", "token", "account"} | {"error"} | None
+    # set by the hub for non-admin users: () -> {"url", "token", "account"} | {"error"} | None
+    shared_refresher = None
 
     def refresher_endpoint(self):
         """(base URL incl. /accounts/<id> if any, token, where it came from), or (None, None, reason).
@@ -470,7 +482,8 @@ class Goodreads(Provider):
         (the refresher can't tell callers apart, so users never pick that account themselves)."""
         own = (self.cfg.get("cookie_refresh_url") or "").strip().rstrip("/")
         if own:
-            return account_url(own, self.cfg.get("cookie_refresh_account")), self.cfg.get("cookie_refresh_token"), "yours"
+            return (account_url(own, self.cfg.get("cookie_refresh_account")), self.cfg.get("cookie_refresh_token"),
+                    "yours")
         shared = self.shared_refresher() if self.shared_refresher else None
         if not shared:
             return None, None, "no Cookie Auto-Refresh URL configured"
@@ -516,11 +529,13 @@ class Goodreads(Provider):
         return cookie
 
     def _refresh_with_retry(self):
-        """The refresher can time out while its browser is busy (or sitting behind a WAF page); give it a few chances."""
+        """The refresher can time out while its browser is busy (or sitting behind a WAF page); give it a few
+        chances."""
         tries, wait = REFRESH_TRIES, REFRESH_WAIT
         try:
             for i in range(tries):
-                self.waiting_on = f"waiting for the cookie refresher, attempt {i + 1}/{tries}"   # shown in "busy" messages
+                # shown in "busy" messages
+                self.waiting_on = f"waiting for the cookie refresher, attempt {i + 1}/{tries}"
                 fresh = self._refresher(True)
                 if fresh:
                     return fresh
@@ -607,10 +622,12 @@ class Goodreads(Provider):
                     mins = max(0.0, float(self.cfg.get("waf_cooldown_minutes") or 0))
                     if mins:                              # stop instead of retrying into the same challenge
                         self._cooldown_until = time.monotonic() + mins * 60
-                        self.log.warning("Goodreads: still challenged after %d tries - leaving Goodreads alone for %g min",
+                        self.log.warning("Goodreads: still challenged after %d tries - "
+                                         "leaving Goodreads alone for %g min",
                                          retries + 1, mins)
                 base, _, why = self.refresher_endpoint()
-                raise AuthError("Goodreads rejected the cookie (WAF challenge or signed out)" + ("" if base else f"; {why}"))
+                raise AuthError("Goodreads rejected the cookie (WAF challenge or signed out)"
+                                + ("" if base else f"; {why}"))
             self._went_through()
             is_redirect = r.status_code in (301, 302, 303, 307, 308) or (r.status_code == 200 and loc and loc != cur)
             if is_redirect and loc and hops < MAX_HOPS and meth in ("GET", "HEAD"):
@@ -672,7 +689,8 @@ class Goodreads(Provider):
         out = []
         for page in range(1, 201):
             r = self._req("GET", f"{BASE}/review/list/{m.group(1)}", params={
-                "shelf": "#ALL#", "per_page": "100", "view": "table", "sort": "date_added", "order": "a", "page": str(page)})
+                "shelf": "#ALL#", "per_page": "100", "view": "table", "sort": "date_added", "order": "a",
+                "page": str(page)})
             if r.status_code != 200:
                 raise ProviderError(f"Goodreads 'My Books' page {page} -> HTTP {r.status_code}")
             rows = parse_read_list(r.text)
@@ -732,7 +750,8 @@ class Goodreads(Provider):
                 self._xml_challenged = getattr(self, "_xml_challenged", 0) + 1
             if x is not None and r.status_code == 200 and "getBookByLegacyId" in r.text and (
                     x.status_code == 200 or getattr(self, "_xml_challenged", 0) >= 3):
-                self._xml_pages = False                   # not the page the plain address serves, or challenged 3 times running
+                # not the page the plain address serves, or challenged 3 times running
+                self._xml_pages = False
                 self.log.warning("Goodreads: the .xml book page stopped working (HTTP %s); using the regular page, "
                                  "which Goodreads' bot check challenges more often", x.status_code)
         if keep and r.status_code == 200:
@@ -752,10 +771,12 @@ class Goodreads(Provider):
         """Candidates from Goodreads' autocomplete, or None if it didn't answer with them (the caller then uses the
         search page). A few KB of JSON instead of a page, and Goodreads' bot check left it alone in testing on
         2026-12-04: none of 45 autocompletes challenged, against 18 of 45 searches sent in between. By ISBN it gave the
-        shelved edition for 20 of 20 books; by title and author, the linked edition was among its few results for 19 of 20."""
+        shelved edition for 20 of 20 books; by title and author, the linked edition was among its few results for 19 of
+        20."""
         r = self._req("GET", BASE + "/book/auto_complete", params={"format": "json", "q": query}, challenge_ok=True,
                       headers={"Accept": "application/json, text/javascript, */*; q=0.01",
-                               "X-Requested-With": "XMLHttpRequest", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"})
+                               "X-Requested-With": "XMLHttpRequest", "Sec-Fetch-Mode": "cors",
+                               "Sec-Fetch-Dest": "empty"})
         if r.status_code != 200:
             return None
         try:
@@ -839,12 +860,14 @@ class Goodreads(Provider):
                  "known": {"rating"} if v["rating_known"] else set()}
         kept = self.__dict__.get("_sessions")
         if v["status"] == "read" and kept and time.monotonic() - kept[0] < SESSIONS_TTL and str(remote_id) in kept[1]:
-            from ..dates import full                        # sessions read up front (prefetch_read_states): no editor needed
+            # sessions read up front (prefetch_read_states): no editor needed
+            from ..dates import full
             reads = kept[1][str(remote_id)]
             state["finished_dates"] = {r["finished"] for r in reads if full(r.get("finished"))}
             state["started_dates"] = {r["started"] for r in reads if full(r.get("started"))}
             state["known"] |= {"finished_on", "started_on"}
-        elif v["status"] == "reading" and kept and time.monotonic() - kept[0] < SESSIONS_TTL and str(remote_id) in kept[1]:
+        elif (v["status"] == "reading" and kept and time.monotonic() - kept[0] < SESSIONS_TTL
+              and str(remote_id) in kept[1]):
             from ..dates import full
             open_ = [r for r in kept[1][str(remote_id)] if not r.get("finished")]
             if len(open_) == 1:
@@ -884,7 +907,8 @@ class Goodreads(Provider):
             return False
         r = self._post(BASE + f"/review/destroy/{remote_id}", {"_method": "post"}, {
             **self.XHR, "Referer": f"{BASE}/book/show/{remote_id}", "Accept": "text/javascript, text/html, */*",
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}, retry_403=True, ok_codes=(200, 201, 302, 303))
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}, retry_403=True,
+                       ok_codes=(200, 201, 302, 303))
         self._page_cache.clear()
         if self._shelved(remote_id) is not None:
             raise ProviderError(f"Goodreads didn't confirm the removal (HTTP {r.status_code})")
@@ -934,13 +958,15 @@ class Goodreads(Provider):
         if not action:
             raise ProviderError("couldn't identify Goodreads' review-save action")
         book_id = edit_url.rsplit("/", 1)[1]
-        payload = {"bookId": state["book_id"], "reviewText": state["review_text"], "spoilerStatus": state["spoiler_status"],
+        payload = {"bookId": state["book_id"], "reviewText": state["review_text"],
+                   "spoilerStatus": state["spoiler_status"],
                    "isOwnedEdition": state["is_owned_edition"], "privateNotes": state["private_notes"],
                    "postToBlog": state["post_to_blog"], "addToUpdateFeed": False, "readingSessions": sessions,
                    "initialReadingSessions": state["reading_sessions"]}
         tree = ('["",{"children":["review",{"children":["edit",{"children":[["id","%s","d"],'
                 '{"children":["__PAGE__",{},null,null]},null,null]}]},null,null]},null,null,true]' % book_id)
-        resp = self._req("POST", edit_url, data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
+        resp = self._req("POST", edit_url,
+                         data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
                          headers={"Accept": "text/x-component", "Content-Type": "text/plain;charset=UTF-8",
                                   "Next-Action": action, "Next-Router-State-Tree": quote(tree, safe=""),
                                   "Referer": edit_url, "Origin": BASE, "Sec-Fetch-Site": "same-origin",
@@ -973,12 +999,14 @@ class Goodreads(Provider):
                            "rating": f"{stars:g}", "ref": "undefined"})
 
     def clear_rating(self, remote_id, book):
-        """Take your stars off, as the site's "Clear rating" does (a rating of 0). True once the book page shows none."""
+        """Take your stars off, as the site's "Clear rating" does (a rating of 0). True once the book page shows
+        none."""
         self._post(BASE + f"/review/rate/{remote_id}", "",
                    {"X-Requested-With": "XMLHttpRequest", "Accept": "*/*", "Origin": BASE,
                     "Referer": BASE + f"/review/edit/{remote_id}",
                     "Content-Type": "application/x-www-form-urlencoded"},
-                   params={"no_lightbox": "true", "queue": "false", "stars_click": "true", "rating": "0", "ref": "undefined"})
+                   params={"no_lightbox": "true", "queue": "false", "stars_click": "true", "rating": "0",
+                           "ref": "undefined"})
         self._page_cache.pop(str(remote_id), None)
         now = self.read_state(remote_id) or {}
         return "rating" in (now.get("known") or ()) and now.get("rating") is None
@@ -1015,7 +1043,8 @@ class Goodreads(Provider):
             if r.status_code != 200:
                 raise ProviderError(f"Goodreads shelf '{shelf}' -> HTTP {r.status_code}")
             # a shelf that doesn't exist (yet) shows your whole library: only a real one is marked as the selected shelf
-            if page == 1 and not re.search(r'class="selectedShelf"[^>]*[?&;]tag=' + re.escape(shelf) + r'(?:&|")', r.text):
+            if page == 1 and not re.search(r'class="selectedShelf"[^>]*[?&;]tag=' + re.escape(shelf) + r'(?:&|")',
+                                           r.text):
                 return False
             rows = parse_read_list(r.text)
             if any(str(x["id"]) == str(remote_id) for x in rows):
@@ -1054,13 +1083,15 @@ class Goodreads(Provider):
         action = self._action_id(html, edit_url)
         if not action:
             raise ProviderError("couldn't identify Goodreads' review-save action")
-        payload = {"bookId": state["book_id"], "reviewText": state["review_text"], "spoilerStatus": state["spoiler_status"],
+        payload = {"bookId": state["book_id"], "reviewText": state["review_text"],
+                   "spoilerStatus": state["spoiler_status"],
                    "isOwnedEdition": bool(owned), "privateNotes": state["private_notes"],
                    "postToBlog": state["post_to_blog"], "addToUpdateFeed": state["add_to_feed"],
                    "readingSessions": state["reading_sessions"], "initialReadingSessions": state["reading_sessions"]}
         tree = ('["",{"children":["review",{"children":["edit",{"children":[["id","%s","d"],'
                 '{"children":["__PAGE__",{},null,null]},null,null]}]},null,null]},null,null,true]' % remote_id)
-        resp = self._req("POST", edit_url, data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
+        resp = self._req("POST", edit_url,
+                         data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
                          headers={"Accept": "text/x-component", "Content-Type": "text/plain;charset=UTF-8",
                                   "Next-Action": action, "Next-Router-State-Tree": quote(tree, safe=""),
                                   "Referer": edit_url, "Origin": BASE, "Sec-Fetch-Site": "same-origin",
@@ -1070,7 +1101,8 @@ class Goodreads(Provider):
         after = self._review_editor(remote_id)[2]
         if bool(after["is_owned_edition"]) != bool(owned):
             raise ProviderError("Goodreads didn't keep the change to owned")
-        if after["review_text"] != state["review_text"] or len(after["reading_sessions"]) != len(state["reading_sessions"]):
+        if (after["review_text"] != state["review_text"]
+                or len(after["reading_sessions"]) != len(state["reading_sessions"])):
             raise ProviderError("Goodreads changed the review or reads while marking it owned: check the book")
         return True
 
@@ -1085,7 +1117,8 @@ class Goodreads(Provider):
                    "readingSessions": state["reading_sessions"], "initialReadingSessions": state["reading_sessions"]}
         tree = ('["",{"children":["review",{"children":["edit",{"children":[["id","%s","d"],'
                 '{"children":["__PAGE__",{},null,null]},null,null]}]},null,null]},null,null,true]' % remote_id)
-        resp = self._req("POST", edit_url, data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
+        resp = self._req("POST", edit_url,
+                         data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
                          headers={"Accept": "text/x-component", "Content-Type": "text/plain;charset=UTF-8",
                                   "Next-Action": action, "Next-Router-State-Tree": quote(tree, safe=""),
                                   "Referer": edit_url, "Origin": BASE, "Sec-Fetch-Site": "same-origin",
@@ -1156,7 +1189,8 @@ class Goodreads(Provider):
                    "initialReadingSessions": state["reading_sessions"]}
         tree = ('["",{"children":["review",{"children":["edit",{"children":[["id","%s","d"],'
                 '{"children":["__PAGE__",{},null,null]},null,null]}]},null,null]},null,null,true]' % book_id)
-        resp = self._req("POST", edit_url, data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
+        resp = self._req("POST", edit_url,
+                         data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
                          headers={"Accept": "text/x-component", "Content-Type": "text/plain;charset=UTF-8",
                                   "Next-Action": action, "Next-Router-State-Tree": quote(tree, safe=""),
                                   "Referer": edit_url, "Origin": BASE, "Sec-Fetch-Site": "same-origin",

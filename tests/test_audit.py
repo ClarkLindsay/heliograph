@@ -1,5 +1,8 @@
 """Fixes from the December 2026 code audit."""
-import logging, os, sys, tempfile
+import logging
+import os
+import sys
+import tempfile
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -25,7 +28,8 @@ def test_volume_words_inside_other_words_are_not_volumes():
 
 
 def test_same_isbn_in_its_other_form_counts():
-    r = smartmatch.assess("Dune", ["Frank Herbert"], {"title": "Dune", "authors": ["Frank Herbert"], "isbn": "0306406152"},
+    r = smartmatch.assess("Dune", ["Frank Herbert"],
+                          {"title": "Dune", "authors": ["Frank Herbert"], "isbn": "0306406152"},
                           ["9780306406157"])
     assert r["features"]["isbn"] == 1.0 and "same ISBN" in r["reasons"]
 
@@ -54,10 +58,12 @@ def test_a_busy_service_is_not_backed_off_for_hours():
         eng, hc, gr, sg, plain = owned_setup(tmp, [Book(10, "Dune", status="read", book_id=7)], owned=[7])
         eng.state.save_link(10, "goodreads", remote_id="G10")
         gr.fail = Busy("Goodreads is busy")
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert eng.state.get("owned_failed") in (None, "{}")
         gr.fail = None
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.calls == ["G10", "G10"] and "G10" in gr.owned             # tried again on the next cycle
 
 
@@ -110,11 +116,14 @@ def test_about_only_says_newer_when_it_is():
     from heliograph import web, __version__
     from test_web import setup, call
     class R:
-        def __init__(self, code, d): self.status_code, self._d = code, d
-        def json(self): return self._d
+        def __init__(self, code, d):
+            self.status_code, self._d = code, d
+        def json(self):
+            return self._d
     for latest, newer in (("0.0.1", False), (__version__, False), ("999.0.0", True)):
         real = requests.get
-        requests.get = lambda url, **kw: R(200, {"tag_name": "v" + latest}); web._latest.clear()
+        requests.get = lambda url, **kw: R(200, {"tag_name": "v" + latest})
+        web._latest.clear()
         try:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 cfg, hc, p, eng, srv = setup(tmp)
@@ -135,14 +144,17 @@ def test_save_link_keeps_both_of_two_threads_changes():
         go = threading.Barrier(2)
         def a():
             go.wait()
-            for _ in range(200): st.save_link(1, "fable", error="x")
+            for _ in range(200):
+                st.save_link(1, "fable", error="x")
         def b():
             go.wait()
-            for _ in range(200): st.save_link(1, "fable", remote_pages=300)
+            for _ in range(200):
+                st.save_link(1, "fable", remote_pages=300)
         ts = [threading.Thread(target=a), threading.Thread(target=b)]
-        [t.start() for t in ts]; [t.join() for t in ts]
-        l = st.link(1, "fable")
-        assert l["remote_id"] == "R" and l["error"] == "x" and l["remote_pages"] == 300
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        link = st.link(1, "fable")
+        assert link["remote_id"] == "R" and link["error"] == "x" and link["remote_pages"] == 300
 
 
 def test_fable_reads_every_page_of_your_lists():
@@ -181,21 +193,28 @@ def test_bookorbit_progress_that_never_reaches_hardcover_is_flagged():
     """BookOrbit bug #2362: it logs progress as synced while writing to a deleted Hardcover read."""
     from test_bookorbit import owned_setup
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        books = [Book(10, "Stuck", status="reading", book_id=1, slug="stuck"), Book(11, "Fine", status="reading", book_id=2, slug="fine"),
-                 Book(12, "Read on", status="reading", book_id=3, slug="read-on"), Book(13, "Audio", status="reading", book_id=4, slug="audio")]
+        books = [Book(10, "Stuck", status="reading", book_id=1, slug="stuck"),
+                 Book(11, "Fine", status="reading", book_id=2, slug="fine"),
+                 Book(12, "Read on", status="reading", book_id=3, slug="read-on"),
+                 Book(13, "Audio", status="reading", book_id=4, slug="audio")]
         eng, hc, gr, sg, plain = owned_setup(tmp, books)
         hc.lib = books
         hc.read_progress = lambda ids: {10: 19.4, 11: 31.1, 12: 10.0, 13: 5.0}
         synced = "2026-12-04T23:59:11.091Z"
-        bo = lambda i, slug, fmt="epub": {"id": i, "title": slug.title(), "hardcoverId": slug, "readStatus": {"status": "reading"},
-                                          "files": [{"role": "primary", "format": fmt}]}
+        def bo(i, slug, fmt="epub"):
+            return {"id": i, "title": slug.title(), "hardcoverId": slug, "readStatus": {"status": "reading"},
+                    "files": [{"role": "primary", "format": fmt}]}
         class Client:
-            def hardcover_settings(self): return {"effectiveEnabled": True, "autoSyncOnProgressUpdate": True}
-            def books(self): return [bo(1, "stuck"), bo(2, "fine"), bo(3, "read-on"), bo(4, "audio", "m4b")]
-            def sync_state(self, i): return {"lastSyncedAt": synced, "syncError": None}
+            def hardcover_settings(self):
+                return {"effectiveEnabled": True, "autoSyncOnProgressUpdate": True}
+            def books(self):
+                return [bo(1, "stuck"), bo(2, "fine"), bo(3, "read-on"), bo(4, "audio", "m4b")]
+            def sync_state(self, i):
+                return {"lastSyncedAt": synced, "syncError": None}
             def progress(self, i):
                 at = "2026-12-05T01:00:00.000Z" if i == 3 else "2026-12-04T23:59:02.000Z"   # 3: read on since its sync
-                return [{"fileId": 1, "percentage": 31.16 if i != 4 else 50, "updatedAt": at}, {"fileId": 2, "percentage": 0, "updatedAt": None}]
+                return [{"fileId": 1, "percentage": 31.16 if i != 4 else 50, "updatedAt": at},
+                        {"fileId": 2, "percentage": 0, "updatedAt": None}]
         eng.bookorbit = lambda: Client()
         hc.fetch_library = lambda: list(books)
         assert eng.bookorbit_check_progress(force=True) == [{"title": "Stuck", "bookorbit": 31, "hardcover": 19}]

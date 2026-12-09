@@ -1,6 +1,9 @@
 """Tiny built-in web UI + JSON API (stdlib only). See web_index.html (the app) and web_login.html (sign in / register).
 Each signed-in user only ever reaches their own engine, settings and log."""
-import json, re, threading, time
+import json
+import re
+import threading
+import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,10 +18,13 @@ LOGIN = Path(__file__).with_name("web_login.html")
 COOKIE = "hg_session"
 SLOW_REQUEST = 0.5                  # seconds: a request slower than this is logged
 SERVICE_KEYS = ("goodreads", "storygraph", "fable", "pagebound", "librarything")
-APP_ICON_KEY = "heliograph"          # icons/heliograph.png (or .svg/.webp/.jpg) in the data volume is the app's own icon / favicon
+# icons/heliograph.png (or .svg/.webp/.jpg) in the data volume is the app's own icon / favicon
+APP_ICON_KEY = "heliograph"
 FALLBACK_ICON = Path(__file__).with_name("heliograph.svg").read_bytes()   # built-in app icon / favicon
 TOUCH_ICON = Path(__file__).with_name("apple-touch-icon.png").read_bytes()  # 180 px, square: iOS rounds the corners
 ICON_512 = Path(__file__).with_name("icon-512.png").read_bytes()
+
+
 def manifest(small="/apple-touch-icon.png", large="/icon-512.png"):
     return json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_url": "/", "display": "standalone",
                        "background_color": "#0c0f16", "theme_color": "#0c0f16",
@@ -69,7 +75,9 @@ def avatar_version(folder):
 
 def save_avatar(folder, image):
     """Store a picture sent as a data: URL (or bare base64). Raises ValueError with a message for the user."""
-    import base64, binascii, os
+    import base64
+    import binascii
+    import os
     text = str(image or "")
     if text.startswith("data:"):
         text = text.split(",", 1)[-1]
@@ -127,7 +135,8 @@ def remove_avatar(folder):
 
 # Bundled fonts (see fonts/README.md): served from this fixed table, never from a path built from the request
 FONTS = {f.name: f.read_bytes() for f in Path(__file__).with_name("fonts").glob("*.woff2")}
-PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-512.png", "/manifest.webmanifest")
+PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-512.png",
+                     "/manifest.webmanifest")
 ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
               "jpeg": "image/jpeg", "gif": "image/gif"}
 HEADER = "X-Requested-With"
@@ -142,7 +151,9 @@ SPEC = {
         ("cookie_refresh_url", "Cookie Auto-Refresh URL", "str"),
         ("cookie_refresh_token", "Cookie Auto-Refresh Token", "secret"),
         ("cookie_refresh_account", "Cookie refresher account (its ACCOUNTS name; blank = default)", "str"),
-        ("favorites_shelf", "Shelf for your Hardcover Favorites (Goodreads has no favorites of its own; made the first time a book goes on it)", "str"),
+        ("favorites_shelf",
+         "Shelf for your Hardcover Favorites (Goodreads has no favorites of its own; "
+         "made the first time a book goes on it)", "str"),
         ("cookie", "Goodreads cookie (fallback)", "secret"),
         ("user_agent", "User-Agent override", "str"),
         ("request_delay_seconds", "Seconds between Goodreads requests (fewer WAF challenges)", "int"),
@@ -162,16 +173,25 @@ SPEC = {
     "librarything": ("LibraryThing", [
         ("enabled", "Sync to LibraryThing", "bool"), ("username", "Username", "str"),
         ("password", "Password", "secret"), ("session_cookie", "Session cookies (alternative)", "secret"),
-        ("read_collection_id", "Read collection id (0 = Your library)", "int"), ("user_agent", "User-Agent override", "str"),
+        ("read_collection_id", "Read collection id (0 = Your library)",
+         "int"), ("user_agent", "User-Agent override", "str"),
         ("home_url", "Dashboard icon link", "str")]),
     "bookorbit": ("BookOrbit", [
         ("url", "BookOrbit URL (from Docker: http://host.docker.internal:3000)", "str"),
-        ("web_url", "BookOrbit address in your browser, for “BookOrbit ↗” links (e.g. https://bookorbit.example.com)", "str"),
+        ("web_url", "BookOrbit address in your browser, for “BookOrbit ↗” links (e.g. https://bookorbit.example.com)",
+         "str"),
         ("api_key", "API key (BookOrbit → Settings → API keys)", "secret"),
-        ("auto_ebook", "When you add an ebook to an audiobook you haven't read yet, switch its Hardcover edition to the ebook", "bool"),
-        ("from_hardcover", "Copy your Hardcover star ratings and reviews into BookOrbit (Hardcover is the source)", "bool"),
-        ("reviews_to_hardcover", "Copy your BookOrbit Personal Reviews to Hardcover, and from there to the other services (BookOrbit is the source for reviews; checked hourly)", "bool"),
-        ("mark_owned", "Your BookOrbit books are copies you own: add them to your Hardcover Owned list and mark them as owned on Goodreads, StoryGraph and Pagebound (and books you add later, every 6 hours)", "bool")]),
+        ("auto_ebook",
+         "When you add an ebook to an audiobook you haven't read yet, switch its Hardcover edition to the ebook",
+         "bool"),
+        ("from_hardcover", "Copy your Hardcover star ratings and reviews into BookOrbit (Hardcover is the source)",
+         "bool"),
+        ("reviews_to_hardcover",
+         "Copy your BookOrbit Personal Reviews to Hardcover, and from there to the other services (BookOrbit is the "
+         "source for reviews; checked hourly)", "bool"),
+        ("mark_owned",
+         "Your BookOrbit books are copies you own: add them to your Hardcover Owned list and mark them as owned on "
+         "Goodreads, StoryGraph and Pagebound (and books you add later, every 6 hours)", "bool")]),
     "common": ("Sync behaviour", [
         ("poll_interval_minutes", "Poll Hardcover every (minutes)", "int"),
         ("min_update_interval_seconds", "Min seconds between progress updates", "int"),
@@ -181,18 +201,27 @@ SPEC = {
         ("link_by_isbn", "Automatically link by ISBN", "bool"),
         ("link_by_title", "Automatically link by title and author", "bool"),
         ("preferred_language", "Preferred edition language (blank = any)", "str"),
-        ("avoid_audiobooks", "Avoid audiobook editions for books you read (audiobooks in Hardcover get audiobook editions)", "bool"),
+        ("avoid_audiobooks",
+         "Avoid audiobook editions for books you read (audiobooks in Hardcover get audiobook editions)", "bool"),
         ("sync_want_to_read", "Sync Want to Read", "bool"),
         ("sync_paused_dnf", "Sync Paused / Did Not Finish", "bool"),
         ("sync_ratings", "Sync ratings when marked Read", "bool"),
         ("read_wait_minutes", "Wait before sending a book marked Read (minutes, 0 = at once). Put back in that time "
                               "(a slip), it never reaches your services", "int"),
-        ("sync_reviews", "Sync reviews: your Hardcover review goes to Goodreads, StoryGraph, Fable and Pagebound", "bool"),
-        ("sync_owned", "Sync owned books: books on your Hardcover Owned list are marked as owned on Goodreads, StoryGraph and Pagebound (taking one off the list unmarks it where Heliograph marked it)", "bool"),
-        ("sync_favorites", "Sync favorites: books on your Hardcover Favorites list go to StoryGraph's favorites, your Fable Favorites list, and a favorites shelf on Goodreads and Pagebound (taking one off takes it off where Heliograph added it)", "bool"),
-        ("overwrite_reviews", "…even replacing a different review you wrote on a service yourself (off: that one is left alone)", "bool"),
+        ("sync_reviews", "Sync reviews: your Hardcover review goes to Goodreads, StoryGraph, Fable and Pagebound",
+         "bool"),
+        ("sync_owned",
+         "Sync owned books: books on your Hardcover Owned list are marked as owned on Goodreads, StoryGraph and "
+         "Pagebound (taking one off the list unmarks it where Heliograph marked it)", "bool"),
+        ("sync_favorites",
+         "Sync favorites: books on your Hardcover Favorites list go to StoryGraph's favorites, your Fable Favorites "
+         "list, and a favorites shelf on Goodreads and Pagebound "
+         "(taking one off takes it off where Heliograph added it)", "bool"),
+        ("overwrite_reviews",
+         "…even replacing a different review you wrote on a service yourself (off: that one is left alone)", "bool"),
         ("remove_from_services", "When you remove a book from Hardcover, also remove it from your services "
-                                 "(off / want = only Want to Read books / all = any status, deletes ratings and reviews there too)",
+                                 "(off / want = only Want to Read books / all = any status, "
+                                 "deletes ratings and reviews there too)",
          "choice:off,want,all"),
         ("initial_sync", "First run for a newly enabled service", "choice:baseline,import_all"),
         ("verbose_logging", "Verbose logging", "bool")]),
@@ -203,7 +232,8 @@ TOKEN_KEYS = ("id_token", "refresh_token", "token_expires_at", "api_token", "use
 
 class ApiError(Exception):
     def __init__(self, code, message):
-        super().__init__(message); self.code, self.message = code, message
+        super().__init__(message)
+        self.code, self.message = code, message
 
 
 def link_view(link, provider):
@@ -256,7 +286,9 @@ def p_default(_p):
 def tail(path, n):
     try:
         with open(path, "rb") as f:
-            f.seek(0, 2); size = f.tell(); f.seek(max(0, size - 65536))
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 65536))
             return f.read().decode("utf-8", "replace").splitlines()[-n:]
     except OSError:
         return []
@@ -330,10 +362,12 @@ class Api:
                     s = link_view(links[p.key], p)["state"]
                     if s in counts:
                         counts[s] += 1
-            services.append({"key": p.key, "label": p.label, "enabled": p.enabled, "counts": counts, "home": p.home_url()})
+            services.append({"key": p.key, "label": p.label, "enabled": p.enabled, "counts": counts,
+                             "home": p.home_url()})
         st = dict(self.e.status)
         st["hardcover_home"] = self.hardcover_home()
-        st.update(books=self.e.state.book_count(), services=services, now=time.time(), progress_back=len(self.e.held_back()),
+        st.update(books=self.e.state.book_count(), services=services, now=time.time(),
+                  progress_back=len(self.e.held_back()),
                   bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],
                   poll_minutes=self.cfg["common"]["poll_interval_minutes"], job=self.import_status(),
                   secrets={"encrypted": self.cfg.encryption_enabled, "plaintext": self.cfg._plaintext_on_disk,
@@ -374,7 +408,8 @@ class Api:
         j = dict(self.e.job)
         j.pop("cancel", None)
         # books the user has since linked by hand no longer count as unmatched
-        j["unmatched"] = [i for i in j.get("unmatched") or [] if not self.e.state.link(i["id"], i["service"])["remote_id"]]
+        j["unmatched"] = [i for i in j.get("unmatched") or []
+                          if not self.e.state.link(i["id"], i["service"])["remote_id"]]
         j["recent"] = self.e.job_entries[-10:] if j.get("running") else []
         j["log_available"] = self.e.log_available()
         j["can_retry"] = bool(j.get("failed_items")) and not j.get("running")
@@ -428,10 +463,12 @@ class Api:
         return self.book(ub_id)
 
     def unlink(self, ub_id, key):
-        self._guard(self.e.unlink, ub_id, key); return self.book(ub_id)
+        self._guard(self.e.unlink, ub_id, key)
+        return self.book(ub_id)
 
     def skip(self, ub_id, key, body):
-        self._guard(self.e.set_skip, ub_id, key, bool(body.get("skip"))); return self.book(ub_id)
+        self._guard(self.e.set_skip, ub_id, key, bool(body.get("skip")))
+        return self.book(ub_id)
 
     def push(self, ub_id, key):
         res = self._guard(self.e.push_now, ub_id, key)
@@ -449,7 +486,8 @@ class Api:
         known = {p.key for p in self.e.providers}
         services = [k for k in (body.get("services") or []) if k in known]
         statuses = [x for x in (body.get("statuses") or []) if x in STATUS_ORDER]
-        self._guard(self.e.start_import, services or None, statuses or None, bool(body.get("dry")), bool(body.get("skip_existing")))
+        self._guard(self.e.start_import, services or None, statuses or None, bool(body.get("dry")),
+                    bool(body.get("skip_existing")))
         return self.import_status()
 
     def import_cancel(self):
@@ -495,7 +533,8 @@ class Api:
                 running, problem = seen
                 out["refresher"] = {"version": running, "problem": problem, "latest": latest_release(REFRESHER_REPO),
                                     "url": f"https://github.com/{REFRESHER_REPO}"}
-        for x in out.values():                              # only a newer release is "out" (not a dev build ahead of it)
+        # only a newer release is "out" (not a dev build ahead of it)
+        for x in out.values():
             x["newer"] = bool(x["version"] and x["latest"] and _vkey(x["latest"]) > _vkey(x["version"]))
         return out
 
@@ -512,7 +551,8 @@ class Api:
                 else:
                     row["value"] = val
                 if key == "home_url" and not (val or "").strip():
-                    row["auto"] = self.auto_home(sec)                 # shown in the box; saving it unchanged keeps it automatic
+                    # shown in the box; saving it unchanged keeps it automatic
+                    row["auto"] = self.auto_home(sec)
                 rows.append(row)
             out.append({"section": sec, "label": label, "fields": rows})
         return {"sections": out}
@@ -524,7 +564,8 @@ class Api:
         user = getattr(self.e._hc, "username", None)
         if not user and (self.cfg["hardcover"].get("token") or "").strip():
             try:
-                hc = self.e.hc(); hc.user_id                             # one request, then cached by the client
+                hc = self.e.hc()
+                hc.user_id  # one request, then cached by the client
                 user = getattr(hc, "username", None)
             except Exception:
                 user = None
@@ -560,8 +601,11 @@ class Api:
                     try:
                         val = int(val)
                     except (TypeError, ValueError):
-                        raise ApiError(400, f"{SPEC[sec][1][[k for k, _, _ in SPEC[sec][1]].index(key)][1]} must be a number")
-                    if val < (0 if key in ("read_collection_id", "min_update_interval_seconds", "request_delay_seconds", "read_wait_minutes",
+                        field_label = SPEC[sec][1][[k for k, _, _ in SPEC[sec][1]].index(key)][1]
+                        raise ApiError(400, f"{field_label} must be a number")
+                    if val < (0
+                              if key in ("read_collection_id", "min_update_interval_seconds", "request_delay_seconds",
+                                         "read_wait_minutes",
                                            "waf_cooldown_minutes") else 1):
                         raise ApiError(400, f"{key} is out of range")
                 elif kind.startswith("choice:"):
@@ -574,7 +618,8 @@ class Api:
                     if key == "cookie_refresh_account":
                         val = val.lower()
                         if val and not REFRESHER_ACCOUNT.match(val):
-                            raise ApiError(400, "Refresher account names are lowercase letters, digits, - and _ (as in its ACCOUNTS)")
+                            raise ApiError(400, "Refresher account names are lowercase letters, digits, - and _ "
+                                                "(as in its ACCOUNTS)")
                 if self.cfg[sec][key] != val:
                     changes.append((sec, key, val))
         for sec, key, val in changes:
@@ -622,7 +667,8 @@ def make_handler(hub, cfg, server_log):
             if "Cache-Control" not in (extra or {}):
                 self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
                              "img-src 'self' data: https:; frame-ancestors 'none'")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
@@ -646,7 +692,8 @@ def make_handler(hub, cfg, server_log):
                 '"https"' in (self.headers.get("CF-Visitor") or "")
 
         def _cookie(self, token, max_age):
-            v = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}" + ("; Secure" if self._https() else "")
+            v = (f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}"
+                 + ("; Secure" if self._https() else ""))
             return {"Set-Cookie": v}
 
         def _auth(self, method, path, body):
@@ -735,7 +782,8 @@ def make_handler(hub, cfg, server_log):
                     server_log.info("Slow request: %s %s took %.1f s", method, urlparse(self.path).path[:80], took)
 
         def _route_inner(self, method):
-            u = urlparse(self.path); path, q = u.path, parse_qs(u.query)
+            u = urlparse(self.path)
+            path, q = u.path, parse_qs(u.query)
             try:
                 # public: app icons (Home Screen fetches send no cookie), service logos, the sign-in page
                 if method == "GET" and path in PUBLIC_ICON_PATHS:
@@ -850,7 +898,8 @@ def make_handler(hub, cfg, server_log):
                     if not img:
                         return self._send(404, {"error": "no cover"})
                     return self._send(200, img[0], img[1], extra={"Cache-Control": "private, max-age=604800"})
-                m = re.fullmatch(r"/api/open/(fable)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", path) if method == "GET" else None
+                m = re.fullmatch(r"/api/open/(fable)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+                                 path) if method == "GET" else None
                 if m:                                    # "open ↗" for a service whose page address needs looking up
                     prov = next((p for p in api.e.providers if p.key == m.group(1)), None)
                     try:
@@ -859,9 +908,10 @@ def make_handler(hub, cfg, server_log):
                         raise ApiError(502, f"Couldn't reach {m.group(1).title()}: {str(e)[:200]}")
                     if not url:                          # opened in a new tab, so words rather than JSON
                         name = m.group(1).title()
-                        return self._send(404, (f"{name} doesn't have this book any more: it may have replaced it with "
-                                                f"another entry. In Heliograph, open the book and use \"Find edition...\" "
-                                                f"on {name} to link it again.\n").encode(), "text/plain; charset=utf-8")
+                        gone = (f"{name} doesn't have this book any more: it may have replaced it with another "
+                                f"entry. In Heliograph, open the book and use \"Find edition...\" on {name} to link it "
+                                "again.\n")
+                        return self._send(404, gone.encode(), "text/plain; charset=utf-8")
                     return self._send(302, b"", "text/plain", extra={"Location": url})
                 if method == "GET" and path == "/api/import/log":
                     data, name, ctype = api.import_log((q.get("fmt") or ["txt"])[0])
@@ -891,31 +941,53 @@ def make_handler(hub, cfg, server_log):
 
         def _dispatch(self, api, method, path, q, body):
             if method == "GET":
-                if path == "/api/status": return api.status()
-                if path == "/api/books": return api.books(q)
-                if path == "/api/settings": return api.settings()
-                if path == "/api/about": return api.about()
-                if path == "/api/log": return api.log_lines(qint(q, "n", 120, 1, 500))
-                if path == "/api/import": return api.import_status()
-                if path == "/api/editions": return dict(api.e.ed_job)
-                if path == "/api/link-all": return dict(api.e.link_job)
-                if path == "/api/hardcover/cleanup": return api._guard(api.e.hardcover_cleanup)
-                if path == "/api/removals": return api.e.pending_removals()
-                if path == "/api/hardcover/dates": return dict(api.e.dates_job)
-                if path == "/api/health": return dict(api.e.health_job, can=[{"key": p.key, "label": p.label} for p in api.e.health_services()])
-                if path == "/api/matching": return api.e.matching_status()
-                if path == "/api/bookorbit/owned": return dict(api.e.own_job)
-                if path == "/api/bookorbit/covers": return dict(api.e.cover_job)
-                if path == "/api/bookorbit": return dict(api.e.bo_job, bo_url=api.cfg["bookorbit"].get("url") or "",
-                                                              bo_web=api.cfg["bookorbit"].get("web_url") or "")
+                if path == "/api/status":
+                    return api.status()
+                if path == "/api/books":
+                    return api.books(q)
+                if path == "/api/settings":
+                    return api.settings()
+                if path == "/api/about":
+                    return api.about()
+                if path == "/api/log":
+                    return api.log_lines(qint(q, "n", 120, 1, 500))
+                if path == "/api/import":
+                    return api.import_status()
+                if path == "/api/editions":
+                    return dict(api.e.ed_job)
+                if path == "/api/link-all":
+                    return dict(api.e.link_job)
+                if path == "/api/hardcover/cleanup":
+                    return api._guard(api.e.hardcover_cleanup)
+                if path == "/api/removals":
+                    return api.e.pending_removals()
+                if path == "/api/hardcover/dates":
+                    return dict(api.e.dates_job)
+                if path == "/api/health":
+                    return dict(api.e.health_job,
+                                can=[{"key": p.key, "label": p.label} for p in api.e.health_services()])
+                if path == "/api/matching":
+                    return api.e.matching_status()
+                if path == "/api/bookorbit/owned":
+                    return dict(api.e.own_job)
+                if path == "/api/bookorbit/covers":
+                    return dict(api.e.cover_job)
+                if path == "/api/bookorbit":
+                    return dict(api.e.bo_job, bo_url=api.cfg["bookorbit"].get("url") or "",
+                                bo_web=api.cfg["bookorbit"].get("web_url") or "")
                 m = re.fullmatch(r"/api/book/(\d+)", path)
-                if m: return api.book(int(m.group(1)))
+                if m:
+                    return api.book(int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/cover", path)
-                if m: return api.cover(int(m.group(1)))
-                if path == "/api/wrapped": return api._guard(api.e.wrapped_status)
-                if path == "/api/wrapped/saved": return {"saved": api.e.wrapped_seen()}
+                if m:
+                    return api.cover(int(m.group(1)))
+                if path == "/api/wrapped":
+                    return api._guard(api.e.wrapped_status)
+                if path == "/api/wrapped/saved":
+                    return {"saved": api.e.wrapped_seen()}
                 m = re.fullmatch(r"/api/wrapped/(\d{4})", path)
-                if m: return api._guard(api.e.wrapped, int(m.group(1)))
+                if m:
+                    return api._guard(api.e.wrapped, int(m.group(1)))
                 m = re.fullmatch(r"/api/wrapped/(\d{4})/card", path)
                 if m:
                     card = api._guard(api.e.wrapped_card, int(m.group(1)))
@@ -929,19 +1001,32 @@ def make_handler(hub, cfg, server_log):
                     return self._send(200, card[0], "image/png", extra={
                         "Content-Disposition": f'attachment; filename="{card[1]}"'})
             else:
-                if path == "/api/sync": return api.sync_now()
-                if path == "/api/refresh-library": return api.refresh_library()
-                if path == "/api/settings": return api.save_settings(body)
-                if path == "/api/import": return api.import_start(body)
-                if path == "/api/import/cancel": return api.import_cancel()
-                if path == "/api/import/retry-failed": return api.import_retry()
-                if path == "/api/editions": return dict(api._guard(api.e.start_edition_check, bool(body.get("fix"))))
-                if path == "/api/link-all": return dict(api._guard(api.e.start_link_all))
-                if path == "/api/removals": return api._guard(api.e.resolve_removals, bool(body.get("remove")))
-                if path == "/api/hardcover/dates/scan": return dict(api._guard(api.e.start_dates_scan))
-                if path == "/api/matching/reset": return api.e.reset_matching()
-                if path == "/api/bookorbit/scan": return dict(api._guard(api.e.start_bookorbit_scan, bool(body.get("full"))))
-                if path == "/api/bookorbit/owned": return dict(api._guard(api.e.start_bookorbit_owned))
+                if path == "/api/sync":
+                    return api.sync_now()
+                if path == "/api/refresh-library":
+                    return api.refresh_library()
+                if path == "/api/settings":
+                    return api.save_settings(body)
+                if path == "/api/import":
+                    return api.import_start(body)
+                if path == "/api/import/cancel":
+                    return api.import_cancel()
+                if path == "/api/import/retry-failed":
+                    return api.import_retry()
+                if path == "/api/editions":
+                    return dict(api._guard(api.e.start_edition_check, bool(body.get("fix"))))
+                if path == "/api/link-all":
+                    return dict(api._guard(api.e.start_link_all))
+                if path == "/api/removals":
+                    return api._guard(api.e.resolve_removals, bool(body.get("remove")))
+                if path == "/api/hardcover/dates/scan":
+                    return dict(api._guard(api.e.start_dates_scan))
+                if path == "/api/matching/reset":
+                    return api.e.reset_matching()
+                if path == "/api/bookorbit/scan":
+                    return dict(api._guard(api.e.start_bookorbit_scan, bool(body.get("full"))))
+                if path == "/api/bookorbit/owned":
+                    return dict(api._guard(api.e.start_bookorbit_owned))
                 if path == "/api/bookorbit/covers":
                     return dict(api._guard(api.e.start_bookorbit_covers, body.get("apply") is True,
                                            str(body.get("ratio") or "")[:20]))
@@ -950,11 +1035,13 @@ def make_handler(hub, cfg, server_log):
                     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
                         raise ApiError(400, "Send keys: a list of book keys")
                     return dict(api._guard(api.e.apply_bookorbit, keys))
-                if path == "/api/bookorbit/suggestion": return api._guard(api.e.bookorbit_use_suggestion, str(body.get("key") or ""))
+                if path == "/api/bookorbit/suggestion":
+                    return api._guard(api.e.bookorbit_use_suggestion, str(body.get("key") or ""))
                 if path == "/api/bookorbit/search":
                     return api._guard(api.e.bookorbit_search, str(body.get("key") or ""), str(body.get("query") or ""))
                 if path == "/api/bookorbit/aside":
-                    return api._guard(api.e.bookorbit_set_aside, str(body.get("key") or ""), body.get("aside") is not False)
+                    return api._guard(api.e.bookorbit_set_aside, str(body.get("key") or ""),
+                                      body.get("aside") is not False)
                 if path == "/api/bookorbit/link":
                     return api._guard(api.e.bookorbit_link, str(body.get("key") or ""), str(body.get("ref") or ""))
                 if path == "/api/health/check":
@@ -962,7 +1049,8 @@ def make_handler(hub, cfg, server_log):
                     if keys is not None and (not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)):
                         raise ApiError(400, "Send services: a list of service keys")
                     return dict(api._guard(api.e.start_health_check, keys))
-                if path == "/api/health/stop": return dict(api.e.stop_health_check())
+                if path == "/api/health/stop":
+                    return dict(api.e.stop_health_check())
                 if path == "/api/health/fix":
                     keys = body.get("keys")
                     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
@@ -980,13 +1068,17 @@ def make_handler(hub, cfg, server_log):
                         raise ApiError(400, "Send id and edition_id")
                     return api._guard(api.e.hardcover_set_edition, ub, ed)
                 m = re.fullmatch(r"/api/wrapped/(\d{4})/seen", path)
-                if m: return api._guard(api.e.wrapped_dismiss, int(m.group(1)))
+                if m:
+                    return api._guard(api.e.wrapped_dismiss, int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/push-all", path)
-                if m: return api.push_all(int(m.group(1)))
+                if m:
+                    return api.push_all(int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/progress-back", path)
-                if m: return api.resolve_back(int(m.group(1)), body)
+                if m:
+                    return api.resolve_back(int(m.group(1)), body)
                 m = re.fullmatch(r"/api/test/(\w+)", path)
-                if m: return api.test(m.group(1))
+                if m:
+                    return api.test(m.group(1))
                 m = re.fullmatch(r"/api/book/(\d+)/(\w+)/(search|link|unlink|skip|push)", path)
                 if m:
                     ub, key, act = int(m.group(1)), m.group(2), m.group(3)
@@ -997,8 +1089,10 @@ def make_handler(hub, cfg, server_log):
                             "push": lambda: api.push(ub, key)}[act]()
             raise ApiError(404, "not found")
 
-        def do_GET(self): self._route("GET")
-        def do_POST(self): self._route("POST")
+        def do_GET(self):
+            self._route("GET")
+        def do_POST(self):
+            self._route("POST")
 
     Handler.apis = apis
     return Handler
@@ -1020,4 +1114,5 @@ class WebServer:
         self.thread.start()
 
     def stop(self):
-        self.httpd.shutdown(); self.httpd.server_close()
+        self.httpd.shutdown()
+        self.httpd.server_close()

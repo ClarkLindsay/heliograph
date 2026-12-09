@@ -1,4 +1,9 @@
-import base64, json, logging, os, sys, tempfile
+import base64
+import json
+import logging
+import os
+import sys
+import tempfile
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph.config import Config
@@ -13,26 +18,32 @@ COOKIE = "cookie_userid=bob; cookie_usernum=42; cookie_userchecksum=abc"
 
 class Resp:
     def __init__(self, status=200, body="", headers=None):
-        self.status_code, self.text, self.headers = status, body if isinstance(body, str) else json.dumps(body), headers or {}
-    def json(self): return json.loads(self.text)
+        self.status_code, self.headers = status, headers or {}
+        self.text = body if isinstance(body, str) else json.dumps(body)
+    def json(self):
+        return json.loads(self.text)
 
 
 def provider(tmp, **cfg):
     c = Config(os.path.join(tmp, "c.json"))
     c["librarything"].update(enabled=True, session_cookie=COOKIE, **cfg)
-    p = lt.LibraryThing(c, LOG); p.state = State(os.path.join(tmp, "s.db"))
+    p = lt.LibraryThing(c, LOG)
+    p.state = State(os.path.join(tmp, "s.db"))
     return c, p
 
 
 def test_helpers():
-    assert lt.session_cookies("a=1; cookie_userid=bob; cookie_usernum=42; cookie_userchecksum=x; cookie_usernum2=9") == \
-        {"cookie_userid": "bob", "cookie_usernum": "42", "cookie_userchecksum": "x"}
+    cookies = "a=1; cookie_userid=bob; cookie_usernum=42; cookie_userchecksum=x; cookie_usernum2=9"
+    assert lt.session_cookies(cookies) == {"cookie_userid": "bob", "cookie_usernum": "42", "cookie_userchecksum": "x"}
     assert lt.session_cookies("cookie_userid=deleted; cookie_usernum=1") == {"cookie_usernum": "1"}
-    row = ('<tr><td><img src="https://covers.example/c.jpg"></td><td><p class="item"><a data-workid="700" href="/work/700">The Hobbit &amp; Co</a>'
+    row = ('<tr><td><img src="https://covers.example/c.jpg"></td><td><p class="item"><a data-workid="700" '
+           'href="/work/700">The Hobbit &amp; Co</a>'
            ' by <a href="/a/Tolkien">J.R.R. Tolkien</a></p> 1,234 members</td></tr>')
     assert lt.parse_search_results("<table>" + row + row + "</table>") == [
-        {"id": "700", "title": "The Hobbit & Co", "authors": ["J.R.R. Tolkien"], "cover": "https://covers.example/c.jpg"}]
-    popup = '<input type="checkbox" data-cid="7" checked="checked"> <span>Currently reading</span><input data-cid="1"><span>Your library</span>'
+        {"id": "700", "title": "The Hobbit & Co", "authors": ["J.R.R. Tolkien"],
+         "cover": "https://covers.example/c.jpg"}]
+    popup = ('<input type="checkbox" data-cid="7" checked="checked"> <span>Currently reading</span>'
+             '<input data-cid="1"><span>Your library</span>')
     cols = lt.parse_collections_popup(popup)
     assert [(c["id"], c["key"], c["checked"]) for c in cols] == [(7, "reading", True), (1, "library", False)]
     assert lt.status_for([{"id": 7, "key": "reading"}], [], None) == "reading"
@@ -49,7 +60,8 @@ def test_search_isbn_and_title():
         body = json.dumps({"text": base64.b64encode(f"<table>{row}</table>".encode()).decode()})
         calls = []
         def fake(method, url, **kw):
-            calls.append((method, url)); return Resp(200, body)
+            calls.append((method, url))
+            return Resp(200, body)
         with mock.patch("requests.request", side_effect=fake):
             m = p.find(Book(1, "The Hobbit", authors=["Tolkien, J.R.R."], isbn13="978"), True, True)
             assert m.id == "700" and "search=978" in calls[0][1]
@@ -64,12 +76,15 @@ def test_set_status_read_and_rating():
         posts, mem = [], {"cols": {7}, "rows": {1: ("2026-01-01", "")}}
         def popup():
             names = {1: "Your library", 7: "Currently reading", 3: "To read"}
-            return "".join(f'<input data-cid="{i}"{" checked=\"checked\"" if i in mem["cols"] else ""}> <span>{n}</span>' for i, n in names.items())
+            ticked = {i: ' checked="checked"' if i in mem["cols"] else "" for i in names}
+            return "".join(f'<input data-cid="{i}"{ticked[i]}> <span>{n}</span>' for i, n in names.items())
         def rows_html():
             return '<input name="edit_type">' + "".join(
-                f'<input name="newdatestartedA[{i}]" value="{s}"><input name="newdateendedA[{i}]" value="{e}">' for i, (s, e) in mem["rows"].items())
+                f'<input name="newdatestartedA[{i}]" value="{s}"><input name="newdateendedA[{i}]" value="{e}">'
+                for i, (s, e) in mem["rows"].items())
         def fake(method, url, **kw):
-            path = url.replace(lt.BASE, ""); form = dict(kw["data"]) if kw.get("data") else {}
+            path = url.replace(lt.BASE, "")
+            form = dict(kw["data"]) if kw.get("data") else {}
             if path.startswith("/catalog_bottom.php"):
                 assert "deepsearch=The+Hobbit" in path
                 return Resp(200, '<a href="/work/700/book/9001">x</a><a href="/work/5/book/1">y</a>')
@@ -82,16 +97,19 @@ def test_set_status_read_and_rating():
                 (mem["cols"].add if add else mem["cols"].discard)(cid)
                 return Resp(200, "".join(f'<a href="/x?collection={i}">n</a>' for i in mem["cols"]))
             if path.startswith("/ajax_newwork_edit_bookfields_submit.php"):
-                posts.append(form); return Resp(200, "edit_field_reading_dates")
+                posts.append(form)
+                return Resp(200, "edit_field_reading_dates")
             if path.startswith("/ajax_setBookRating.php"):
-                posts.append(form); return Resp(200, "")
+                posts.append(form)
+                return Resp(200, "")
             raise AssertionError(path)
         b = Book(1, "The Hobbit", finished_on="2026-03-04")
         with mock.patch("requests.request", side_effect=fake):
             p.set_status("700", "read", b)
             assert mem["cols"] == {1}                      # moved from "Currently reading" into "Your library"
             sub = [x for x in posts if "edit_type" in x][0]
-            assert sub["newdatestartedA[1]"] == "2026-01-01" and sub["newdateendedA[1]"] == "2026-03-04" and sub["edit_book"] == "9001"
+            assert (sub["newdatestartedA[1]"] == "2026-01-01" and sub["newdateendedA[1]"] == "2026-03-04"
+                    and sub["edit_book"] == "9001")
             p.set_rating("700", 4.75, b)
         assert posts[-1]["rating"] == 9 and posts[-1]["book"] == "9001"          # half stars, floored
         assert p._work("700")["copy"] == "9001"
@@ -123,16 +141,26 @@ def test_expired_without_password_and_cloudflare():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c, p = provider(tmp)
         with mock.patch("requests.request", return_value=Resp(401)):
-            try: p.check_auth(); assert False
-            except AuthError: pass
+            try:
+                p.check_auth()
+                assert False
+            except AuthError:
+                pass
         with mock.patch("requests.request", return_value=Resp(403, "Just a moment...", {"cf-mitigated": "challenge"})):
-            try: p.check_auth(); assert False
-            except lt.ProviderError as e: assert "Cloudflare" in str(e)
+            try:
+                p.check_auth()
+                assert False
+            except lt.ProviderError as e:
+                assert "Cloudflare" in str(e)
 
 
 if __name__ == "__main__":
     for t in (test_helpers, test_search_isbn_and_title, test_set_status_read_and_rating,
-              test_start_reading_adds_start_date_and_to_read, test_relogin_on_expired_session, test_expired_without_password_and_cloudflare):
-        try: t()
-        except Exception: print("FAILED", t.__name__); raise
+              test_start_reading_adds_start_date_and_to_read, test_relogin_on_expired_session,
+              test_expired_without_password_and_cloudflare):
+        try:
+            t()
+        except Exception:
+            print("FAILED", t.__name__)
+            raise
     print("librarything tests passed")

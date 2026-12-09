@@ -1,5 +1,8 @@
-import logging, sys, tempfile, os, time
-from datetime import datetime, timezone, timedelta
+import logging
+import sys
+import tempfile
+import os
+import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph.config import Config
 from heliograph.engine import Engine
@@ -9,24 +12,44 @@ from heliograph.state import State
 
 
 class FakeHC:
-    def __init__(self): self.lib = {}
-    def fetch_library(self): return list(self.lib.values())
-    def fetch_updated_since(self, ts): return list(self.lib.values())
-    def fetch_reading(self): return [b for b in self.lib.values() if b.status == "reading"]
-    def hydrate(self, b): b.hydrated = True
-    def fetch_one(self, ub_id): return self.lib.get(ub_id)
-    def fetch_reviewed(self): return [b for b in self.lib.values() if b.review]
+    def __init__(self):
+        self.lib = {}
+    def fetch_library(self):
+        return list(self.lib.values())
+    def fetch_updated_since(self, ts):
+        return list(self.lib.values())
+    def fetch_reading(self):
+        return [b for b in self.lib.values() if b.status == "reading"]
+    def hydrate(self, b):
+        b.hydrated = True
+    def fetch_one(self, ub_id):
+        return self.lib.get(ub_id)
+    def fetch_reviewed(self):
+        return [b for b in self.lib.values() if b.review]
 
 
 class Fake(Provider):
     key, label = "goodreads", "Fake"
-    def __init__(self, cfg, log): super().__init__(cfg, log); self.calls = []; self.fail = None; self.finds = 0
-    def find(self, b, i=True, t=True): self.finds += 1; return Match("R" + str(b.ub_id), 300)
+    def __init__(self, cfg, log):
+        super().__init__(cfg, log)
+        self.calls = []
+        self.fail = None
+        self.finds = 0
+    def find(self, b, i=True, t=True):
+        self.finds += 1
+        return Match("R" + str(b.ub_id), 300)
     def _maybe(self):
-        if self.fail: raise self.fail
-    def set_status(self, r, s, b): self._maybe(); self.calls.append(("status", r, s))
-    def set_progress(self, r, b, by_pages, rp): self._maybe(); self.calls.append(("progress", r, b.pages if by_pages else b.percent, rp))
-    def set_rating(self, r, v, b): self._maybe(); self.calls.append(("rating", r, v))
+        if self.fail:
+            raise self.fail
+    def set_status(self, r, s, b):
+        self._maybe()
+        self.calls.append(("status", r, s))
+    def set_progress(self, r, b, by_pages, rp):
+        self._maybe()
+        self.calls.append(("progress", r, b.pages if by_pages else b.percent, rp))
+    def set_rating(self, r, v, b):
+        self._maybe()
+        self.calls.append(("rating", r, v))
 
 
 def make(tmp, initial="baseline", dry=False):
@@ -49,17 +72,23 @@ def test_flow():
         eng.run_once()
         assert p.calls == [("status", "R2", "reading")]       # pages==0 isn't pushed as progress
         p.calls.clear()
-        hc.lib[2].pages = 50; eng.run_once()
+        hc.lib[2].pages = 50
+        eng.run_once()
         assert p.calls == [("progress", "R2", 50, 300)]       # remote edition pages travel with the call
         p.calls.clear()
         eng.config["common"]["progress_mode"] = "percent"
-        hc.lib[2].pages = 100; eng.run_once()
+        hc.lib[2].pages = 100
+        eng.run_once()
         assert p.calls == [("progress", "R2", 50, 300)]
         p.calls.clear()
-        hc.lib[2].status, hc.lib[2].rating = "read", 4.5; eng.run_once()
+        hc.lib[2].status, hc.lib[2].rating = "read", 4.5
+        eng.run_once()
         assert p.calls == [("status", "R2", "read"), ("rating", "R2", 4.5)]
-        p.calls.clear(); eng.run_once(); assert p.calls == []  # idempotent
-        hc.lib[2].rating = 3.0; eng.run_once()
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []  # idempotent
+        hc.lib[2].rating = 3.0
+        eng.run_once()
         assert p.calls == [("rating", "R2", 3.0)]
 
 
@@ -69,10 +98,12 @@ def test_failed_update_is_retried_even_outside_the_window():
         hc.lib[1] = Book(1, "A", status="reading", pages=5, total_pages=100)
         eng.run_once()                                         # baseline
         before = eng.state.get("last_poll")
-        hc.lib[1].status = "read"; p.fail = AuthError("cookie dead")
+        hc.lib[1].status = "read"
+        p.fail = AuthError("cookie dead")
         eng.run_once()
         assert eng.state.get("last_poll") == before            # window held open: nothing lost
-        p.fail = None; eng.run_once()
+        p.fail = None
+        eng.run_once()
         assert p.calls == [("status", "R1", "read")]
         assert eng.state.get("last_poll") != before            # clean cycle moves it on
 
@@ -85,9 +116,11 @@ def test_failure_warning_only_when_something_failed():
         eng.log.warning = lambda msg, *a, **k: warned.append(msg)
         for reviews in (False, True):                          # with review syncing off or on
             eng.config["common"]["sync_reviews"] = reviews
-            eng.run_once(); eng.run_once()
+            eng.run_once()
+            eng.run_once()
         assert not [m for m in warned if "Some updates failed" in m]
-        hc.lib[1].status = "read"; p.fail = AuthError("cookie dead")
+        hc.lib[1].status = "read"
+        p.fail = AuthError("cookie dead")
         eng.run_once()
         assert [m for m in warned if "Some updates failed" in m]
         del eng.log.warning
@@ -97,11 +130,13 @@ def test_switching_between_pages_and_audio_compares_like_with_like():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
         b = hc.lib[1] = Book(1, "A", status="reading", pages=50, total_pages=500)
-        eng.run_once(); p.calls.clear()                              # p.50 of 500 = 10%
+        eng.run_once()
+        p.calls.clear()  # p.50 of 500 = 10%
         b.audio, b.seconds, b.total_seconds = True, 360, 3600       # now the audiobook, 10% in
         eng.run_once()
         assert p.calls == [], p.calls                               # same place: 10 (%) isn't compared with 50 (pages)
-        b.seconds = 720; eng.run_once()
+        b.seconds = 720
+        eng.run_once()
         assert p.calls == [("progress", "R1", 20, 300)], p.calls
         p.calls.clear()
         b.audio, b.seconds, b.total_seconds, b.pages = False, None, None, 105   # back to the ebook, 21%
@@ -116,27 +151,42 @@ def test_progress_going_backwards_waits_for_you():
         warned = []
         eng.log.warning = lambda msg, *a, **k: warned.append(msg % a)
         b = hc.lib[1] = Book(1, "A", status="reading", pages=200, total_pages=500)
-        eng.run_once(); p.calls.clear()
+        eng.run_once()
+        p.calls.clear()
         b.pages = 40                                                # an app reset its position
-        eng.run_once(); eng.run_once()
+        eng.run_once()
+        eng.run_once()
         assert p.calls == [] and 1 in eng.held_back()               # held, not sent
         assert len([w for w in warned if "went back" in w]) == 1 and "p.200 to p.40" in warned[0]
-        b.rating = 4; b.status = "reading"; eng.run_once()          # (anything else still syncs as usual)
+        b.rating = 4
+        b.status = "reading"
+        eng.run_once()  # (anything else still syncs as usual)
         out = eng.resolve_back(1, send=True)
         assert p.calls == [("progress", "R1", 40, 300)] and out[0]["ok"], (p.calls, out)
         assert not eng.held_back()
-        p.calls.clear(); eng.run_once(); assert p.calls == []
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []
         # going back again, and this time you keep the services' progress
-        b.pages = 300; eng.run_once(); p.calls.clear()
-        b.pages = 10; eng.run_once()
+        b.pages = 300
+        eng.run_once()
+        p.calls.clear()
+        b.pages = 10
+        eng.run_once()
         assert 1 in eng.held_back()
         assert eng.resolve_back(1, send=False) == [] and not eng.held_back()
-        eng.run_once(); eng.run_once(); assert p.calls == []        # quiet while Hardcover stays there
-        b.pages = 310; eng.run_once()
+        eng.run_once()
+        eng.run_once()
+        assert p.calls == []  # quiet while Hardcover stays there
+        b.pages = 310
+        eng.run_once()
         assert p.calls == [("progress", "R1", 310, 300)]            # further on again: syncing carries on
         # a re-read starts over: not "back"
-        b.status = "read"; eng.run_once(); p.calls.clear()
-        b.status, b.pages = "reading", 5; eng.run_once()
+        b.status = "read"
+        eng.run_once()
+        p.calls.clear()
+        b.status, b.pages = "reading", 5
+        eng.run_once()
         assert ("status", "R1", "reading") in p.calls and not eng.held_back()
         del eng.log.warning
 
@@ -144,10 +194,12 @@ def test_progress_going_backwards_waits_for_you():
 def test_per_book_error_does_not_block_others_and_holds_window():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
-        hc.lib[1] = Book(1, "A", status="read"); hc.lib[2] = Book(2, "B", status="read")
+        hc.lib[1] = Book(1, "A", status="read")
+        hc.lib[2] = Book(2, "B", status="read")
         orig = p.set_status
         def flaky(r, s, b):
-            if r == "R1": raise RuntimeError("boom")
+            if r == "R1":
+                raise RuntimeError("boom")
             orig(r, s, b)
         p.set_status = flaky
         eng.run_once()
@@ -159,16 +211,22 @@ def test_steps_and_throttle():
         hc, p, eng = make(tmp, "import_all")
         eng.config["common"]["progress_step_pages"] = 10
         hc.lib[1] = Book(1, "A", status="reading", pages=5, total_pages=300)
-        eng.run_once(); p.calls.clear()
-        hc.lib[1].pages = 9; eng.run_once(); assert p.calls == []      # < 10 pages
-        hc.lib[1].pages = 16; eng.run_once(); assert p.calls == [("progress", "R1", 16, 300)]
+        eng.run_once()
+        p.calls.clear()
+        hc.lib[1].pages = 9
+        eng.run_once()
+        assert p.calls == []  # < 10 pages
+        hc.lib[1].pages = 16
+        eng.run_once()
+        assert p.calls == [("progress", "R1", 16, 300)]
 
 
 def test_import_all_and_want_filter():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
         eng.config["common"]["sync_want_to_read"] = False
-        hc.lib[1] = Book(1, "A", status="want"); hc.lib[2] = Book(2, "B", status="read", rating=5)
+        hc.lib[1] = Book(1, "A", status="want")
+        hc.lib[2] = Book(2, "B", status="read", rating=5)
         eng.run_once()
         assert p.calls == [("status", "R2", "read"), ("rating", "R2", 5)]
 
@@ -178,7 +236,8 @@ def test_new_service_gets_own_baseline():
         hc, p, eng = make(tmp)
         hc.lib[1] = Book(1, "A", status="reading", pages=3)
         eng.run_once()
-        q = Fake(eng.config, eng.log); q.key = "storygraph"
+        q = Fake(eng.config, eng.log)
+        q.key = "storygraph"
         eng.config["storygraph"]["enabled"] = True
         eng.providers.append(q)
         eng.run_once()
@@ -190,21 +249,29 @@ def test_dry_run_changes_nothing():
         hc, p, eng = make(tmp, "import_all", dry=True)
         hc.lib[1] = Book(1, "A", status="read", rating=4)
         eng.run_once()
-        assert p.calls == [] and eng.state.get("baselined:goodreads") is None and eng.state.link(1, "goodreads")["remote_id"] is None
+        assert (p.calls == [] and eng.state.get("baselined:goodreads") is None
+                and eng.state.link(1, "goodreads")["remote_id"] is None)
 
 
 def test_link_is_remembered_and_unmatched_is_throttled():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
         hc.lib[1] = Book(1, "A", status="reading", pages=3, total_pages=10)
-        eng.run_once(); hc.lib[1].pages = 5; eng.run_once()
+        eng.run_once()
+        hc.lib[1].pages = 5
+        eng.run_once()
         assert p.finds == 1 and eng.state.link(1, "goodreads")["remote_pages"] == 300
         p.find = lambda b, i=True, t=True: None
-        hc.lib[2] = Book(2, "B", status="read"); n = {"c": 0}
+        hc.lib[2] = Book(2, "B", status="read")
+        n = {"c": 0}
         orig = p.find
-        def counting(b, i=True, t=True): n["c"] += 1; return None
+        def counting(b, i=True, t=True):
+            n["c"] += 1
+            return None
         p.find = counting
-        eng.run_once(); eng.run_once(); assert n["c"] == 1
+        eng.run_once()
+        eng.run_once()
+        assert n["c"] == 1
 
 
 def test_status_only_provider_gets_no_progress():
@@ -212,7 +279,9 @@ def test_status_only_provider_gets_no_progress():
         hc, p, eng = make(tmp, "import_all")
         p.tracks_progress = False
         hc.lib[1] = Book(1, "A", status="reading", pages=5, total_pages=100)
-        eng.run_once(); hc.lib[1].pages = 50; eng.run_once()
+        eng.run_once()
+        hc.lib[1].pages = 50
+        eng.run_once()
         assert p.calls == [("status", "R1", "reading")]
         assert p.state is eng.state                      # providers can persist what they learn
 
@@ -224,7 +293,8 @@ def test_stuck_service_does_not_block_the_others():
     from heliograph.engine import Busy
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
-        q = Fake(eng.config, eng.log); q.key, q.label = "storygraph", "StoryGraph"
+        q = Fake(eng.config, eng.log)
+        q.key, q.label = "storygraph", "StoryGraph"
         eng.config["storygraph"]["enabled"] = True
         eng.providers.append(q)
         hc.lib[1] = Book(1, "A", status="read")
@@ -233,9 +303,12 @@ def test_stuck_service_does_not_block_the_others():
         def stuck():                                     # e.g. an import waiting on the cookie refresher
             with eng.busy("goodreads", timeout=1, why="the import"):
                 p.waiting_on = "waiting for the cookie refresher"
-                held.set(); release.wait(10)
+                held.set()
+                release.wait(10)
                 p.waiting_on = None
-        t = threading.Thread(target=stuck); t.start(); held.wait(5)
+        t = threading.Thread(target=stuck)
+        t.start()
+        held.wait(5)
         old_wait, engine_mod.CYCLE_WAIT = engine_mod.CYCLE_WAIT, 0.2
         try:
             with eng.busy("storygraph", timeout=0.5):    # other services are free
@@ -250,7 +323,8 @@ def test_stuck_service_does_not_block_the_others():
             assert eng.state.get("baselined:goodreads") is None   # not marked done, so Goodreads catches up later
         finally:
             engine_mod.CYCLE_WAIT = old_wait
-            release.set(); t.join()
+            release.set()
+            t.join()
         eng.run_once()
         assert p.calls == [("status", "R1", "read")]
 
@@ -260,8 +334,10 @@ def test_editions_check_and_fix():
     from heliograph.providers.base import Match
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
-        q = Fake(eng.config, eng.log); q.key, q.label = "storygraph", "StoryGraph"
-        eng.config["storygraph"]["enabled"] = True; eng.providers.append(q)
+        q = Fake(eng.config, eng.log)
+        q.key, q.label = "storygraph", "StoryGraph"
+        eng.config["storygraph"]["enabled"] = True
+        eng.providers.append(q)
         hc.lib[1] = Book(1, "Dune", authors=["Frank Herbert"], status="read")
         hc.lib[2] = Book(2, "Fine", authors=["X"], status="read")
         eng.run_once()                                               # links R1 / R2 on both services
@@ -279,18 +355,22 @@ def test_editions_check_and_fix():
         def run(fix):
             eng.start_edition_check(fix)
             for _ in range(200):
-                if not eng.ed_job["running"]: break
+                if not eng.ed_job["running"]:
+                    break
                 _t.sleep(0.02)
             return eng.ed_job
-        p.calls.clear(); q.calls.clear()
+        p.calls.clear()
+        q.calls.clear()
         job = run(False)                                             # preview: nothing changes
         assert job["total"] == 4 and len(job["items"]) == 2 and moved == [] and p.calls == [] and q.calls == []
-        assert {(i["service"], i["new"], i["moves_entry"]) for i in job["items"]} == {("goodreads", "EN1", False), ("storygraph", "EN1", True)}
+        assert {(i["service"], i["new"], i["moves_entry"])
+                for i in job["items"]} == {("goodreads", "EN1", False), ("storygraph", "EN1", True)}
         assert eng.state.link(1, "storygraph")["remote_id"] == "R1"
         job = run(True)
         assert moved == [("R1", "EN1")] and q.calls == []            # entry moved, nothing re-sent on StoryGraph
         assert p.calls == [("status", "EN1", "read")]                 # Goodreads: status sent to the new edition
-        assert eng.state.link(1, "storygraph")["remote_id"] == "EN1" and eng.state.link(1, "goodreads")["remote_id"] == "EN1"
+        assert (eng.state.link(1, "storygraph")["remote_id"] == "EN1"
+                and eng.state.link(1, "goodreads")["remote_id"] == "EN1")
         assert all(i["result"].startswith("fixed") for i in job["items"])
         assert len(run(False)["items"]) == 0                         # all fine now
 
@@ -309,14 +389,16 @@ def test_editions_check_counts_errors_apart_and_leaves_a_failing_service():
         p.check_edition, p.CHECKS_EDITIONS = check, True
         eng.start_edition_check(False)
         for _ in range(200):
-            if not eng.ed_job["running"]: break
+            if not eng.ed_job["running"]:
+                break
             _t.sleep(0.02)
         job = eng.ed_job
         assert len(calls) == 3                                       # stopped asking after three failures in a row
         assert job["done"] == job["total"] == 6
         assert job["unchecked"] == {"Fake": 6}
         assert all(i["error"] for i in job["items"]) and len(job["items"]) == 3
-        assert job["message"].startswith("Done: every checked edition is fine") and "Fake: 6 not checked" in job["message"]
+        assert (job["message"].startswith("Done: every checked edition is fine")
+                and "Fake: 6 not checked" in job["message"])
 
 
 def test_link_everything_links_recorded_books_and_sends_nothing():
@@ -332,7 +414,8 @@ def test_link_everything_links_recorded_books_and_sends_nothing():
         p.find = lambda b, i=True, t=True: Match("R" + str(b.ub_id), 300) if b.ub_id != 3 else None
         eng.start_link_all()
         for _ in range(200):
-            if not eng.link_job["running"]: break
+            if not eng.link_job["running"]:
+                break
             _t.sleep(0.02)
         job = eng.link_job
         assert eng.state.link(1, "goodreads")["remote_id"] == "S1"            # from your shelf
@@ -345,10 +428,14 @@ def test_link_everything_links_recorded_books_and_sends_nothing():
 def test_books_removed_from_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, "import_all")
-        p.CAN_REMOVE = True; removed = []; fail = {"on": False}
+        p.CAN_REMOVE = True
+        removed = []
+        fail = {"on": False}
         def rm(rid):
-            if fail["on"]: raise RuntimeError("site down")
-            removed.append(rid); return True
+            if fail["on"]:
+                raise RuntimeError("site down")
+            removed.append(rid)
+            return True
         p.remove_book = rm
         p.find = lambda b, i=True, t=True: Match("SHARED" if b.ub_id in (3, 4) else "R" + str(b.ub_id), 300)
         lib = {1: Book(1, "Want", status="want"), 2: Book(2, "Read", status="read"), 3: Book(3, "Vol 1", status="want"),
@@ -357,7 +444,8 @@ def test_books_removed_from_hardcover():
         eng.run_once()
         assert eng.state.link(3, "goodreads")["remote_id"] == "SHARED"
 
-        for k in (1, 2, 3): hc.lib.pop(k)                         # removed from Hardcover
+        for k in (1, 2, 3):
+            hc.lib.pop(k)  # removed from Hardcover
         eng.config["common"]["remove_from_services"] = "off"
         eng.check_removed(force=True)
         assert removed == [] and eng.state.get_book(1) is not None  # off: untouched, so turning it on later still works
@@ -370,22 +458,32 @@ def test_books_removed_from_hardcover():
         assert removed == ["R1"]                                    # want only; the read book and the shared entry stay
         assert all(eng.state.get_book(k) is None for k in (1, 2, 3)) and eng.state.get_book(4) is not None
 
-        hc.lib.update({k: lib[k] for k in (1, 2)}); eng.run_once(); removed.clear()
+        hc.lib.update({k: lib[k] for k in (1, 2)})
+        eng.run_once()
+        removed.clear()
         eng.config["common"]["remove_from_services"] = "all"
-        for k in (1, 2): hc.lib.pop(k)
+        for k in (1, 2):
+            hc.lib.pop(k)
         eng.check_removed(force=True)
         assert sorted(removed) == ["R1", "R2"]
 
         # many gone at once: nothing happens until you confirm
-        for i in range(10, 17): hc.lib[i] = Book(i, f"B{i}", status="want")
-        eng.run_once(); removed.clear()
-        saved = dict(hc.lib); hc.lib.clear(); hc.lib[4] = saved[4]
+        for i in range(10, 17):
+            hc.lib[i] = Book(i, f"B{i}", status="want")
+        eng.run_once()
+        removed.clear()
+        saved = dict(hc.lib)
+        hc.lib.clear()
+        hc.lib[4] = saved[4]
         eng.check_removed(force=True)
-        assert removed == [] and len(eng.pending_removals()["books"]) == 7, (removed, eng.pending_removals(), eng.state.get("removal_pending"))
+        assert (removed == []
+                and len(eng.pending_removals()["books"]) == 7), (removed, eng.pending_removals(),
+                                                                 eng.state.get("removal_pending"))
         assert eng.resolve_removals(remove=True)["removed"] == 7 and len(removed) == 7
         assert eng.pending_removals()["books"] == [] and eng.state.get_book(10) is None
 
-        hc.lib.clear(); removed.clear()                             # Hardcover returns nothing: never "all removed"
+        hc.lib.clear()
+        removed.clear()  # Hardcover returns nothing: never "all removed"
         eng.check_removed(force=True)
         assert removed == [] and eng.state.get_book(4) is not None
 
@@ -393,28 +491,38 @@ def test_books_removed_from_hardcover():
 def test_profile_links_are_refreshed_weekly():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
-        p.HOME = "https://www.goodreads.com/"; asked = []
+        p.HOME = "https://www.goodreads.com/"
+        asked = []
         p.profile_url = lambda: asked.append(1) or "https://www.goodreads.com/user/show/9"
         eng.run_once()
         assert asked == [1] and p.home_url() == "https://www.goodreads.com/user/show/9"
-        eng.run_once(); assert asked == [1]                          # not again for a week
+        eng.run_once()
+        assert asked == [1]  # not again for a week
         p.profile_url = lambda: "https://elsewhere.example/me"
         eng.refresh_profile_links(force=True)
         assert p.home_url() == "https://www.goodreads.com/user/show/9"        # a link off the service's site is ignored
         eng.config["goodreads"]["home_url"] = "https://www.goodreads.com/mine"
         p.profile_url = lambda: asked.append(2)
-        eng.refresh_profile_links(force=True); assert 2 not in asked and p.home_url().endswith("/mine")   # yours wins
+        eng.refresh_profile_links(force=True)
+        assert 2 not in asked and p.home_url().endswith("/mine")  # yours wins
         eng.config["goodreads"]["home_url"] = ""
         p.profile_url = lambda: (_ for _ in ()).throw(RuntimeError("down"))
-        eng.refresh_profile_links(force=True); assert p.home_url().endswith("/user/show/9")              # failure keeps it
+        eng.refresh_profile_links(force=True)
+        assert p.home_url().endswith("/user/show/9")  # failure keeps it
 
 
 def test_reviews():
     class Reviews(Fake):
         supports_reviews = True
-        def __init__(self, cfg, log): super().__init__(cfg, log); self.there = {}
-        def get_review(self, r, b): return self.there.get(r)
-        def set_review(self, r, text, sp, b): self._maybe(); self.there[r] = text; self.calls.append(("review", r, text, sp))
+        def __init__(self, cfg, log):
+            super().__init__(cfg, log)
+            self.there = {}
+        def get_review(self, r, b):
+            return self.there.get(r)
+        def set_review(self, r, text, sp, b):
+            self._maybe()
+            self.there[r] = text
+            self.calls.append(("review", r, text, sp))
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg = Config(os.path.join(tmp, "c.json"))
@@ -437,7 +545,8 @@ def test_reviews():
         assert eng.state.link(2, "goodreads")["review"].startswith("kept:")    # your own review there: left alone
         assert eng.state.link(3, "goodreads")["review"] == eng.review_sig(hc.lib[3])   # already there: nothing sent
         assert eng.state.get("reviews_caught_up") == "1"
-        p.calls.clear(); eng.run_once()
+        p.calls.clear()
+        eng.run_once()
         assert p.calls == []                                  # nothing changed: nothing sent, nothing re-checked
         hc.lib[1].review, hc.lib[1].review_spoilers = "Loved it. Edited.", True
         eng.run_once()
@@ -475,12 +584,15 @@ def test_audiobook_progress_is_sent_as_percent():
         hc, p, eng = make(tmp)
         hc.lib[1] = Book(1, "Listen", status="reading", audio=True, seconds=0, total_seconds=36000)
         eng.run_once()                                         # baseline
-        hc.lib[1].seconds = 9000; eng.run_once()               # 25% in, even in pages mode
+        hc.lib[1].seconds = 9000
+        eng.run_once()  # 25% in, even in pages mode
         assert p.calls == [("progress", "R1", 25, 300)]
         p.calls.clear()
-        hc.lib[1].seconds = 9100; eng.run_once()               # still 25%: below the 1% step
+        hc.lib[1].seconds = 9100
+        eng.run_once()  # still 25%: below the 1% step
         assert p.calls == []
-        hc.lib[1].seconds = 18000; eng.run_once()
+        hc.lib[1].seconds = 18000
+        eng.run_once()
         assert p.calls == [("progress", "R1", 50, 300)]
         assert eng.state.get_book(1).seconds == 18000
 
@@ -516,8 +628,10 @@ def test_a_second_copy_is_not_added_when_you_already_have_the_book():
         r = eng.push_now(5, "goodreads")                                       # Push now after being told: add it
         assert ("status", "R-other", "read") in p.calls and r["error"] is None, (p.calls, r)
         assert eng.state.link(5, "goodreads")["suggest"] is None
-        p.calls.clear(); mine.add("R-other")                                   # on your shelves: no question asked
-        hc.lib[5].status = "reading"; eng.run_once()
+        p.calls.clear()
+        mine.add("R-other")  # on your shelves: no question asked
+        hc.lib[5].status = "reading"
+        eng.run_once()
         assert ("status", "R-other", "reading") in p.calls, p.calls
 
 
@@ -527,34 +641,55 @@ def test_dates_changed_later_and_a_rating_taken_off():
         cleared = []
         p.clear_rating = lambda r, b: cleared.append(r) or True
         hc.lib[1] = Book(1, "Old", status="read", rating=4.0, finished_on="2025-03-02", started_on="2025-02-01")
-        eng.run_once(); assert p.calls == []                                   # baseline: its dates count as sent
+        eng.run_once()
+        assert p.calls == []  # baseline: its dates count as sent
         assert eng.state.link(1, "goodreads")["dates"] == "2025-02-01|2025-03-02"
         hc.lib[2] = Book(2, "New", status="read", rating=5.0, finished_on="2026-01-10")
         eng.run_once()
         assert p.calls == [("status", "R2", "read"), ("rating", "R2", 5.0)]
         assert eng.state.link(2, "goodreads")["dates"] == "|2026-01-10"
-        p.calls.clear(); eng.run_once(); assert p.calls == []
-        hc.lib[2].started_on = "2026-01-02"; eng.run_once()                    # a start date added on Hardcover later
-        assert p.calls == [("status", "R2", "read")], p.calls                  # the status goes again: it carries the dates
-        p.calls.clear(); eng.run_once(); assert p.calls == []
-        hc.lib[2].started_on = "2026-02-02"; eng.run_once()                    # a start after the finish isn't one
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []
+        hc.lib[2].started_on = "2026-01-02"
+        eng.run_once()  # a start date added on Hardcover later
+        # the status goes again: it carries the dates
+        assert p.calls == [("status", "R2", "read")], p.calls
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []
+        hc.lib[2].started_on = "2026-02-02"
+        eng.run_once()  # a start after the finish isn't one
         assert p.calls == [("status", "R2", "read")] and eng.state.link(2, "goodreads")["dates"] == "|2026-01-10"
         p.calls.clear()
-        hc.lib[2].finished_on = None; eng.run_once(); assert p.calls == []     # no finish date: nothing to send
-        hc.lib[2].finished_on = "2026-01-10"; hc.lib[2].started_on = None
-        hc.lib[2].rating = None; eng.run_once()                                # the rating taken off on Hardcover
+        hc.lib[2].finished_on = None
+        eng.run_once()
+        assert p.calls == []  # no finish date: nothing to send
+        hc.lib[2].finished_on = "2026-01-10"
+        hc.lib[2].started_on = None
+        hc.lib[2].rating = None
+        eng.run_once()  # the rating taken off on Hardcover
         assert p.calls == [] and cleared == ["R2"]
         assert eng.state.link(2, "goodreads")["rating"] is None
-        eng.run_once(); assert cleared == ["R2"]                               # once
-        hc.lib[2].rating = 3.0; eng.run_once(); assert p.calls == [("rating", "R2", 3.0)]
-        p.calls.clear(); del p.clear_rating                                    # a service that can't remove one: a warning, once
+        eng.run_once()
+        assert cleared == ["R2"]  # once
+        hc.lib[2].rating = 3.0
+        eng.run_once()
+        assert p.calls == [("rating", "R2", 3.0)]
+        p.calls.clear()
+        del p.clear_rating  # a service that can't remove one: a warning, once
         logs = []
-        h = logging.Handler(); h.emit = lambda r: logs.append(r.getMessage()); eng.log.addHandler(h)
-        hc.lib[2].rating = None; eng.run_once(); eng.run_once()
+        h = logging.Handler()
+        h.emit = lambda r: logs.append(r.getMessage())
+        eng.log.addHandler(h)
+        hc.lib[2].rating = None
+        eng.run_once()
+        eng.run_once()
         eng.log.removeHandler(h)
         assert p.calls == [] and sum("remove it there yourself" in m for m in logs) == 1, logs
         # a links row from before dates were remembered: recorded, not re-sent
-        eng.state.save_link(1, "goodreads", dates=None); eng.run_once()
+        eng.state.save_link(1, "goodreads", dates=None)
+        eng.run_once()
         assert p.calls == [] and eng.state.link(1, "goodreads")["dates"] == "2025-02-01|2025-03-02"
 
 
@@ -564,18 +699,26 @@ def test_date_edits_are_found_without_the_book_counting_as_updated():
         eng.run_once()                                                         # baseline of an empty library
         hc.lib[1] = Book(1, "Old", status="read", finished_on="2025-03-02")
         hc.lib[2] = Book(2, "Other", status="read", finished_on="2025-04-02")
-        eng.run_once(); assert [c[1] for c in p.calls] == ["R1", "R2"]
+        eng.run_once()
+        assert [c[1] for c in p.calls] == ["R1", "R2"]
         p.calls.clear()
         hc.fetch_updated_since = lambda ts: []                                 # Hardcover: nothing changed
         hc.lib[1].finished_on = "2025-03-03"
-        eng.run_once(); assert p.calls == []                                   # looked at within the hour: not yet
-        eng.state.set("dates_checked", "0"); eng.run_once()
+        eng.run_once()
+        assert p.calls == []  # looked at within the hour: not yet
+        eng.state.set("dates_checked", "0")
+        eng.run_once()
         assert p.calls == [("status", "R1", "read")], p.calls                  # only the book whose dates differ
         assert eng.state.link(1, "goodreads")["dates"] == "|2025-03-03"
-        p.calls.clear(); eng.state.set("dates_checked", "0"); eng.run_once(); assert p.calls == []
-        eng.state.save_link(2, "goodreads", dates=None)                        # never recorded: what's there counts as sent
+        p.calls.clear()
+        eng.state.set("dates_checked", "0")
+        eng.run_once()
+        assert p.calls == []
+        # never recorded: what's there counts as sent
+        eng.state.save_link(2, "goodreads", dates=None)
         hc.lib[2].finished_on = "2025-04-09"
-        eng.state.set("dates_checked", "0"); eng.run_once()
+        eng.state.set("dates_checked", "0")
+        eng.run_once()
         assert p.calls == [] and eng.state.link(2, "goodreads")["dates"] == "|2025-04-09"
 
 
@@ -591,20 +734,29 @@ def test_a_book_marked_read_waits_and_a_slip_never_goes_out():
         changed = {1, 2}
         hc.lib[1].status, hc.lib[1].rating = "read", 0.5                       # the slip
         hc.lib[2].status, hc.lib[2].rating = "read", 4.0                       # really finished
-        eng.run_once(); assert p.calls == []                                   # both wait
+        eng.run_once()
+        assert p.calls == []  # both wait
         changed = set()                                                        # Hardcover's window has moved on
         hc.lib[1].status, hc.lib[1].rating = "reading", None                   # put back within the wait
-        eng.run_once(); assert p.calls == []
+        eng.run_once()
+        assert p.calls == []
         waits = eng._waiting_reads()
         assert "1" not in waits and "2" in waits                               # the slip is forgotten
-        waits["2"] -= 11 * 60; eng.state.set("read_waits", __import__("json").dumps(waits))
-        eng.run_once()                                                         # the wait is over: it goes, found again by itself
+        waits["2"] -= 11 * 60
+        eng.state.set("read_waits", __import__("json").dumps(waits))
+        # the wait is over: it goes, found again by itself
+        eng.run_once()
         assert p.calls == [("status", "R2", "read"), ("rating", "R2", 4.0)], p.calls
         assert eng._waiting_reads() == {}
-        p.calls.clear(); eng.run_once(); assert p.calls == []
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []
         assert eng.push_now(1, "goodreads")["pushed"] >= 1 and p.calls        # Push now never waits
-        p.calls.clear(); eng.config["common"]["read_wait_minutes"] = 0         # 0: at once
-        changed = {1}; hc.lib[1].status = "read"; eng.run_once()
+        p.calls.clear()
+        eng.config["common"]["read_wait_minutes"] = 0  # 0: at once
+        changed = {1}
+        hc.lib[1].status = "read"
+        eng.run_once()
         assert ("status", "R1", "read") in p.calls or p.calls == [], p.calls
 
 
@@ -616,30 +768,37 @@ def test_health_check_finds_and_fixes():
         p.clear_rating = lambda r, b: held[r].update(rating=None) or True
         orig_status, orig_rating = p.set_status, p.set_rating
         def set_status(r, s, b):
-            orig_status(r, s, b); held[r].update(status=s, finished_dates={b.finished_on} if b.finished_on else set(),
-                                                 started_dates={b.started_on} if b.started_on else set())
-        def set_rating(r, v, b): orig_rating(r, v, b); held[r]["rating"] = v
+            orig_status(r, s, b)
+            held[r].update(status=s, finished_dates={b.finished_on} if b.finished_on else set(),
+                           started_dates={b.started_on} if b.started_on else set())
+        def set_rating(r, v, b):
+            orig_rating(r, v, b)
+            held[r]["rating"] = v
         p.set_status, p.set_rating = set_status, set_rating
         hc.lib[1] = Book(1, "Right", status="read", rating=4.0, finished_on="2025-03-02", started_on="2025-02-01")
         hc.lib[2] = Book(2, "Dates", status="read", rating=5.0, finished_on="2025-05-05", started_on="2025-05-01")
         hc.lib[3] = Book(3, "Rated by mistake", status="reading", pages=10, total_pages=100)
         hc.lib[4] = Book(4, "Wrong shelf", status="read", rating=3.0)
         hc.lib[5] = Book(5, "Extra date", status="read", rating=2.0)
-        eng.run_once(); p.calls.clear()
-        k = lambda s, r, f=(), st=(), ks=("rating", "finished_on", "started_on"): {"status": s, "rating": r, "finished_dates": set(f),
-                                                                                   "started_dates": set(st), "known": set(ks)}
+        eng.run_once()
+        p.calls.clear()
+        def k(s, r, f=(), st=(), ks=("rating", "finished_on", "started_on")):
+            return {"status": s, "rating": r, "finished_dates": set(f), "started_dates": set(st), "known": set(ks)}
         held.update(R1=k("read", 4.0, ["2025-03-02"], ["2025-02-01"]), R2=k("read", 5.0, ["2025-05-06"], []),
                     R3=k("reading", 0.5), R4=k("reading", None), R5=k("read", 2.0, ["0025-01-09"]))
-        ahead = []; p.prefetch_read_states = lambda: ahead.append(1)
+        ahead = []
+        p.prefetch_read_states = lambda: ahead.append(1)
         eng.start_health_check()
-        while eng.health_job["running"]: time.sleep(0.05)
+        while eng.health_job["running"]:
+            time.sleep(0.05)
         assert ahead == [1]                                                    # shelves read once, up front
         got = {i["id"]: [(x["what"], x["fix"]) for x in i["issues"]] for i in eng.health_job["items"]}
         assert got == {2: [("finish date", "push"), ("start date", "push")], 3: [("rating", "clear")],
                        4: [("status", "push")], 5: [("finish date", None)]}, got
         assert p.calls == []                                                   # a check writes nothing
         eng.fix_health([f"{n}:goodreads" for n in (2, 3, 4, 5)])
-        while eng.health_job["running"]: time.sleep(0.05)
+        while eng.health_job["running"]:
+            time.sleep(0.05)
         res = {i["id"]: i["result"] for i in eng.health_job["items"]}
         assert res[2].startswith("✓") and res[3].startswith("✓") and res[4].startswith("✓"), res
         assert res.get(5, "") == ""                                            # nothing to send: never touched
@@ -652,22 +811,43 @@ def test_start_date_of_a_read_in_progress_follows_hardcover():
         p.sends_reading_start = True
         eng.run_once()
         hc.lib[1] = Book(1, "Well", status="reading", pages=10, total_pages=100, reading_since="2026-08-30")
-        eng.run_once(); assert p.calls[0] == ("status", "R1", "reading")
+        eng.run_once()
+        assert p.calls[0] == ("status", "R1", "reading")
         assert eng.state.link(1, "goodreads")["dates"] == "2026-08-30|"
-        p.calls.clear(); eng.run_once(); assert p.calls == []
-        hc.lib[1].reading_since = "2026-10-18"; eng.run_once()                 # corrected on Hardcover later
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []
+        hc.lib[1].reading_since = "2026-10-18"
+        eng.run_once()  # corrected on Hardcover later
         assert p.calls == [("status", "R1", "reading")], p.calls
-        p.calls.clear(); eng.run_once(); assert p.calls == []
-        p.sends_reading_start = False                                          # a service that can't take it: left alone
-        hc.lib[1].reading_since = "2026-10-19"; eng.run_once(); assert p.calls == []
-        issues = eng.health_issues(hc.lib[1], p, {"status": "reading", "reading_since": "2026-10-18", "known": {"reading_since"}})
+        p.calls.clear()
+        eng.run_once()
+        assert p.calls == []
+        # a service that can't take it: left alone
+        p.sends_reading_start = False
+        hc.lib[1].reading_since = "2026-10-19"
+        eng.run_once()
+        assert p.calls == []
+        issues = eng.health_issues(hc.lib[1], p,
+                                   {"status": "reading", "reading_since": "2026-10-18", "known": {"reading_since"}})
         assert issues == [{"what": "start date", "hc": "2026-10-19", "there": "2026-10-18", "fix": "push"}]
 
 
 if __name__ == "__main__":
-    for t in (test_start_date_of_a_read_in_progress_follows_hardcover, test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes, test_dates_changed_later_and_a_rating_taken_off, test_date_edits_are_found_without_the_book_counting_as_updated, test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
+    for t in (test_start_date_of_a_read_in_progress_follows_hardcover,
+              test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
+              test_dates_changed_later_and_a_rating_taken_off,
+              test_date_edits_are_found_without_the_book_counting_as_updated,
+              test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews,
+              test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow,
+              test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed,
+              test_switching_between_pages_and_audio_compares_like_with_like,
+              test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
               test_steps_and_throttle, test_import_all_and_want_filter, test_new_service_gets_own_baseline,
-              test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled, test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
-              test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service, test_link_everything_links_recorded_books_and_sends_nothing, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):
+              test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled,
+              test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
+              test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service,
+              test_link_everything_links_recorded_books_and_sends_nothing, test_books_removed_from_hardcover,
+              test_profile_links_are_refreshed_weekly, test_parse):
         t()
     print("engine tests passed")

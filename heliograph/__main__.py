@@ -1,4 +1,10 @@
-import argparse, json, logging, signal, sys, threading, time
+import argparse
+import json
+import logging
+import signal
+import sys
+import threading
+import time
 from logging.handlers import RotatingFileHandler
 from .config import Config, ConfigError, LOG_PATH, APP_DIR, HEARTBEAT_PATH
 from .hub import Hub, OWNER, default_factory
@@ -7,7 +13,8 @@ from .providers import build
 
 def setup_logging(cfg):
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
-    handlers = [logging.StreamHandler(sys.stdout), RotatingFileHandler(LOG_PATH, maxBytes=2_000_000, backupCount=3, encoding="utf-8")]
+    handlers = [logging.StreamHandler(sys.stdout),
+                RotatingFileHandler(LOG_PATH, maxBytes=2_000_000, backupCount=3, encoding="utf-8")]
     for h in handlers:
         h.setFormatter(fmt)
     log = logging.getLogger("heliograph")
@@ -33,13 +40,15 @@ def check(cfg, log):
         HardcoverClient(cfg["hardcover"]["token"]).user_id
         log.info("Hardcover token OK")
     except Exception as e:
-        log.error("Hardcover: %s", e); ok = False
+        log.error("Hardcover: %s", e)
+        ok = False
     for p in build(cfg, log):
         if p.enabled:
             try:
                 log.info(p.check_auth())
             except Exception as e:
-                log.error("%s: %s", p.label, e); ok = False
+                log.error("%s: %s", p.label, e)
+                ok = False
     return 0 if ok else 1
 
 
@@ -54,10 +63,12 @@ def inspect(cfg, log):
     except Exception:       # progress_seconds may not exist on this schema
         rows = hc._q(base % "id progress_pages started_at finished_at edition_id", {"uid": hc.user_id})
     for ub in rows["user_books"]:
-        print(f"\n'{ub['book']['title']}'  book pages={ub['book']['pages']}  user_book {ub['id']}  updated {ub['updated_at']}")
+        print(f"\n'{ub['book']['title']}'  book pages={ub['book']['pages']}  user_book {ub['id']}  "
+              f"updated {ub['updated_at']}")
         for r in ub["user_book_reads"]:
             print("   read:", json.dumps(r))
-    print(f"\n{len(rows['user_books'])} currently-reading book(s). Only progress_pages is synced (null there = no progress to send).")
+    print(f"\n{len(rows['user_books'])} currently-reading book(s). "
+          "Only progress_pages is synced (null there = no progress to send).")
 
 
 def pick_user(hub, wanted):
@@ -76,14 +87,20 @@ def pick_user(hub, wanted):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="heliograph", description="Hardcover -> Goodreads/StoryGraph/Fable/Pagebound sync")
+    ap = argparse.ArgumentParser(prog="heliograph",
+                                 description="Hardcover -> Goodreads/StoryGraph/Fable/Pagebound sync")
     ap.add_argument("--once", action="store_true", help="run a single sync cycle and exit")
     ap.add_argument("--dry-run", action="store_true", help="with --once: log what would be pushed, change nothing")
-    ap.add_argument("--check", action="store_true", help="test the Hardcover token and every enabled service, then exit")
-    ap.add_argument("--inspect", action="store_true", help="show raw Hardcover progress data for your Currently Reading books")
-    ap.add_argument("--gen-key", action="store_true", help="print a new encryption key (save it as the heliograph_key Docker secret)")
-    ap.add_argument("--encrypt", action="store_true", help="read a value (prompted, hidden) and print an enc:v1:... token for compose/env use")
-    ap.add_argument("--hash-password", action="store_true", help="read a web UI password (prompted, hidden) and print its hash")
+    ap.add_argument("--check", action="store_true",
+                    help="test the Hardcover token and every enabled service, then exit")
+    ap.add_argument("--inspect", action="store_true",
+                    help="show raw Hardcover progress data for your Currently Reading books")
+    ap.add_argument("--gen-key", action="store_true",
+                    help="print a new encryption key (save it as the heliograph_key Docker secret)")
+    ap.add_argument("--encrypt", action="store_true",
+                    help="read a value (prompted, hidden) and print an enc:v1:... token for compose/env use")
+    ap.add_argument("--hash-password", action="store_true",
+                    help="read a web UI password (prompted, hidden) and print its hash")
     ap.add_argument("--init", action="store_true", help="write a default config.json and exit")
     ap.add_argument("--healthcheck", action="store_true", help="exit 0 if the loop has completed a cycle recently")
     ap.add_argument("--user", help="with --check / --once / --inspect: which user (default: the admin)")
@@ -94,13 +111,15 @@ def main():
         sys.exit(healthcheck())
     if a.gen_key:
         from .crypto import generate_key
-        print(generate_key()); return
+        print(generate_key())
+        return
     if a.encrypt or a.hash_password:
         import getpass
         from .crypto import Crypto, CryptoError, hash_password
         value = getpass.getpass("Value (input hidden): ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\r\n")
         if a.hash_password:
-            print(hash_password(value)); return
+            print(hash_password(value))
+            return
         try:
             print(Crypto().encrypt(value))
         except CryptoError as e:
@@ -115,7 +134,8 @@ def main():
         acc, name = Accounts(APP_DIR / "users.json"), a.reset_user.strip().lower()
         if not acc.exists(name):
             sys.exit(f"No account '{name}'. Accounts: {', '.join(u['name'] for u in acc.users()) or 'none yet'}")
-        pw = getpass.getpass("New password (input hidden): ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\r\n")
+        pw = (getpass.getpass("New password (input hidden): ") if sys.stdin.isatty()
+              else sys.stdin.readline().rstrip("\r\n"))
         try:
             acc.set_password(name, pw)
         except AccountError as e:
@@ -123,7 +143,8 @@ def main():
         print(f"Password changed for '{name}'; their other sessions were signed out. Restart the container to apply.")
         return
     try:
-        server = Config(APP_DIR / "server.json")        # server-wide settings (web port, allowed hosts) from env/defaults
+        # server-wide settings (web port, allowed hosts) from env/defaults
+        server = Config(APP_DIR / "server.json")
     except ConfigError as e:
         sys.exit(f"Config error: {e}")
     log = setup_logging(server)

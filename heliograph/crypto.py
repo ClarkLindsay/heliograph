@@ -4,7 +4,10 @@ Hashing can't be used for cookies/passwords/tokens: the app has to send the real
 them with a key that lives OUTSIDE the data volume and the compose file (a Docker secret / key file) is the useful
 protection: a leaked compose file, config.json or volume backup is then unreadable without the key.
 """
-import base64, hashlib, hmac, os
+import base64
+import hashlib
+import hmac
+import os
 from pathlib import Path
 
 PREFIX = "enc:v1:"
@@ -33,13 +36,14 @@ def _fernet_key(raw: str) -> bytes:
     raw = raw.strip()
     if _is_fernet_key(raw):
         return raw.encode()                                  # a proper Fernet key from --gen-key
-    derived = hashlib.pbkdf2_hmac("sha256", raw.encode(), b"hcsync-secrets-v1", 200_000)   # any passphrase works too; salt keeps the pre-rename name: changing it breaks existing passphrase keys
+    # any passphrase works too; salt keeps the pre-rename name: changing it breaks existing passphrase keys
+    derived = hashlib.pbkdf2_hmac("sha256", raw.encode(), b"hcsync-secrets-v1", 200_000)
     return base64.urlsafe_b64encode(derived)
 
 
 def _pick_key(text: str) -> str:
     """If the file picked up extra lines (e.g. compose progress output), use the line that is a valid key."""
-    for line in reversed([l.strip() for l in text.splitlines() if l.strip()]):
+    for line in reversed([row.strip() for row in text.splitlines() if row.strip()]):
         if _is_fernet_key(line):
             return line
     return text.strip()
@@ -57,7 +61,8 @@ def load_key():
         except (OSError, UnicodeDecodeError) as e:
             raise CryptoError(f"Can't read the key file {path}: {e}")
         if not text:
-            raise CryptoError(f"The key file {path} is empty. Create it again with --gen-key (README > Protecting secrets).")
+            raise CryptoError(f"The key file {path} is empty. "
+                              "Create it again with --gen-key (README > Protecting secrets).")
         return _pick_key(text), path
     return None, None
 
@@ -76,8 +81,9 @@ class Crypto:
     def describe(self):
         if self.enabled:
             return f"encryption on (key from {self.source})"
-        return ("encryption off: no key found (looked for HELIOGRAPH_KEY, HELIOGRAPH_KEY_FILE and the heliograph_key Docker secret at "
-                f"{KEY_FILE_DEFAULT}; is the service-level `secrets: - heliograph_key` uncommented?)")
+        return ("encryption off: no key found (looked for HELIOGRAPH_KEY, HELIOGRAPH_KEY_FILE and the heliograph_key "
+                f"Docker secret at {KEY_FILE_DEFAULT}; "
+                "is the service-level `secrets: - heliograph_key` uncommented?)")
 
     @staticmethod
     def is_encrypted(value):

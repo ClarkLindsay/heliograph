@@ -1,4 +1,6 @@
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 from datetime import date
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -7,38 +9,52 @@ from heliograph import wrapped, sharecard
 from test_engine import make
 
 
-def read(title, fin, start=None, rating=None, pages=300, author="A. Writer", audio=False, secs=None, year=2000, bid=None,
+def read(title, fin, start=None, rating=None, pages=300, author="A. Writer", audio=False, secs=None, year=2000,
+         bid=None,
          genres=("Fantasy",), moods=("Adventurous",)):
     return {"started_at": start, "finished_at": fin,
-            "edition": {"pages": None if audio else pages, "audio_seconds": secs, "reading_format_id": 2 if audio else 1,
+            "edition": {"pages": None if audio else pages, "audio_seconds": secs,
+                        "reading_format_id": 2 if audio else 1,
                         "cached_image": {"url": f"https://assets.hardcover.app/{title}.jpg"}},
-            "user_book": {"rating": rating, "book": {"id": bid or hash(title) % 10000, "title": title, "pages": pages, "release_year": year,
+            "user_book": {"rating": rating,
+                          "book": {"id": bid or hash(title) % 10000, "title": title, "pages": pages,
+                                   "release_year": year,
                           "cached_tags": {"Genre": [{"tag": g} for g in genres], "Mood": [{"tag": m} for m in moods]},
                           "contributions": [{"contribution": None, "author": {"name": author}},
                                             {"contribution": "Narrator", "author": {"name": "Voice"}}]}}}
 
 
-ROWS = [read("Dune", "2026-03-02", "2026-02-20", 5, 600, "Frank Herbert", year=1965, genres=("Science fiction", "Classics")),
-        read("Emma", "2026-03-20", "2026-03-18", 4, 400, "Jane Austen", year=1815, genres=("Classics",), moods=("Funny",)),
+ROWS = [read("Dune", "2026-03-02", "2026-02-20", 5, 600, "Frank Herbert", year=1965,
+             genres=("Science fiction", "Classics")),
+        read("Emma", "2026-03-20", "2026-03-18", 4, 400, "Jane Austen", year=1815, genres=("Classics",),
+             moods=("Funny",)),
         read("Dune Messiah", "2026-07-01", None, 4.5, 250, "Frank Herbert", year=1969, genres=("Science fiction",)),
         read("Audio", "2026-11-05", "2026-11-01", None, author="Someone", audio=True, secs=36000),
-        read("Dune", "2026-12-01", "2026-11-28", 5, 600, "Frank Herbert", year=1965, genres=("Science fiction", "Classics")),
+        read("Dune", "2026-12-01", "2026-11-28", 5, 600, "Frank Herbert", year=1965,
+             genres=("Science fiction", "Classics")),
         read("Old", "2025-12-31", "2025-12-01", 3)]
 
 
 def test_summary_of_a_year():
-    rows = ROWS[:]; rows[4]["user_book"]["book"]["id"] = rows[0]["user_book"]["book"]["id"]
+    rows = ROWS[:]
+    rows[4]["user_book"]["book"]["id"] = rows[0]["user_book"]["book"]["id"]
     s = wrapped.summarize(2026, [wrapped.entry(r) for r in rows])
     assert s["books"] == 5 and s["distinct"] == 4 and s["rereads"] == 1             # 2025's read left out
     assert s["pages"] == 600 + 400 + 250 + 600 and s["hours"] == 10 and s["audiobooks"] == 1
-    assert s["months"] == [0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 1] and s["busiest"] == {"month": "March", "books": 2, "tied": ["March"]}
-    assert s["top_author"]["name"] == "Frank Herbert" and s["top_author"]["books"] == 3 and s["authors"] == 3   # narrators aren't authors
+    assert (s["months"] == [0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 1]
+            and s["busiest"] == {"month": "March", "books": 2, "tied": ["March"]})
+    # narrators aren't authors
+    assert s["top_author"]["name"] == "Frank Herbert" and s["top_author"]["books"] == 3 and s["authors"] == 3
     assert s["genres"][0] == {"name": "Science fiction", "books": 3} and s["genres"][1]["name"] == "Classics"
     assert s["moods"][0] == "Adventurous"
-    mine = dict(ROWS[0], user_book=dict(ROWS[0]["user_book"], edition={"cached_image": {"url": "https://assets.hardcover.app/mine.jpg"}}))
-    assert wrapped.entry(mine)["cover"] == "https://assets.hardcover.app/mine.jpg"          # your edition's cover, as on the Books page
+    mine = dict(ROWS[0],
+                user_book=dict(ROWS[0]["user_book"],
+                               edition={"cached_image": {"url": "https://assets.hardcover.app/mine.jpg"}}))
+    # your edition's cover, as on the Books page
+    assert wrapped.entry(mine)["cover"] == "https://assets.hardcover.app/mine.jpg"
     assert wrapped.entry(ROWS[1])["cover"] == "https://assets.hardcover.app/Emma.jpg"       # else the read's edition
-    assert wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg"}, {"tag": "LitRPG"}, {"tag": "space opera"}]}}, "Genre") == ["LitRPG", "Space opera"]
+    assert wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg"}, {"tag": "LitRPG"}, {"tag": "space opera"}]}},
+                         "Genre") == ["LitRPG", "Space opera"]
     assert s["average"] == round((5 + 4 + 4.5 + 5) / 4, 2) and s["five_stars"] == 2
     assert [f["title"] for f in s["favorites"]] == ["Dune", "Dune", "Dune Messiah", "Emma"]
     assert s["longest"]["title"] == "Dune" and s["fastest"]["title"] == "Emma" and s["fastest"]["days"] == 3
@@ -46,7 +62,8 @@ def test_summary_of_a_year():
     assert wrapped.summarize(2024, [wrapped.entry(r) for r in rows])["books"] == 0
     for n in (1, 5, 16, 27, 60, 150):                  # all the covers always fit their space
         cols, rows, cw, ch, gap = sharecard.cover_grid(n, 960, 930)
-        assert cols * rows >= n and rows * ch + (rows - 1) * gap <= 930 and cols * cw + (cols - 1) * gap <= 960, (n, cols, rows, cw)
+        assert (cols * rows >= n and rows * ch + (rows - 1) * gap <= 930
+                and cols * cw + (cols - 1) * gap <= 960), (n, cols, rows, cw)
     assert sharecard.cover_grid(27, 960, 930)[0] == 7
     png = sharecard.render_year(s, [])
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 10000
@@ -62,7 +79,8 @@ def test_offered_once_then_kept():
         hc.user_id = 7
         def q(query, v):
             calls.append(v)
-            if v.get("fail"): raise RuntimeError("down")
+            if v.get("fail"):
+                raise RuntimeError("down")
             return {"user_book_reads": [r for r in ROWS if r["finished_at"][:4] == v["a"][:4]]}
         hc._q = q
         eng.hc = lambda: hc
@@ -71,17 +89,27 @@ def test_offered_once_then_kept():
             assert eng.wrapped_dismiss(2026) == {"saved": [2026]}
             assert eng.wrapped_status() == {"offer": None, "saved": [2026]}            # seen: not offered again
         with mock.patch.object(wrapped, "season_year", return_value=2023):
-            assert eng.wrapped_status()["offer"] is None                               # a year with no books isn't offered
+            # a year with no books isn't offered
+            assert eng.wrapped_status()["offer"] is None
         hc._q = lambda query, v: (_ for _ in ()).throw(RuntimeError("Hardcover down"))
         assert eng.wrapped(2026)["books"] == 5                                         # the kept copy
-        try: eng.wrapped(2019); assert False
-        except RuntimeError: pass
-        try: eng.wrapped(1990); assert False
-        except ValueError: pass
+        try:
+            eng.wrapped(2019)
+            assert False
+        except RuntimeError:
+            pass
+        try:
+            eng.wrapped(1990)
+            assert False
+        except ValueError:
+            pass
 
 
 if __name__ == "__main__":
     for t in (test_summary_of_a_year, test_offered_once_then_kept):
-        try: t()
-        except Exception: print("FAILED", t.__name__); raise
+        try:
+            t()
+        except Exception:
+            print("FAILED", t.__name__)
+            raise
     print("wrapped tests passed")

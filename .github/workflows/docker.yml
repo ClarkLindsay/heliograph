@@ -40,6 +40,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Check the code style (PEP 8, 120 columns)
+        run: python tools/style_check.py
+
       - name: Run tests
         run: |
           for t in tests/test_*.py; do

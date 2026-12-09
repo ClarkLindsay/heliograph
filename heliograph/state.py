@@ -1,4 +1,6 @@
-import json, sqlite3, threading
+import json
+import sqlite3
+import threading
 from pathlib import Path
 from .hardcover import Book
 
@@ -9,7 +11,9 @@ class State:
                  "manual", "skip", "error", "error_at", "suggest", "review", "unit", "held", "dates")
     DEFAULT = dict(remote_id=None, remote_pages=None, status=None, pages=None, rating=None, pushed_at=0,
                    link_failed_at=0, manual=0, skip=0, error=None, error_at=0, suggest=None, review=None,
-                   unit=None, held=None, dates=None)  # dates: the read dates last sent; unit: what `pages` counts ("page" or "percent"); held: progress waiting for you
+                   # dates: the read dates last sent; unit: what `pages` counts ("page" or "percent"); held: progress
+                   # waiting for you
+                   unit=None, held=None, dates=None)
 
     def __init__(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +51,8 @@ class State:
 
     def set(self, k, v):
         with self.lock:
-            self.db.execute("insert or replace into kv values(?,?)", (k, v)); self.db.commit()
+            self.db.execute("insert or replace into kv values(?,?)", (k, v))
+            self.db.commit()
 
     # ---- links
     def _row(self, r):
@@ -64,11 +69,13 @@ class State:
 
     def save_link(self, ub_id, service, **fields):
         with self.lock:                                     # read and write together: two threads can't undo each other
-            cur = self.link(ub_id, service); cur.update(fields)
+            cur = self.link(ub_id, service)
+            cur.update(fields)
             self.db.execute(
                 f"insert or replace into links(ub_id,service,{','.join(self.LINK_COLS)}) "
                 f"values(?,?,{','.join('?' * len(self.LINK_COLS))})",
-                (ub_id, service, *[cur[c] for c in self.LINK_COLS])); self.db.commit()
+                (ub_id, service, *[cur[c] for c in self.LINK_COLS]))
+            self.db.commit()
 
     def links_for_service(self, service):
         """[(ub_id, link)] for every book linked (or recorded) on one service."""
@@ -88,10 +95,12 @@ class State:
     # ---- books (local copy of what Hardcover last told us)
     def upsert_book(self, b, now):
         with self.lock:
-            self.db.execute(f"insert or replace into books({','.join(self.BOOK_COLS)}) values({','.join('?' * len(self.BOOK_COLS))})", (
+            self.db.execute(f"insert or replace into books({','.join(self.BOOK_COLS)}) "
+                            f"values({','.join('?' * len(self.BOOK_COLS))})", (
                 b.ub_id, b.title, json.dumps(b.authors), b.status, b.pages, b.total_pages, b.rating,
                 b.isbn13, b.isbn10, b.book_id, b.edition_id, b.finished_on, now, int(bool(b.audio)),
-                b.seconds, b.total_seconds, b.cover)); self.db.commit()
+                b.seconds, b.total_seconds, b.cover))
+            self.db.commit()
 
     def set_covers(self, covers):
         """Store looked-up covers: {ub_id: URL, or "" when Hardcover has none}."""
@@ -118,9 +127,11 @@ class State:
     def books(self, q=None, status=None):
         sql, args = self._SELECT_BOOKS + " where 1=1", []
         if q:
-            sql += " and (lower(title) like ? or lower(authors) like ?)"; args += [f"%{q.lower()}%"] * 2
+            sql += " and (lower(title) like ? or lower(authors) like ?)"
+            args += [f"%{q.lower()}%"] * 2
         if status:
-            sql += " and status=?"; args.append(status)
+            sql += " and status=?"
+            args.append(status)
         with self.lock:
             return [self._book(r) for r in self.db.execute(sql, args).fetchall()]
 
@@ -128,7 +139,8 @@ class State:
         """Forget a book (and its links): it's no longer in your Hardcover library."""
         with self.lock:
             self.db.execute("delete from links where ub_id=?", (ub_id,))
-            self.db.execute("delete from books where ub_id=?", (ub_id,)); self.db.commit()
+            self.db.execute("delete from books where ub_id=?", (ub_id,))
+            self.db.commit()
 
     def book_count(self):
         with self.lock:

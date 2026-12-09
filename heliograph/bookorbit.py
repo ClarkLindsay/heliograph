@@ -14,7 +14,6 @@ import re
 import requests
 
 from . import smartmatch
-from .hardcover import HardcoverError
 
 EBOOK = {"epub", "kepub", "mobi", "azw3", "azw", "pdf", "fb2", "djvu", "cbz", "cbr", "cb7"}
 AUDIO = {"m4b", "mp3", "m4a", "opus", "ogg", "flac", "aac", "wav"}
@@ -37,7 +36,8 @@ class BookOrbitClient:
     def _req(self, method, path, **kw):
         try:
             r = requests.request(method, self.url + path, timeout=self.timeout,
-                                 headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"}, **kw)
+                                 headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+                                 **kw)
         except requests.RequestException as e:
             raise BookOrbitError(f"BookOrbit unreachable at {self.url}: {e}")
         if r.status_code in (401, 403):
@@ -50,14 +50,17 @@ class BookOrbitClient:
         return self._req("GET", "/api/v1/auth/me")
 
     def thumbnail(self, book_id, version=None):
-        """(image bytes, content type) of a book's cover thumbnail, or None. For the web UI, which can't send the key."""
+        """(image bytes, content type) of a book's cover thumbnail, or None. For the web UI, which can't send the
+        key."""
         try:
             r = requests.get(f"{self.url}/api/v1/books/{int(book_id)}/thumbnail", timeout=20,
-                             params={"t": version} if version else None, headers={"Authorization": f"Bearer {self.key}"})
+                             params={"t": version} if version else None,
+                             headers={"Authorization": f"Bearer {self.key}"})
         except requests.RequestException:
             return None
         ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip()
-        if r.status_code != 200 or not ctype.startswith("image/") or ctype == "image/svg+xml" or len(r.content) > 5_000_000:
+        if (r.status_code != 200 or not ctype.startswith("image/") or ctype == "image/svg+xml"
+                or len(r.content) > 5_000_000):
             return None
         return r.content, ctype
 
@@ -84,7 +87,8 @@ class BookOrbitClient:
         """A book's full-size ebook or audio cover as bytes, or None when it has none of that kind."""
         try:
             r = requests.get(f"{self.url}/api/v1/books/{int(book_id)}/cover", timeout=self.timeout,
-                             params={"medium": medium, "strict": "true"}, headers={"Authorization": f"Bearer {self.key}"})
+                             params={"medium": medium, "strict": "true"},
+                             headers={"Authorization": f"Bearer {self.key}"})
         except requests.RequestException as e:
             raise BookOrbitError(f"BookOrbit unreachable at {self.url}: {e}")
         return r.content if r.status_code == 200 and len(r.content) <= 30_000_000 else None
@@ -92,8 +96,10 @@ class BookOrbitClient:
     def upload_cover(self, book_id, medium, data):
         """Replace a book's ebook or audio cover with a JPEG. BookOrbit keeps it as a custom cover."""
         try:
-            r = requests.post(f"{self.url}/api/v1/books/{int(book_id)}/cover", timeout=self.timeout, params={"medium": medium},
-                              headers={"Authorization": f"Bearer {self.key}"}, files={"file": ("cover.jpg", data, "image/jpeg")})
+            r = requests.post(f"{self.url}/api/v1/books/{int(book_id)}/cover", timeout=self.timeout,
+                              params={"medium": medium},
+                              headers={"Authorization": f"Bearer {self.key}"},
+                              files={"file": ("cover.jpg", data, "image/jpeg")})
         except requests.RequestException as e:
             raise BookOrbitError(f"BookOrbit unreachable at {self.url}: {e}")
         if r.status_code in (401, 403):
@@ -140,11 +146,13 @@ def out_of_step(bo, hc_book):
     st = rs.get("status")
     if not st:
         return None
-    day = lambda x: (x or "")[:10] or None
+    def day(x):
+        return (x or "")[:10] or None
     if st != BO_STATUS.get(hc_book.status):
         return f"BookOrbit says {st.replace('_', ' ')}, Hardcover says {hc_book.status}"
     if day(rs.get("finishedAt")) and day(rs.get("finishedAt")) != day(hc_book.finished_on):
-        return f"BookOrbit's finish date is {day(rs.get('finishedAt'))}, Hardcover's {day(hc_book.finished_on) or 'none'}"
+        return (f"BookOrbit's finish date is {day(rs.get('finishedAt'))}, "
+                f"Hardcover's {day(hc_book.finished_on) or 'none'}")
     if day(rs.get("startedAt")) and day(rs.get("startedAt")) != day(hc_book.started_on):
         return f"BookOrbit's start date is {day(rs.get('startedAt'))}, Hardcover's {day(hc_book.started_on) or 'none'}"
     ed = bo.get("hardcoverEditionId")
@@ -156,7 +164,8 @@ def out_of_step(bo, hc_book):
 # ---------------------------------------------------------------- what a book is
 def kind(book):
     """ebook / audio / print, from the files BookOrbit has for it."""
-    fmts = {(f.get("format") or "").lower() for f in book.get("files") or [] if f.get("role") in (None, "primary", "content")}
+    fmts = {(f.get("format") or "").lower() for f in book.get("files") or []
+            if f.get("role") in (None, "primary", "content")}
     if fmts & EBOOK:
         return "ebook"
     if fmts & AUDIO:
@@ -192,14 +201,18 @@ class HardcoverLookup:
         return self._books[key]
 
     def editions(self, book_id):
-        """The most-used editions of each reading format (a popular book has hundreds; the top 25 per format is plenty)."""
+        """The most-used editions of each reading format (a popular book has hundreds; the top 25 per format is
+        plenty)."""
         if book_id not in self._eds:
             fields = "id title isbn_13 isbn_10 reading_format_id edition_format users_count pages language { language }"
-            part = lambda name, fmt: (f"{name}: editions(where: {{book_id: {{_eq: $b}}, reading_format_id: {{_eq: {fmt}}}}}, "
-                                      f"order_by: {{users_count: desc_nulls_last}}, limit: 25) {{ {fields} }}")
-            d = self.hc._q(f"query($b: Int!) {{ {part('p', 1)} {part('a', 2)} {part('e', 4)} {part('u', 3)} }}", {"b": int(book_id)})
+            def part(name, fmt):
+                return (f"{name}: editions(where: {{book_id: {{_eq: $b}}, reading_format_id: {{_eq: {fmt}}}}}, "
+                        f"order_by: {{users_count: desc_nulls_last}}, limit: 25) {{ {fields} }}")
+            d = self.hc._q(f"query($b: Int!) {{ {part('p', 1)} {part('a', 2)} {part('e', 4)} {part('u', 3)} }}",
+                           {"b": int(book_id)})
             rows = d["p"] + d["a"] + d["e"] + d["u"]
-            self._eds[book_id] = [{"id": e["id"], "title": e.get("title"), "isbn13": e.get("isbn_13"), "isbn10": e.get("isbn_10"),
+            self._eds[book_id] = [{"id": e["id"], "title": e.get("title"), "isbn13": e.get("isbn_13"),
+                                   "isbn10": e.get("isbn_10"),
                                    "reading_format_id": _format_id(e), "edition_format": e.get("edition_format"),
                                    "users": e.get("users_count") or 0, "pages": e.get("pages"),
                                    "language": (e.get("language") or {}).get("language")} for e in rows]
@@ -208,13 +221,15 @@ class HardcoverLookup:
         return self._eds[book_id]
 
     def by_isbn(self, isbn):
-        rows = self.hc._q("""query($i: String!) { editions(where: {_or: [{isbn_13: {_eq: $i}}, {isbn_10: {_eq: $i}}]}, limit: 1)
+        rows = self.hc._q("""query($i: String!) { editions(where: {_or: [{isbn_13: {_eq: $i}}, {isbn_10: {_eq: $i}}]},
+            limit: 1)
             { id book { id slug title contributions { contribution author { name } } } } }""", {"i": isbn})["editions"]
         return _book(rows[0]["book"]) if rows and rows[0].get("book") else None
 
     def search(self, title, authors):
         q = f"{title} {' '.join(authors[:1])}".strip()
-        found = (self.hc._q("""query($q: String!) { search(query: $q, query_type: "Book", per_page: 10) { results } }""",
+        found = (self.hc._q("""query($q: String!) { search(query: $q, query_type: "Book", per_page: 10) { results }
+            }""",
                             {"q": q}).get("search") or {}).get("results")   # Hardcover sends null for some queries
         hits = (found.get("hits") if isinstance(found, dict) else None) or []
         out = []
@@ -231,12 +246,14 @@ class HardcoverLookup:
         """One edition by id, with its book: (edition, book) or (None, None)."""
         rows = self.hc._q("""query($e: Int!) { editions(where: {id: {_eq: $e}}, limit: 1) { id title isbn_13 isbn_10
             reading_format_id edition_format users_count pages language { language }
-            book { id slug title contributions { contribution author { name } } } } }""", {"e": int(edition_id)})["editions"]
+            book { id slug title contributions { contribution author { name } } } } }""",
+                          {"e": int(edition_id)})["editions"]
         if not rows or not rows[0].get("book"):
             return None, None
         e = rows[0]
         ed = {"id": e["id"], "title": e.get("title"), "isbn13": e.get("isbn_13"), "isbn10": e.get("isbn_10"),
-              "reading_format_id": _format_id(e), "edition_format": e.get("edition_format"), "users": e.get("users_count") or 0,
+              "reading_format_id": _format_id(e), "edition_format": e.get("edition_format"),
+              "users": e.get("users_count") or 0,
               "pages": e.get("pages"), "language": (e.get("language") or {}).get("language")}
         ed["format"] = FORMAT.get(ed["reading_format_id"])
         return ed, _book(e["book"])
@@ -335,7 +352,8 @@ def library_edition(library, book):
 
 
 def plan_book(bo, look, matcher=None, library=None):
-    """-> {"id", "title", "authors", "kind", "changes": {field: value}, "why": [..], "kind_of_fix": str, "problem": str|None}"""
+    """-> {"id", "title", "authors", "kind", "changes": {field: value}, "why": [..], "kind_of_fix": str, "problem":
+    str|None}"""
     matcher = matcher or smartmatch.Matcher()
     title = bo.get("title") or ""
     authors = list(bo.get("authors") or [])
@@ -385,7 +403,8 @@ def plan_book(bo, look, matcher=None, library=None):
             for c in cands:                     # the search result lists the book's ISBNs: yours among them is evidence
                 c["isbn"] = next((i for i in isbns if i in c.get("isbns", ())), None)
             ranked = matcher.evaluate(title, authors, cands, isbns, bo.get("pageCount"))
-            english = lambda c: pick_edition(look.editions(c["id"]), want, isbns) is not None
+            def english(c):
+                return pick_edition(look.editions(c["id"]), want, isbns) is not None
             best = next((r for r in ranked if r["ok"] and english(r["cand"])), None)
             if best:
                 book, how = best["cand"], "search"
@@ -399,14 +418,16 @@ def plan_book(bo, look, matcher=None, library=None):
     if how == "library":
         pass
     elif current and how != "kept":
-        out["why"].append(f"linked to “{current['title']}” by {', '.join(current['authors'][:2]) or '?'}, which isn't this book")
+        out["why"].append(f"linked to “{current['title']}” by {', '.join(current['authors'][:2]) or '?'}, "
+                          "which isn't this book")
     elif bo.get("hardcoverId") and not current:
         out["why"].append(f"linked to Hardcover “{bo['hardcoverId']}”, which doesn't exist")
 
     # a near match in your library (a subtitle apart) that isn't the book chosen: ask instead of linking either
     if near and not (book and str(book["id"]) == str(near["cand"]["id"])):
         c = near["cand"]
-        out["suggestion"] = {"id": c["id"], "slug": c.get("slug"), "title": c["title"], "authors": c.get("authors") or [],
+        out["suggestion"] = {"id": c["id"], "slug": c.get("slug"), "title": c["title"],
+                             "authors": c.get("authors") or [],
                              "confidence": round(near["confidence"], 2),
                              "reasons": ["in your Hardcover library"] + list(near["reasons"])}
         out["why"].append(f"your Hardcover library has “{c['title']}”: is that this book?")

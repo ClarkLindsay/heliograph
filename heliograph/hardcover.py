@@ -17,7 +17,8 @@ UB_FIELDS = """
   book { id slug title pages cached_image contributions { contribution author { name } } }
   edition { reading_format_id audio_seconds cached_image }
   user_book_reads(order_by: {id: desc}, limit: 1) { id progress_pages progress_seconds started_at finished_at }
-  last_finished: user_book_reads(where: {finished_at: {_is_null: false}}, order_by: {finished_at: desc}, limit: 1) { started_at finished_at }
+  last_finished: user_book_reads(where: {finished_at: {_is_null: false}}, order_by: {finished_at: desc}, limit: 1) {
+  started_at finished_at }
 """
 
 
@@ -91,26 +92,26 @@ def book_from_ub(ub: dict) -> Book:
     ed = ub.get("edition") or {}
     asked = "cached_image" in book or "cached_image" in ed      # only queries that ask for covers can say there's none
     cover = (image_url(ed.get("cached_image")) or image_url(book.get("cached_image")) or "") if asked else None
-    return Book(
-        ub_id=ub["id"], title=book.get("title") or "", authors=authors,
-        status=STATUS.get(ub.get("status_id")), pages=read.get("progress_pages"),
-        total_pages=book.get("pages") or None, rating=ub.get("rating"),
-        book_id=ub.get("book_id"), edition_id=ub.get("edition_id"),
-        finished_on=done.get("finished_at") or None, started_on=done.get("started_at") or None,
-        reading_since=(read.get("started_at") or None) if read and not read.get("finished_at") else None,
-        audio=(ub.get("edition") or {}).get("reading_format_id") == AUDIO_FORMAT,
-        seconds=read.get("progress_seconds"), total_seconds=(ub.get("edition") or {}).get("audio_seconds") or None,
-        slug=book.get("slug"), review=(ub.get("review_raw") or "").strip() or None, review_spoilers=bool(ub.get("review_has_spoilers")),
-        cover=cover,
-    )
+    return Book(ub_id=ub["id"], title=book.get("title") or "", authors=authors, status=STATUS.get(ub.get("status_id")),
+                pages=read.get("progress_pages"), total_pages=book.get("pages") or None, rating=ub.get("rating"),
+                book_id=ub.get("book_id"), edition_id=ub.get("edition_id"), finished_on=done.get("finished_at") or None,
+                started_on=done.get("started_at") or None,
+                reading_since=(read.get("started_at") or None) if read and not read.get("finished_at") else None,
+                audio=(ub.get("edition") or {}).get("reading_format_id") == AUDIO_FORMAT,
+                seconds=read.get("progress_seconds"),
+                total_seconds=(ub.get("edition") or {}).get("audio_seconds") or None, slug=book.get("slug"),
+                review=(ub.get("review_raw") or "").strip() or None,
+                review_spoilers=bool(ub.get("review_has_spoilers")), cover=cover,)
 
 
-NOT_FOR_BROWSERS = (".tif", ".tiff", ".heic", ".heif")      # most browsers can't show these (1984's edition cover is a TIFF)
+# most browsers can't show these (1984's edition cover is a TIFF)
+NOT_FOR_BROWSERS = (".tif", ".tiff", ".heic", ".heif")
 
 
 def web_image(url):
     """True for an https image URL a browser can show."""
-    return isinstance(url, str) and url.startswith("https://") and not url.lower().split("?")[0].endswith(NOT_FOR_BROWSERS)
+    return (isinstance(url, str) and url.startswith("https://")
+            and not url.lower().split("?")[0].endswith(NOT_FOR_BROWSERS))
 
 
 def image_url(img):
@@ -122,7 +123,7 @@ def image_url(img):
         except ValueError:
             return None
     url = img.get("url") if isinstance(img, dict) else None
-    return url if web_image(url) else None
+    return (url if web_image(url) else None)
 
 
 class HardcoverClient:
@@ -149,7 +150,8 @@ class HardcoverClient:
                     wait = 0
                 if wait > 120:                     # the daily allowance, not the per-minute one
                     raise HardcoverDailyLimit(wait, r.headers.get("X-Ratelimit-Daily-Limit"))
-                time.sleep(10 * (attempt + 1)); continue
+                time.sleep(10 * (attempt + 1))
+                continue
             if r.status_code == 401:
                 raise HardcoverError("Hardcover rejected the token (expired or wrong)")
             if r.status_code == 403:
@@ -187,7 +189,8 @@ class HardcoverClient:
     # ---- your "Owned" list: what Hardcover shows as books you own (user_books.owned isn't connected to it)
     def list_books(self, slug):
         """One of your lists by slug ("owned", "favorites"): (its id, {book id: list_book id}); (None, {}) if none."""
-        d = self._q("""query($s: String!) { me { lists(where: {slug: {_eq: $s}}) { id list_books { id book_id } } } }""",
+        d = self._q("""query($s: String!) { me { lists(where: {slug: {_eq: $s}}) { id list_books { id book_id } } }
+            }""",
                     {"s": slug})
         me = d["me"][0] if isinstance(d.get("me"), list) else d.get("me") or {}
         lst = (me.get("lists") or [None])[0]
@@ -266,7 +269,8 @@ class HardcoverClient:
         want = (language or "").strip().lower()
         if not want:
             return []
-        q = """query($u: Int!, $o: Int!) { user_books(where: {user_id: {_eq: $u}}, order_by: {id: asc}, limit: 100, offset: $o) {
+        q = """query($u: Int!, $o: Int!) { user_books(where: {user_id: {_eq: $u}}, order_by: {id: asc}, limit: 100,
+            offset: $o) {
           id book_id book { title }
           edition { id title reading_format_id edition_format language { language } } } }"""
         rows, offset = [], 0
@@ -277,7 +281,8 @@ class HardcoverClient:
                 break
             offset += 100
         eq = """query($b: Int!, $l: String!) { editions(where: {book_id: {_eq: $b}, language: {language: {_eq: $l}}},
-          order_by: {users_count: desc_nulls_last}, limit: 8) { id title reading_format_id edition_format pages isbn_13 users_count } }"""
+          order_by: {users_count: desc_nulls_last}, limit: 8) { id title reading_format_id edition_format pages isbn_13
+          users_count } }"""
         out = []
         for r in rows:
             e = r.get("edition") or {}
@@ -288,8 +293,10 @@ class HardcoverClient:
             same = [c for c in cands if c.get("reading_format_id") == e.get("reading_format_id")]
             out.append({"id": r["id"], "title": (r.get("book") or {}).get("title") or e.get("title") or "",
                         "current": {"id": e.get("id"), "title": e.get("title"), "language": lang,
-                                    "format": FORMAT_NAMES.get(e.get("reading_format_id"), ""), "edition_format": e.get("edition_format")},
-                        "candidates": [{"id": c["id"], "title": c.get("title"), "format": FORMAT_NAMES.get(c.get("reading_format_id"), ""),
+                                    "format": FORMAT_NAMES.get(e.get("reading_format_id"), ""),
+                                    "edition_format": e.get("edition_format")},
+                        "candidates": [{"id": c["id"], "title": c.get("title"),
+                                        "format": FORMAT_NAMES.get(c.get("reading_format_id"), ""),
                                         "edition_format": c.get("edition_format"), "pages": c.get("pages"),
                                         "isbn": c.get("isbn_13"), "users": c.get("users_count")} for c in cands],
                         "suggested": (same or cands or [{}])[0].get("id")})
@@ -297,7 +304,8 @@ class HardcoverClient:
 
     def set_review(self, ub_id, text):
         """Your review of one of your Hardcover books, from Markdown (Hardcover turns it into its own format)."""
-        res = self._q("""mutation($id: Int!, $o: UserBookUpdateInput!) { update_user_book(id: $id, object: $o) { id error } }""",
+        res = self._q("""mutation($id: Int!, $o: UserBookUpdateInput!) { update_user_book(id: $id, object: $o) { id
+            error } }""",
                       {"id": int(ub_id), "o": {"review_markdown": text}})["update_user_book"]
         if not res or res.get("error"):
             raise HardcoverError(f"Hardcover refused the review: {(res or {}).get('error') or 'no response'}")
@@ -319,7 +327,8 @@ class HardcoverClient:
         if language and got.lower() != language.strip().lower():
             raise HardcoverError(f"That edition is {got or 'of unknown language'}, not {language}")
         old = ub["edition_id"]
-        res = self._q("""mutation($id: Int!, $e: Int!) { update_user_book(id: $id, object: {edition_id: $e}) { id error } }""",
+        res = self._q("""mutation($id: Int!, $e: Int!) { update_user_book(id: $id, object: {edition_id: $e}) { id error
+            } }""",
                       {"id": int(ub_id), "e": int(edition_id)})["update_user_book"]
         if not res or res.get("error"):
             raise HardcoverError(f"Hardcover refused the change: {(res or {}).get('error') or 'no response'}")
@@ -330,10 +339,12 @@ class HardcoverClient:
             # the update takes the whole record: send the existing dates and progress back unchanged
             obj = {k: rd.get(k) for k in ("started_at", "finished_at", "progress_pages", "progress_seconds")}
             obj["edition_id"] = int(edition_id)
-            r2 = self._q("""mutation($id: Int!, $o: DatesReadInput!) { update_user_book_read(id: $id, object: $o) { id error } }""",
+            r2 = self._q("""mutation($id: Int!, $o: DatesReadInput!) { update_user_book_read(id: $id, object: $o) { id
+                error } }""",
                          {"id": rd["id"], "o": obj})["update_user_book_read"]
             if not r2 or r2.get("error"):
-                raise HardcoverError(f"Edition changed, but a reading session wasn't: {(r2 or {}).get('error') or 'no response'}")
+                raise HardcoverError("Edition changed, but a reading session wasn't: "
+                                     f"{(r2 or {}).get('error') or 'no response'}")
             moved += 1
         for key in (("e", old), ("e", int(edition_id))):
             self._ed_cache.pop(key, None)
@@ -343,7 +354,8 @@ class HardcoverClient:
     # ---- reading dates (from Goodreads): read everything, write one read at a time when you press Apply
     def reading_dates(self):
         """Every book in your library with its edition ISBNs and all its reads (oldest first)."""
-        q = """query($u: Int!, $o: Int!) { user_books(where: {user_id: {_eq: $u}}, order_by: {id: asc}, limit: 100, offset: $o) {
+        q = """query($u: Int!, $o: Int!) { user_books(where: {user_id: {_eq: $u}}, order_by: {id: asc}, limit: 100,
+            offset: $o) {
           id status_id book { title contributions { contribution author { name } } } edition { isbn_10 isbn_13 }
           user_book_reads(order_by: {id: asc}) { id started_at finished_at } } }"""
         out, offset = [], 0
@@ -370,7 +382,8 @@ class HardcoverClient:
             raise HardcoverError("That book isn't in your Hardcover library")
         if read_id is None:
             obj = {"started_at": started, "finished_at": finished, "edition_id": ub.get("edition_id")}
-            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { insert_user_book_read(user_book_id: $id, user_book_read: $o) { id error } }""",
+            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { insert_user_book_read(user_book_id: $id,
+                user_book_read: $o) { id error } }""",
                           {"id": int(ub_id), "o": obj})["insert_user_book_read"]
         else:
             rd = next((r for r in ub.get("user_book_reads") or [] if r["id"] == int(read_id)), None)
@@ -381,7 +394,8 @@ class HardcoverClient:
             # the update takes the whole record: send the rest back unchanged
             obj = {k: rd.get(k) for k in ("edition_id", "progress_pages", "progress_seconds")}
             obj.update(started_at=started, finished_at=finished)
-            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { update_user_book_read(id: $id, object: $o) { id error } }""",
+            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { update_user_book_read(id: $id, object: $o) { id
+                error } }""",
                           {"id": int(read_id), "o": obj})["update_user_book_read"]
         if not res or res.get("error"):
             raise HardcoverError(f"Hardcover refused the change: {(res or {}).get('error') or 'no response'}")
@@ -419,7 +433,8 @@ class HardcoverClient:
             if b.edition_id:
                 q = "query($id: Int!) { editions(where: {id: {_eq: $id}}) { id pages isbn_10 isbn_13 } }"
             else:
-                q = """query($id: Int!) { editions(where: {book_id: {_eq: $id}, _or: [{reading_format_id: {_is_null: true}},
+                q = """query($id: Int!) { editions(where: {book_id: {_eq: $id}, _or: [{reading_format_id: {_is_null:
+                    true}},
                        {reading_format_id: {_neq: 2}}]}, order_by: {users_count: desc_nulls_last}, limit: 1)
                        { id pages isbn_10 isbn_13 } }"""
             rows = self._q(q, {"id": key[1]}).get("editions") or []

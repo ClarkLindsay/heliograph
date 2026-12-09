@@ -28,7 +28,9 @@ VOL_WORDS = r"(?:vol(?:ume)?s?|book|bk|part|pt|no|number|tome|issue|#)"
 # what kind of thing a title is, beyond "the book": (kind, pattern, hard). Hard kinds are never auto-linked to a
 # plain book and never suggested; soft kinds only lower the confidence.
 KINDS = [
-    ("collection", r"\b(box(ed)?[ -]?set|boxset|collection set|omnibus|complete (\w+ ){0,2}(series|collection|set|works|novels|saga|trilogy)"
+    ("collection",
+     r"\b(box(ed)?[ -]?set|boxset|collection set|omnibus|complete (\w+ "
+     r"){0,2}(series|collection|set|works|novels|saga|trilogy)"
                    r"|\d+[ -]book (set|collection|bundle)|\d[ -‐]in[ -‐]1|trilogy set|series set|collected works"
                    r"|anthology|slipcase|gift set)\b", True),
     ("range", r"(#\s*\d+\s*-\s*\d+|\bbooks? \d+\s*-\s*\d+)", False),
@@ -59,7 +61,8 @@ _NOISE = re.compile(r"\s*[\(\[](hardcover|paperback|kindle edition|ebook|mass ma
 _SUBTITLE = re.compile(r"\s*(?::|\s[-–—]\s|,\s*or\b|\(|\[)", re.I)
 
 
-_EDITION_NOTE = re.compile(r"\s*[\(\[][^()\[\]]*\b(\d+\s*[-‐ ]\s*in\s*[-‐ ]\s*\d+|edition|omnibus)\b[^()\[\]]*[\)\]]", re.I)
+_EDITION_NOTE = re.compile(r"\s*[\(\[][^()\[\]]*\b(\d+\s*[-‐ ]\s*in\s*[-‐ ]\s*\d+|edition|omnibus)\b[^()\[\]]*[\)\]]",
+                           re.I)
 
 
 def clean_title(title):
@@ -77,7 +80,8 @@ def volume_numbers(title):
     """Volume/part numbers in a title: 'White Sand, Vol. 2' -> {2}; 'Volume II' -> {2}; 'Book One' -> {1}."""
     t = (title or "").lower().replace("’", "'")
     found = set()
-    for m in re.finditer(r"(?<![a-z])" + VOL_WORDS + r"\.?\s*(\d+|[ivxl]+|one|two|three|four|five|six|seven|eight|nine|ten)\b", t):
+    for m in re.finditer(r"(?<![a-z])" + VOL_WORDS
+                         + r"\.?\s*(\d+|[ivxl]+|one|two|three|four|five|six|seven|eight|nine|ten)\b", t):
         v = m.group(1)
         n = int(v) if v.isdigit() else ROMAN.get(v) or WORDS.get(v)
         if n is not None:
@@ -217,7 +221,8 @@ def assess(title, authors, cand, isbns=(), pages=None, rank=0):
         ok = t >= ACCEPT_TITLE_NO_AUTHOR
     ok = ok and not blocked and not extra_volume
     # similarity cubed: 0.9 alike is close, 0.6 alike is usually another book (often the next in the series)
-    features = {"bias": 1.0, "title": t ** 3, "main_title": main ** 3, "author": a or 0.0, "no_author": 1.0 if a is None else 0.0,
+    features = {"bias": 1.0, "title": t ** 3, "main_title": main ** 3, "author": a or 0.0,
+                "no_author": 1.0 if a is None else 0.0,
                 "isbn": isbn, "extra_volume": extra_volume, "soft_kind": soft, "subtitle_only": subtitle_only,
                 "pages": page_fit, "rank": 1.0 / (1 + rank)}
     return {"ok": ok, "blocked": blocked, "features": features, "reasons": reasons}
@@ -287,7 +292,8 @@ class Matcher:
                     lo, hi = DEFAULT_WEIGHTS[k] - MAX_DRIFT, DEFAULT_WEIGHTS[k] + MAX_DRIFT
                     new = max(lo, min(hi, new))
                     if abs(new - self.weights[k]) > 1e-9:
-                        self.weights[k] = new; changed = True
+                        self.weights[k] = new
+                        changed = True
         return changed
 
 
@@ -306,5 +312,6 @@ def query_variants(title, authors):
     for q in out:
         k = q.lower()
         if q and k not in seen:
-            seen.add(k); uniq.append(q)
+            seen.add(k)
+            uniq.append(q)
     return uniq

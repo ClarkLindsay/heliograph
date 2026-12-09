@@ -1,6 +1,8 @@
 """A share card for one book: a 1080x1920 picture (an Instagram Story) with its cover, your stars, the title and
 author, when you finished it and a line of your review. Made from Hardcover's data; nothing is sent anywhere."""
-import io, math, re
+import io
+import math
+import re
 from datetime import date
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
@@ -55,8 +57,10 @@ def draw_stars(img, rating, cx, cy, size=92, gap=22):
     """Five stars centred on (cx, cy), filled to the rating (a half or quarter star is filled that far)."""
     k = 4                                                # drawn 4x and scaled down: smooth edges
     total = 5 * size + 4 * gap
-    shape = Image.new("L", (total * k, size * k), 0); sd = ImageDraw.Draw(shape)
-    fill = Image.new("L", shape.size, 0); fd = ImageDraw.Draw(fill)
+    shape = Image.new("L", (total * k, size * k), 0)
+    sd = ImageDraw.Draw(shape)
+    fill = Image.new("L", shape.size, 0)
+    fd = ImageDraw.Draw(fill)
     for i in range(5):
         x = i * (size + gap) * k
         sd.polygon(star(x + size * k / 2, size * k / 2 + 2 * k, size * k / 2), fill=255)
@@ -108,9 +112,11 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
         a = ImageOps.contain(art, (520, 720) if text else (600, 860), Image.LANCZOS)   # smaller: room for the review
         x = (W - a.width) // 2
         sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(sh).rounded_rectangle([x + 10, y + 26, x + a.width + 10, y + a.height + 26], 24, fill=(0, 0, 0, 170))
+        ImageDraw.Draw(sh).rounded_rectangle([x + 10, y + 26, x + a.width + 10, y + a.height + 26], 24,
+                                             fill=(0, 0, 0, 170))
         img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(28)))
-        m = Image.new("L", a.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, a.width - 1, a.height - 1], 18, fill=255)
+        m = Image.new("L", a.size, 0)
+        ImageDraw.Draw(m).rounded_rectangle([0, 0, a.width - 1, a.height - 1], 18, fill=255)
         img.paste(a, (x, y), m)
         y += a.height + 90
     else:
@@ -118,26 +124,31 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
 
     tf = font(70, "Bold")
     for line in wrap(d, title, tf, W - 160, 3):
-        d.text((W / 2, y), line, font=tf, fill=WHITE, anchor="ma"); y += 84
+        d.text((W / 2, y), line, font=tf, fill=WHITE, anchor="ma")
+        y += 84
     if authors:
         af = font(42, "Medium")
-        d.text((W / 2, y + 6), wrap(d, authors, af, W - 200, 1)[0], font=af, fill=(225, 225, 230), anchor="ma"); y += 80
+        d.text((W / 2, y + 6), wrap(d, authors, af, W - 200, 1)[0], font=af, fill=(225, 225, 230), anchor="ma")
+        y += 80
     y += 40
     if rating:
         draw_stars(img, float(rating), W / 2, y + 46)
         d = ImageDraw.Draw(img)
         y += 92 + 34
-        d.text((W / 2, y), stars_text(float(rating)), font=font(40, "Bold", mono=True), fill=GOLD + (255,), anchor="ma"); y += 70
+        d.text((W / 2, y), stars_text(float(rating)), font=font(40, "Bold", mono=True), fill=GOLD + (255,), anchor="ma")
+        y += 70
     when = nice_date(finished_on) if status == "read" else nice_date(started_on)
     label = ("Finished " if status == "read" else "Reading since " if status == "reading" else "") if when else ""
     if when:
-        d.text((W / 2, y + 10), label + when, font=font(36, "Regular", mono=True), fill=(220, 220, 228), anchor="ma"); y += 80
+        d.text((W / 2, y + 10), label + when, font=font(36, "Regular", mono=True), fill=(220, 220, 228), anchor="ma")
+        y += 80
     if text and y < H - 240:
         rf = font(40, "Light")
         room = max(1, min(5, (H - 140 - y - 30) // 56))
         y += 30
         for line in wrap(d, f"“{text}”", rf, W - 200, room):
-            d.text((W / 2, y), line, font=rf, fill=(240, 240, 244), anchor="ma"); y += 56
+            d.text((W / 2, y), line, font=rf, fill=(240, 240, 244), anchor="ma")
+            y += 56
     out = io.BytesIO()
     img.convert("RGB").save(out, "PNG", optimize=True)
     return out.getvalue()

@@ -1,5 +1,6 @@
 """Fable via its Firebase login + api.fable.co, ported from ShelfSync's fable/api.lua."""
-import re, time
+import re
+import time
 import requests
 from . import firebase
 from urllib.parse import quote
@@ -7,7 +8,8 @@ from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_
 from ..matching import isbn_forms
 
 API = "https://api.fable.co"
-FIREBASE_KEY = "AIzaSyDEnLDTjMQ9v-XaQ7pk6pJxKrpVbX_rr6U"      # Fable's public Firebase web key (shipped to every browser; not a secret)
+# Fable's public Firebase web key (shipped to every browser; not a secret)
+FIREBASE_KEY = "AIzaSyDEnLDTjMQ9v-XaQ7pk6pJxKrpVbX_rr6U"
 SIGN_IN = "https://www.googleapis.com/identitytoolkit/v3/relyingparty/verifyPassword"
 SYSTEM_TYPE = {"want": "want_to_read", "reading": "current_reading", "read": "finished", "dnf": "did_not_finish"}
 STATUS_BY_TYPE = {v: k for k, v in SYSTEM_TYPE.items()}
@@ -67,7 +69,8 @@ class Fable(Provider):
             code, d = self._req("/api/settings/profile/")
             if code != 200 or not d or not d.get("id"):
                 raise ProviderError(f"Fable: profile lookup failed (HTTP {code})")
-            self.cfg["user_id"] = d["id"]; self.config.save()
+            self.cfg["user_id"] = d["id"]
+            self.config.save()
         return self.cfg["user_id"]
 
     # ---- Provider API
@@ -81,7 +84,8 @@ class Fable(Provider):
         return "Fable login OK"
 
     def _books(self, q):
-        code, d = self._req(f"/api/books/search/?auto={quote(q, safe='')}&include=out_of_catalog&type=book&limit=20&offset=0")
+        code, d = self._req(f"/api/books/search/?auto={quote(q, safe='')}"
+                            "&include=out_of_catalog&type=book&limit=20&offset=0")
         if code != 200 or d is None:
             raise ProviderError(f"Fable search failed (HTTP {code})")
         return ((d or {}).get("response") or {}).get("books") or []
@@ -162,7 +166,8 @@ class Fable(Provider):
         return m.group(1) if m else None
 
     def lookup_isbn(self, isbn, want_audio=False):
-        forms = lambda i: isbn_forms(i) or ({str(i)} if i else set())          # an ISBN in either form, else as is
+        def forms(i):  # an ISBN in either form, else as is
+            return isbn_forms(i) or ({str(i)} if i else set())
         cands = [self._cand(b) for b in self._books(isbn)]
         hit = next((c for c in cands if forms(c["isbn"]) & forms(isbn)), None)  # never just the first: another book
         return self.finalize(dict(hit, isbn=isbn, want_audio=want_audio)) if hit else None
@@ -179,7 +184,8 @@ class Fable(Provider):
 
     @staticmethod
     def _meta(e):
-        return (((e or {}).get("language") or {}).get("name") or ""), (((e or {}).get("format") or {}).get("name") or "")
+        return (((e or {}).get("language") or {}).get("name") or ""), (((e or {}).get("format") or {}).get("name")
+                                                                       or "")
 
     def _editions(self, rid):
         code, d = self._req(f"/api/books/{rid}/editions/")
@@ -194,8 +200,10 @@ class Fable(Provider):
         eds = eds if eds is not None else self._editions(rid)
         if not eds:
             return None
-        ok = lambda e: (e.get("page_count") or 0) > 0
-        for pred in (lambda e: isbn and e.get("display_isbn") == isbn, lambda e: e.get("is_current_book"), lambda e: True):
+        def ok(e):
+            return (e.get("page_count") or 0) > 0
+        for pred in (lambda e: isbn and e.get("display_isbn") == isbn, lambda e: e.get("is_current_book"),
+                     lambda e: True):
             for e in eds:
                 if pred(e) and ok(e):
                     return e["page_count"]
@@ -258,8 +266,8 @@ class Fable(Provider):
 
     def _list_ids(self):
         if self._lists is None:
-            self._lists = {l["system_type"]: l["id"] for l in self._all_lists()
-                           if l.get("type") == "system" and l.get("system_type")}
+            self._lists = {lst["system_type"]: lst["id"] for lst in self._all_lists()
+                           if lst.get("type") == "system" and lst.get("system_type")}
         return self._lists
 
     def library(self):
@@ -315,7 +323,8 @@ class Fable(Provider):
                 raise ProviderError(f"Fable status update -> HTTP {code}")
         try:
             self._set_read_dates(remote_id, status, book)
-        except (ProviderError, requests.RequestException, ValueError) as e:     # the list is right: the dates don't fail it
+        # the list is right: the dates don't fail it
+        except (ProviderError, requests.RequestException, ValueError) as e:
             self.log.warning("Fable: read dates for '%s' not saved: %s", book.title, e)
 
     def _set_read_dates(self, remote_id, status, book):
@@ -351,7 +360,8 @@ class Fable(Provider):
     FAVORITES = "favorites"
 
     def _favorites_list(self):
-        return next((l["id"] for l in self._all_lists() if (l.get("name") or "").strip().lower() == self.FAVORITES), None)
+        return next((lst["id"] for lst in self._all_lists()
+                     if (lst.get("name") or "").strip().lower() == self.FAVORITES), None)
 
     def _on_list(self, lid, remote_id):
         offset = 0
@@ -428,7 +438,8 @@ class Fable(Provider):
             raise ProviderError(f"Fable: couldn't load existing review (HTTP {code})")
         ex = ex if code == 200 and ex else {}
         body = {"rating": float(rating), "labels": ex.get("labels") or [], "review": ex.get("review") or "",
-                "contains_spoilers": bool(ex.get("contains_spoilers")), "did_not_finish": bool(ex.get("did_not_finish"))}
+                "contains_spoilers": bool(ex.get("contains_spoilers")),
+                "did_not_finish": bool(ex.get("did_not_finish"))}
         if ex.get("id"):            # already reviewed: Fable refuses a second POST, the review itself is updated
             code, _ = self._req(f"/api/books/{remote_id}/reviews/{ex['id']}", "PATCH", body)
         else:

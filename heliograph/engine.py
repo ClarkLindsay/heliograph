@@ -1,4 +1,11 @@
-import csv, hashlib, io, json, logging, re, threading, time
+import csv
+import hashlib
+import io
+import json
+import logging
+import re
+import threading
+import time
 from contextlib import contextmanager
 import requests
 from pathlib import Path
@@ -21,6 +28,7 @@ def review_norm(text):
     t = t.translate(str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2026": "..."}))
     return " ".join(t.split())
 
+
 RELINK_AFTER = 6 * 3600          # retry an unmatched book every 6h
 LIST_RETRY_AFTER = 6 * 3600   # a book a list sync couldn't mark (owned, favorite) is tried again after this
 IMPORT_RETRY_DELAYS = (10, 30)   # a failed book/service is retried after these many seconds...
@@ -31,7 +39,8 @@ IMPORT_ROUNDS = 2
 MAX_CURSOR_HOLD = 7 * 86400      # after this long a failing book no longer pins the incremental window
 PROFILE_EVERY = 7 * 86400        # how often each service is asked where your profile is (dashboard icon link)
 REMOVAL_CHECK_EVERY = 30 * 60  # how often the whole library is compared with ours to spot removed books
-REMOVAL_BREAKER = 5              # more books than this gone at once: hold them for you to confirm (glitch / wrong account?)
+# more books than this gone at once: hold them for you to confirm (glitch / wrong account?)
+REMOVAL_BREAKER = 5
 UI_WAIT = 15                    # a web UI action waits this long for a busy service before saying so
 DATES_CHECK = 3600              # how often finished books are checked for read dates changed on Hardcover
 CYCLE_WAIT = 120                 # a poll cycle waits this long for a busy service before skipping it this cycle
@@ -42,7 +51,8 @@ class Busy(Exception):
 
 
 class Engine(BookOrbitJobs):
-    def __init__(self, config, providers, state, log=None, hardcover=None, dry_run=False, heartbeat=None, data_dir=None):
+    def __init__(self, config, providers, state, log=None, hardcover=None, dry_run=False, heartbeat=None,
+                 data_dir=None):
         self.config, self.providers, self.state = config, providers, state
         self.log = log or logging.getLogger("heliograph")
         self._hc, self.dry, self.heartbeat = hardcover, dry_run, heartbeat
@@ -223,7 +233,9 @@ class Engine(BookOrbitJobs):
     def _cycle(self):
         active = [p for p in self.providers if p.enabled]
         if not active:
-            self.log.info("No target services enabled"); self.status["result"] = "no services enabled"; return 0
+            self.log.info("No target services enabled")
+            self.status["result"] = "no services enabled"
+            return 0
         hc, started = self.hc(), datetime.now(timezone.utc)
         # a service enabled for the first time gets its own baseline/import, whenever that happens
         firsts = {p.key for p in active if self.state.get(f"baselined:{p.key}") is None}
@@ -263,19 +275,22 @@ class Engine(BookOrbitJobs):
                         n += self._sync(b, p, base and p.key in firsts, failed, wait=True)
                 except Busy:
                     # e.g. an import is waiting on this service; skip it this cycle (the Hardcover window stays open)
-                    self.log.info("%s: busy with %s - skipping it this cycle", p.label, self._doing.get(p.key) or "another task")
+                    self.log.info("%s: busy with %s - skipping it this cycle", p.label,
+                                  self._doing.get(p.key) or "another task")
                     failed.add(p.key)
         self._forget_waits(books)
         self.status.update(examined=len(books), pushed=n)
         self.log.info("Cycle done: %d book(s) examined, %d update(s) pushed%s", len(books), n,
-                      "" if n or firsts else " (nothing changed since the last sync; see Books in the web UI, or turn on "
+                      ""
+                      if n or firsts else " (nothing changed since the last sync; see Books in the web UI, or turn on "
                       "verbose logging to see each book's status and page)")
         clean = not failed and not self._problems
         if not self.dry:
             for p in active:
                 if p.key in firsts and p.key not in failed:
                     self.state.set(f"baselined:{p.key}", "1")
-            held_too_long = bool(last_poll) and (started - datetime.fromisoformat(last_poll)).total_seconds() > MAX_CURSOR_HOLD
+            held_too_long = (bool(last_poll)
+                             and (started - datetime.fromisoformat(last_poll)).total_seconds() > MAX_CURSOR_HOLD)
             if clean or held_too_long or not last_poll:
                 self.state.set("last_poll", (started - timedelta(minutes=10)).isoformat())
             if clean and self.common.get("sync_reviews"):
@@ -369,21 +384,24 @@ class Engine(BookOrbitJobs):
         if not dry:
             self.state.save_link(b.ub_id, p.key, held=json.dumps(
                 {"to": pos, "unit": unit, "from": back[0], "from_unit": back[1], "at": time.time()}))
-        fmt = lambda v, u: f"{v}%" if u == "percent" else f"p.{v}"
+        def fmt(v, u):
+            return f"{v}%" if u == "percent" else f"p.{v}"
         self.log.warning("%s: '%s' progress went back on Hardcover, from %s to %s. Not sent: confirm it on the Books "
                          "tab (Progress went back) if it's right", p.label, b.title, fmt(*back), fmt(pos, unit))
         return True
 
     def _note(self, b, p, error, now, dry=None):
         if not (self.dry if dry is None else dry):
-            self.state.save_link(b.ub_id, p.key, error=(str(error)[:300] if error else None), error_at=now if error else 0)
+            self.state.save_link(b.ub_id, p.key, error=(str(error)[:300] if error else None),
+                                 error_at=now if error else 0)
 
     @staticmethod
     def review_sig(b):
         """Which review (text + spoiler flag) was sent: links remember it so a review only goes out when it changes."""
         if not b.review:
             return None
-        return hashlib.sha1((review_norm(b.review) + ("|spoilers" if b.review_spoilers else "")).encode()).hexdigest()[:16]
+        text = review_norm(b.review) + ("|spoilers" if b.review_spoilers else "")
+        return hashlib.sha1(text.encode()).hexdigest()[:16]
 
     @staticmethod
     def dates_sig(b):
@@ -418,14 +436,16 @@ class Engine(BookOrbitJobs):
         rsig = self.review_sig(b) if c.get("sync_reviews") and p.supports_reviews else None
         if baseline:
             if not dry:
-                self.state.save_link(b.ub_id, p.key, status=b.status, pages=b.position, unit=self.unit(b), rating=b.rating, pushed_at=now,
+                self.state.save_link(b.ub_id, p.key, status=b.status, pages=b.position, unit=self.unit(b),
+                                     rating=b.rating, pushed_at=now,
                                      dates=self.dates_sig(b), **({"review": rsig} if rsig else {}))
             return 0
         if st["skip"] or not b.status or not self._allowed(p, b.status):
             return 0
         status_changed = st["status"] != b.status
         if wait and status_changed and b.status == "read" and st["status"] and self._read_wait(b):
-            return 0                                 # newly Read: everything about it waits (cycle only, never Push or Import)
+            # newly Read: everything about it waits (cycle only, never Push or Import)
+            return 0
         progress_changed = p.tracks_progress and self._progress_due(b, st, status_changed, now)
         if progress_changed and not status_changed and self._held_back(b, p, st, dry):
             progress_changed = False
@@ -438,7 +458,8 @@ class Engine(BookOrbitJobs):
         dates_changed = bool(dsig and not status_changed and st.get("dates") and st["dates"] != dsig)
         if dsig and not st.get("dates") and not status_changed and not dry:
             self.state.save_link(b.ub_id, p.key, dates=dsig)
-        if not (status_changed or progress_changed or rating_changed or rating_cleared or review_changed or dates_changed):
+        if not (status_changed or progress_changed or rating_changed or rating_cleared or review_changed
+                or dates_changed):
             self.log.debug("%s: '%s' unchanged (Hardcover: %s p.%s/%s, last synced: %s p.%s)", p.label, b.title,
                            b.status, b.position, b.total_pages or "?", st["status"], st["pages"])
             return 0
@@ -460,7 +481,8 @@ class Engine(BookOrbitJobs):
                 self.log.info("%s%s: '%s' -> %s", tag, p.label, b.title, b.status)
                 if not dry:
                     p.set_status(rid, b.status, b)
-                done += 1; upd["status"] = b.status
+                done += 1
+                upd["status"] = b.status
             if dates_changed:
                 s, f = dsig.split("|")
                 self.log.info("%s%s: '%s' read dates: %s", tag, p.label, b.title,
@@ -474,21 +496,25 @@ class Engine(BookOrbitJobs):
                 by_pages = (c["progress_mode"] == "pages" and not b.timed) or b.percent is None
                 self.log.info("%s%s: '%s' progress %s", tag, p.label, b.title,
                               f"p.{b.pages}/{b.total_pages or '?'}" if by_pages else
-                              f"{b.percent}% ({b.seconds // 60} of {b.total_seconds // 60} min)" if b.timed else f"{b.percent}%")
+                              f"{b.percent}% ({b.seconds // 60} of {b.total_seconds // 60} min)"
+                              if b.timed else f"{b.percent}%")
                 if not dry:
                     p.set_progress(rid, b, by_pages, rpages)
-                done += 1; upd.update(pages=b.position, unit=self.unit(b), held=None)
+                done += 1
+                upd.update(pages=b.position, unit=self.unit(b), held=None)
             if rating_changed:
                 self.log.info("%s%s: '%s' rated %s", tag, p.label, b.title, b.rating)
                 if not dry:
                     p.set_rating(rid, b.rating, b)
-                done += 1; upd["rating"] = b.rating
+                done += 1
+                upd["rating"] = b.rating
             if rating_cleared:
                 self.log.info("%s%s: '%s' rating removed (it has none on Hardcover now)", tag, p.label, b.title)
                 if not dry and not p.clear_rating(rid, b):
                     self.log.warning("%s: '%s' has no rating on Hardcover any more, but its rating on %s couldn't be "
                                      "removed from here: remove it there yourself", p.label, b.title, p.label)
-                done += 1; upd["rating"] = None
+                done += 1
+                upd["rating"] = None
             if review_changed:
                 done += self._sync_review(b, p, rid, st, rsig, upd, dry, tag)
             if b.status == "read":
@@ -550,12 +576,14 @@ class Engine(BookOrbitJobs):
 
     def matching_status(self):
         w = self.matcher.weights
-        changed = {k: round(w[k] - smartmatch.DEFAULT_WEIGHTS[k], 2) for k in w if abs(w[k] - smartmatch.DEFAULT_WEIGHTS[k]) > 0.005}
+        changed = {k: round(w[k] - smartmatch.DEFAULT_WEIGHTS[k], 2) for k in w
+                   if abs(w[k] - smartmatch.DEFAULT_WEIGHTS[k]) > 0.005}
         return {"learned_from": int(self.state.get("match_learned") or 0), "adjusted": changed}
 
     def reset_matching(self):
         self._use_matcher(smartmatch.Matcher())
-        self.state.set("match_weights", "{}"); self.state.set("match_learned", "0")
+        self.state.set("match_weights", "{}")
+        self.state.set("match_learned", "0")
         self.log.info("Smart matching: reset to its defaults")
         return self.matching_status()
 
@@ -573,7 +601,8 @@ class Engine(BookOrbitJobs):
             self.state.set("match_learned", str(int(self.state.get("match_learned") or 0) + 1))
 
     def _link(self, p, b, st, now, dry=None, outcome=None, flag=False):
-        """flag=True (imports/previews) records an unmatched book even in dry-run, so it shows up flagged in the Books tab."""
+        """flag=True (imports/previews) records an unmatched book even in dry-run, so it shows up flagged in the Books
+        tab."""
         dry = self.dry if dry is None else dry
         c = self.common
         if not (c["link_by_isbn"] or c["link_by_title"]) or now - st["link_failed_at"] < RELINK_AFTER:
@@ -707,7 +736,8 @@ class Engine(BookOrbitJobs):
             raise ValueError(f"No summary for {year}")
         try:
             hc = self.hc()
-            rows = hc._q(wrapped.READS_QUERY, {"u": hc.user_id, "a": f"{year}-01-01", "b": f"{year}-12-31"})["user_book_reads"]
+            rows = hc._q(wrapped.READS_QUERY,
+                         {"u": hc.user_id, "a": f"{year}-01-01", "b": f"{year}-12-31"})["user_book_reads"]
             s = wrapped.summarize(year, [wrapped.entry(r) for r in rows])
         except Exception as e:
             kept = self.state.get(f"wrapped:{year}")
@@ -748,8 +778,8 @@ class Engine(BookOrbitJobs):
         s = self.wrapped(year)
         def get(url):
             try:
-                r = requests.get(url, timeout=10, stream=True)
-                data = r.raw.read(4_000_001, decode_content=True) if r.status_code == 200 else None
+                with requests.get(url, timeout=10, stream=True) as r:     # closed, so 150 covers don't hold 150 sockets
+                    data = r.raw.read(4_000_001, decode_content=True) if r.status_code == 200 else None
                 return data if data and len(data) <= 4_000_000 else None
             except Exception:                             # a cover that won't come is left out, never the picture
                 return None
@@ -777,10 +807,10 @@ class Engine(BookOrbitJobs):
             self.log.warning("Share card: no cover for '%s' (%s)", b.title, e)
         if url and web_image(url):
             try:
-                r = requests.get(url, timeout=15, stream=True)
-                data = r.raw.read(8_000_000 + 1, decode_content=True) if r.status_code == 200 else None
+                with requests.get(url, timeout=15, stream=True) as r:
+                    data = r.raw.read(8_000_000 + 1, decode_content=True) if r.status_code == 200 else None
                 art = data if data and len(data) <= 8_000_000 else None
-            except requests.RequestException as e:
+            except Exception as e:                        # urllib3's read errors too: no cover, but still a card
                 self.log.warning("Share card: cover not fetched for '%s': %s", b.title, e)
         png = sharecard.render(b.title, ", ".join(b.authors or []), b.rating, b.finished_on, b.reading_since,
                                b.status, b.review, b.review_spoilers, art)
@@ -872,39 +902,46 @@ class Engine(BookOrbitJobs):
         def each(b, want):
             for p in provs:
                 if p.key in dead:
-                    retry.add(b.book_id); continue
-                l = self.state.link(b.ub_id, p.key)
-                if l["skip"] or not l["remote_id"]:
+                    retry.add(b.book_id)
                     continue
-                key = f"{p.key}|{l['remote_id']}"
+                link = self.state.link(b.ub_id, p.key)
+                if link["skip"] or not link["remote_id"]:
+                    continue
+                key = f"{p.key}|{link['remote_id']}"
                 if (key in done) == want:
                     continue
                 if key in failed:                          # failed lately: left alone for a while (keyed by edition,
-                    retry.add(b.book_id); continue         # so relinking the book tries again at once)
+                    retry.add(b.book_id)
+                    continue  # so relinking the book tries again at once)
                 if not want and key not in ours:           # you marked it there yourself, not Heliograph: left alone
-                    done.discard(key); save()
+                    done.discard(key)
+                    save()
                     continue
                 try:
                     with self.busy(p.key, timeout=120, why=f"syncing your {name} list"):
-                        changed = getattr(p, method)(l["remote_id"], b, want)
+                        changed = getattr(p, method)(link["remote_id"], b, want)
                     if want:
                         done.add(key)
                         if changed:
                             ours.add(key)
                     else:
-                        done.discard(key); ours.discard(key)
+                        done.discard(key)
+                        ours.discard(key)
                     save()
                     if changed:
-                        self.log.info("%s: '%s' %s (%s your Hardcover %s list)", p.label, b.title, did if want else undid,
+                        self.log.info("%s: '%s' %s (%s your Hardcover %s list)", p.label, b.title,
+                                      did if want else undid,
                                       "it's on" if want else "taken off", name)
                 except Busy:
                     retry.add(b.book_id)                   # the service is busy: next cycle, no 6-hour wait
                 except AuthError as e:
-                    dead.add(p.key); retry.add(b.book_id)
+                    dead.add(p.key)
+                    retry.add(b.book_id)
                     self.log.error("%s: %s - your %s list will be retried next cycle", p.label, e, name)
                 except Exception as e:
                     retry.add(b.book_id)
-                    failed[key] = time.time(); save()
+                    failed[key] = time.time()
+                    save()
                     self.log.warning("%s: '%s' not %s: %s (trying again in %d h)", p.label, b.title,
                                      did if want else undid, e, LIST_RETRY_AFTER // 3600)
 
@@ -924,9 +961,9 @@ class Engine(BookOrbitJobs):
         """{ub_id: {service: held}}: progress that went backwards, waiting for you (not the ones you said to keep)."""
         out = {}
         for ub, links in self.state.links_by_book().items():
-            for key, l in links.items():
+            for key, link in links.items():
                 try:
-                    h = json.loads(l.get("held") or "null")
+                    h = json.loads(link.get("held") or "null")
                 except ValueError:
                     h = None
                 if h and not h.get("keep") and not h.get("ok"):
@@ -943,7 +980,8 @@ class Engine(BookOrbitJobs):
             self.state.save_link(ub_id, key, held=json.dumps(dict(h, **({"ok": True} if send else {"keep": True}))))
         if not send:
             b = self.state.get_book(ub_id)
-            self.log.info("'%s': kept your services' progress; the lower one on Hardcover wasn't sent", b.title if b else ub_id)
+            self.log.info("'%s': kept your services' progress; the lower one on Hardcover wasn't sent",
+                          b.title if b else ub_id)
             return []
         b = self.hc().fetch_one(ub_id)
         if not b:
@@ -997,7 +1035,8 @@ class Engine(BookOrbitJobs):
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self.job_entries, self.job_results = [], []
         self.job = {"running": True, "cancel": False, "dry": bool(dry), "done": 0, "total": 0, "pushed": 0,
-                    "errors": 0, "nomatch": 0, "skipped": 0, "skip_existing": bool(skip_existing), "started": time.time(),
+                    "errors": 0, "nomatch": 0, "skipped": 0, "skip_existing": bool(skip_existing),
+                    "started": time.time(),
                     "finished": 0, "message": "Loading library…", "services": [p.label for p in provs],
                     "retry_only": bool(only), "failed_items": [], "unmatched": [],
                     "log_name": f"import-{stamp}{'-preview' if dry else ''}"}
@@ -1012,7 +1051,8 @@ class Engine(BookOrbitJobs):
         items = [(i["id"], i["service"]) for i in self.job.get("failed_items") or []]
         if not items:
             raise ValueError("Nothing to retry")
-        return self.start_import(dry=self.job.get("dry", False), skip_existing=self.job.get("skip_existing", False), only=items)
+        return self.start_import(dry=self.job.get("dry", False), skip_existing=self.job.get("skip_existing", False),
+                                 only=items)
 
     # ---- dashboard icon links: your own profile on each service
     def refresh_profile_links(self, keys=None, force=False):
@@ -1070,8 +1110,10 @@ class Engine(BookOrbitJobs):
         for ub in ids:
             b = self.state.get_book(ub)
             if b:
-                svcs = [self.provider(k).label for k, l in links.get(ub, {}).items() if l["remote_id"] and self.provider(k)]
-                out.append({"id": ub, "title": b.title, "authors": ", ".join(b.authors), "status": b.status, "services": svcs})
+                svcs = [self.provider(k).label for k,
+                        link in links.get(ub, {}).items() if link["remote_id"] and self.provider(k)]
+                out.append({"id": ub, "title": b.title, "authors": ", ".join(b.authors), "status": b.status,
+                            "services": svcs})
         return {"mode": mode, "books": out}
 
     def resolve_removals(self, remove):
@@ -1099,30 +1141,37 @@ class Engine(BookOrbitJobs):
         for an omnibus that matched the same Goodreads book). A failed removal keeps the book for the next check."""
         mode = self.common.get("remove_from_services", "off")
         links = self.state.links_by_book()
-        in_use = {(svc, l["remote_id"]) for ub, ls in links.items() if ub in now_ids for svc, l in ls.items() if l["remote_id"]}
+        in_use = {(svc, link["remote_id"]) for ub, ls in links.items() if ub in now_ids for svc,
+                  link in ls.items() if link["remote_id"]}
         out = {"removed": 0, "kept": 0, "failed": 0, "forgotten": 0}
         for b in gone:
             eligible = mode == "all" or (mode == "want" and b.status == "want")
             failed = False
-            for key, l in links.get(b.ub_id, {}).items():
-                p, rid = self.provider(key), l["remote_id"]
+            for key, link in links.get(b.ub_id, {}).items():
+                p, rid = self.provider(key), link["remote_id"]
                 if not rid or not p:
                     continue
                 if (key, rid) in in_use:
-                    self.log.info("%s: '%s' left in place: another book in your library uses the same entry", p.label, b.title)
-                    out["kept"] += 1; continue
-                if not eligible or not p.enabled or not p.CAN_REMOVE or l["skip"]:
-                    out["kept"] += 1; continue
+                    self.log.info("%s: '%s' left in place: another book in your library uses the same entry", p.label,
+                                  b.title)
+                    out["kept"] += 1
+                    continue
+                if not eligible or not p.enabled or not p.CAN_REMOVE or link["skip"]:
+                    out["kept"] += 1
+                    continue
                 if self.dry:
-                    self.log.info("[dry-run] %s: would remove '%s' (%s)", p.label, b.title, rid); continue
+                    self.log.info("[dry-run] %s: would remove '%s' (%s)", p.label, b.title, rid)
+                    continue
                 try:
                     with self.busy(key, timeout=CYCLE_WAIT, why="removing a book"):
                         removed = p.remove_book(rid)
                     self.log.info("%s: '%s' %s", p.label, b.title,
-                                  "removed (no longer in your Hardcover library)" if removed else "was already off your shelves")
+                                  "removed (no longer in your Hardcover library)"
+                                  if removed else "was already off your shelves")
                     out["removed"] += int(bool(removed))
                 except Exception as e:
-                    failed = True; out["failed"] += 1
+                    failed = True
+                    out["failed"] += 1
                     self.log.error("%s: couldn't remove '%s' (%s); will try again later", p.label, b.title, e)
             if not failed and not self.dry:
                 self.state.delete_book(b.ub_id)
@@ -1149,13 +1198,15 @@ class Engine(BookOrbitJobs):
                 rows = gr.reading_dates(lambda n: job.update(message=f"Reading your Goodreads shelves… {n} books"))
             job["message"] = "Reading your Hardcover library…"
             hc_books = self.hc().reading_dates()
-            linked = {str(link["remote_id"]): ub for ub, link in self.state.links_for_service("goodreads") if link["remote_id"]}
+            linked = {str(link["remote_id"]): ub for ub,
+                      link in self.state.links_for_service("goodreads") if link["remote_id"]}
             pairs = dates.pair_books(rows, hc_books, linked)
             items, partial = [], 0
             for b, g in sorted(pairs, key=lambda t: t[0]["title"].lower()):
                 partial += sum(1 for r in g["reads"] for v in (r["started"], r["finished"]) if v and not dates.full(v))
                 for n, ch in enumerate(dates.plan(b["reads"], g["reads"])):
-                    items.append(dict(ch, key=f"{b['id']}:{n}", id=b["id"], title=b["title"], authors=", ".join(b["authors"]),
+                    items.append(dict(ch, key=f"{b['id']}:{n}", id=b["id"], title=b["title"],
+                                      authors=", ".join(b["authors"]),
                                       gr_url=gr.book_url(g["id"]), result=""))
             job.update(items=items, gr_books=len(rows), hc_books=len(hc_books), matched=len(pairs), partial=partial,
                        message=f"{len(rows)} Goodreads books, {len(pairs)} matched in Hardcover: "
@@ -1178,7 +1229,8 @@ class Engine(BookOrbitJobs):
             hc = self.hc()
             slug = None
             if b.book_id:
-                rows = hc._q("query($b: Int!) { books(where: {id: {_eq: $b}}, limit: 1) { slug } }", {"b": int(b.book_id)})["books"]
+                rows = hc._q("query($b: Int!) { books(where: {id: {_eq: $b}}, limit: 1) { slug } }",
+                             {"b": int(b.book_id)})["books"]
                 slug = rows[0]["slug"] if rows else None
             if not slug:
                 from urllib.parse import quote
@@ -1206,9 +1258,11 @@ class Engine(BookOrbitJobs):
                 job["message"] = f"Updating '{it['title']}'…"
                 try:
                     hc.set_read_dates(it["id"], it["read_id"], it["started"], it["finished"], it["was"])
-                    it["result"] = "✓ updated in Hardcover"; ok += 1
+                    it["result"] = "✓ updated in Hardcover"
+                    ok += 1
                     self.log.info("Hardcover: '%s' %s: started %s, finished %s (from Goodreads)", it["title"],
-                                  "read added" if it["op"] == "add" else "dates set", it["started"] or "-", it["finished"] or "-")
+                                  "read added" if it["op"] == "add" else "dates set", it["started"] or "-",
+                                  it["finished"] or "-")
                 except Exception as e:
                     it["result"] = f"error: {str(e)[:200]}"
                 job["done"] += 1
@@ -1227,7 +1281,8 @@ class Engine(BookOrbitJobs):
     # ---- health check: what each service holds for every linked book, next to Hardcover (then you pick what to fix)
     def health_services(self):
         """The enabled services whose shelves can be read back, so they can be checked."""
-        return [p for p in self.providers if p.enabled and (type(p).read_state is not Provider.read_state or "read_state" in vars(p))]
+        return [p for p in self.providers
+                if p.enabled and (type(p).read_state is not Provider.read_state or "read_state" in vars(p))]
 
     def start_health_check(self, keys=None):
         if self.health_job.get("running"):
@@ -1235,7 +1290,8 @@ class Engine(BookOrbitJobs):
         provs = [p for p in self.health_services() if not keys or p.key in keys]
         if not provs:
             raise ValueError("Pick at least one service to check")
-        self.health_job = {"running": True, "phase": "check", "items": [], "done": 0, "total": 0, "started": time.time(),
+        self.health_job = {"running": True, "phase": "check", "items": [], "done": 0, "total": 0,
+                           "started": time.time(),
                            "finished": 0, "stop": False, "services": [p.label for p in provs],
                            "message": "Reading your Hardcover library…"}
         threading.Thread(target=self._health_worker, args=(provs,), daemon=True, name="health-check").start()
@@ -1252,12 +1308,14 @@ class Engine(BookOrbitJobs):
         (take the rating off) or None (nothing Heliograph can send: put it right on the service)."""
         out, known = [], remote.get("known") or set()
         if remote["status"] != b.status:
-            out.append({"what": "status", "hc": b.status, "there": remote["status"] or "not on your shelves", "fix": "push"})
+            out.append({"what": "status", "hc": b.status, "there": remote["status"] or "not on your shelves",
+                        "fix": "push"})
             return out                                            # the rest follows the status
         if "rating" in known:
             want = p.normalize_rating(b.rating) if b.rating else None
             have = remote.get("rating")
-            if want is not None and (have is None or abs(have - want) > 1e-6) and (b.status == "read" or have is not None):
+            if (want is not None and (have is None or abs(have - want) > 1e-6)
+                and (b.status == "read" or have is not None)):
                 out.append({"what": "rating", "hc": b.rating, "there": have, "fix": "rating"})
             elif want is None and have is not None:
                 out.append({"what": "rating", "hc": None, "there": have, "fix": "clear"})
@@ -1292,19 +1350,22 @@ class Engine(BookOrbitJobs):
                         continue
                     todo.append((b, p, link["remote_id"]))
             job.update(total=len(todo), unlinked=unlinked, errors=0)
-            for p in provs:                                       # a service that can read many books at once does so now
+            # a service that can read many books at once does so now
+            for p in provs:
                 if hasattr(p, "prefetch_read_states") and any(t[1] is p for t in todo) and not job.get("stop"):
                     job["message"] = f"{p.label}: reading your shelves…"
                     try:
                         with self.busy(p.key, timeout=CYCLE_WAIT, why="the health check"):
                             p.prefetch_read_states()
                     except Exception as x:
-                        self.log.warning("Health check: %s: couldn't read your shelves up front (%s); book by book instead", p.label, x)
+                        self.log.warning("Health check: %s: couldn't read your shelves up front (%s); "
+                                         "book by book instead", p.label, x)
             for b, p, rid in todo:
                 if job.get("stop"):
                     break
                 job["message"] = f"{p.label}: '{b.title}'…"
-                item = {"key": f"{b.ub_id}:{p.key}", "id": b.ub_id, "title": b.title, "authors": ", ".join(b.authors or []),
+                item = {"key": f"{b.ub_id}:{p.key}", "id": b.ub_id, "title": b.title,
+                        "authors": ", ".join(b.authors or []),
                         "service": p.key, "label": p.label, "url": p.book_url(rid) if hasattr(p, "book_url") else None,
                         "issues": [], "result": ""}
                 try:
@@ -1320,7 +1381,8 @@ class Engine(BookOrbitJobs):
                 job["done"] += 1
             n = len([i for i in job["items"] if i["issues"]])
             job["message"] = ("Stopped: " if job.get("stop") else "") + (
-                f"{job['done']} of {job['total']} checked: " + (f"{n} book(s) differ from Hardcover" if n else "everything matches Hardcover")
+                f"{job['done']} of {job['total']} checked: " + (f"{n} book(s) differ from Hardcover"
+                                                                if n else "everything matches Hardcover")
                 + (f", {job['errors']} couldn't be read" if job["errors"] else ""))
             self.log.info("Health check: %s", job["message"])
         except Exception as x:
@@ -1353,7 +1415,8 @@ class Engine(BookOrbitJobs):
                 try:
                     fixes = {x["fix"] for x in it["issues"] if x["fix"]}
                     if "push" in fixes:
-                        out = self.push_now(ub, p.key)              # status, dates (they go with it), progress and rating
+                        # status, dates (they go with it), progress and rating
+                        out = self.push_now(ub, p.key)
                         if out.get("error"):
                             raise ValueError(out["error"])
                     with self.busy(p.key, timeout=CYCLE_WAIT, why="the health check"):
@@ -1365,7 +1428,8 @@ class Engine(BookOrbitJobs):
                             self.state.save_link(ub, p.key, rating=b.rating)
                         if "clear" in fixes and not b.rating:
                             if not p.clear_rating(rid, b):
-                                raise ValueError(f"{p.label} can't take a rating off from here: remove it there yourself")
+                                raise ValueError(f"{p.label} can't take a rating off from here: "
+                                                 "remove it there yourself")
                             self.state.save_link(ub, p.key, rating=None)
                         left = self.health_issues(b, p, p.read_state(rid) or {"status": b.status})
                     fixable = [x for x in left if x["fix"]]
@@ -1373,7 +1437,8 @@ class Engine(BookOrbitJobs):
                     if fixable:
                         it["result"] = "still differs: " + ", ".join(x["what"] for x in fixable)
                     else:
-                        it["result"] = "✓ fixed" + (" (one thing left to do by hand)" if left else ""); ok += 1
+                        it["result"] = "✓ fixed" + (" (one thing left to do by hand)" if left else "")
+                        ok += 1
                         self.log.info("Health check: '%s' put right on %s", it["title"], it["label"])
                 except Exception as x:
                     it["result"] = f"error: {str(x)[:200]}"
@@ -1436,12 +1501,12 @@ class Engine(BookOrbitJobs):
             self.hydrate_books(books)                      # searches by ISBN need them; stored books have none
             for p in provs:
                 for b in books:
-                    l = self.state.link(b.ub_id, p.key)
-                    if b.status and not l["remote_id"] and not l["skip"]:
-                        todo.append((b, p, l))
+                    link = self.state.link(b.ub_id, p.key)
+                    if b.status and not link["remote_id"] and not link["skip"]:
+                        todo.append((b, p, link))
             job["total"] = len(todo)
             nomatch, unchecked, streak, stopped = {}, {}, {}, set()
-            for b, p, l in todo:
+            for b, p, link in todo:
                 job["done"] += 1
                 if p.key in stopped:
                     unchecked[p.label] = unchecked.get(p.label, 0) + 1
@@ -1449,7 +1514,7 @@ class Engine(BookOrbitJobs):
                 job["message"] = f"{p.label}: searching for '{b.title}'"
                 try:
                     with self.busy(p.key, timeout=600, why="linking everything"):
-                        m = self._link(p, b, dict(l, link_failed_at=0), time.time())    # asked for: no 6-hour wait
+                        m = self._link(p, b, dict(link, link_failed_at=0), time.time())    # asked for: no 6-hour wait
                     streak[p.key] = 0
                     bucket = linked if m else nomatch
                     bucket[p.label] = bucket.get(p.label, 0) + 1
@@ -1459,13 +1524,15 @@ class Engine(BookOrbitJobs):
                     self.log.warning("Link everything: %s, '%s': %s", p.label, b.title, str(e)[:150])
                     if streak[p.key] >= 3:
                         stopped.add(p.key)
-                        self.log.warning("Link everything: %s failed 3 books in a row; skipping its other books this run", p.label)
+                        self.log.warning("Link everything: %s failed 3 books in a row; "
+                                         "skipping its other books this run", p.label)
                 job.update(linked=dict(linked), nomatch=dict(nomatch), unchecked=dict(unchecked))
             job.update(linked=linked, nomatch=nomatch, unchecked=unchecked)
             n = sum(linked.values())
-            job["message"] = (f"Done: linked {n} book(s)" if n else "Done: nothing new to link") + \
-                ("".join(f" · {k}: {v} not found" for k, v in nomatch.items())) + \
-                ("".join(f" · {k}: {v} not tried" for k, v in unchecked.items())) + (" (run it again later)" if unchecked else "")
+            job["message"] = ((f"Done: linked {n} book(s)" if n else "Done: nothing new to link")
+                              + "".join(f" · {k}: {v} not found" for k, v in nomatch.items())
+                              + "".join(f" · {k}: {v} not tried" for k, v in unchecked.items())
+                              + (" (run it again later)" if unchecked else ""))
             self.log.info("Link everything: %s", job["message"])
         except Exception as e:
             self.log.error("Link everything failed: %s", e)
@@ -1487,7 +1554,7 @@ class Engine(BookOrbitJobs):
         self.hydrate_books(books)                          # stored books carry no ISBNs
         for p in provs:
             links = {b.ub_id: self.state.link(b.ub_id, p.key) for b in books}
-            if not any(l["remote_id"] or not l["skip"] for l in links.values()):
+            if not any(link["remote_id"] or not link["skip"] for link in links.values()):
                 continue
             if job is not None:
                 job["message"] = f"{p.label}: reading your shelves to link books to the entries you have there…"
@@ -1518,7 +1585,7 @@ class Engine(BookOrbitJobs):
             if p.key not in shelves:
                 continue
             entries, links = shelves[p.key]
-            mine = {ub: str(l["remote_id"]) for ub, l in links.items() if l["remote_id"] and not l["skip"]}
+            mine = {ub: str(link["remote_id"]) for ub, link in links.items() if link["remote_id"] and not link["skip"]}
             need = [b for b in books if not links[b.ub_id]["remote_id"] and not links[b.ub_id]["skip"]]
             shelved = {str(x["id"]) for x in entries}
             strays = {b.ub_id for b in books if b.status and b.ub_id in mine and not links[b.ub_id]["manual"]
@@ -1533,7 +1600,8 @@ class Engine(BookOrbitJobs):
                     shared |= set(movers)
                     if len(movers) == len(ubs):            # nobody picked it by hand: whoever fits it best gets it back
                         freed.add(rid)
-            taken = {str(l["remote_id"]) for _, l in self.state.links_for_service(p.key) if l["remote_id"]} - freed
+            taken = {str(link["remote_id"]) for _,
+                     link in self.state.links_for_service(p.key) if link["remote_id"]} - freed
             free = [x for x in entries if str(x["id"]) not in taken]
             if (strays or shared) and free:
                 need = need + [b for b in books if b.ub_id in strays | shared]
@@ -1541,7 +1609,8 @@ class Engine(BookOrbitJobs):
             for b in need:
                 hint = hints(b, p.key)
                 by_isbn = [x for x in free if hint & entry_isbns(x)]
-                evals = [] if len(by_isbn) == 1 else self.matcher.evaluate(b.title, b.authors, free, sorted(hint), b.total_pages)
+                evals = ([] if len(by_isbn) == 1
+                         else self.matcher.evaluate(b.title, b.authors, free, sorted(hint), b.total_pages))
                 pick = by_isbn[0] if len(by_isbn) == 1 else next((r["cand"] for r in evals if r["ok"]), None)
                 if pick:
                     n += self._shelf_link(p, b, links[b.ub_id], pick, self._why_moved(b, strays, shared))
@@ -1549,7 +1618,8 @@ class Engine(BookOrbitJobs):
                 else:
                     loose[b.ub_id] = (b, [str(r["cand"]["id"]) for r in evals if shelf_match(r)])
             # Your own shelves, not search results: the same author and the same title apart from a subtitle or series
-            # tag ("The Sunlit Man (Cosmere)") is the book, as long as it's the only such entry and no other book wants it.
+            # tag ("The Sunlit Man (Cosmere)") is the book, as long as it's the only such entry and no other book wants
+            # it.
             free_ids = {str(x["id"]): x for x in free}
             wanted = {}
             for _, ids in loose.values():
@@ -1563,12 +1633,13 @@ class Engine(BookOrbitJobs):
                     del free_ids[ids[0]]
             still = {}
             for b in books:
-                l = self.state.link(b.ub_id, p.key)
-                if l["remote_id"] and not l["skip"]:
-                    still.setdefault(str(l["remote_id"]), []).append(b.title)
+                link = self.state.link(b.ub_id, p.key)
+                if link["remote_id"] and not link["skip"]:
+                    still.setdefault(str(link["remote_id"]), []).append(b.title)
             for rid, titles in still.items():
                 if len(titles) > 1:
-                    self.log.warning("%s: %s are all linked to the same entry (%s); use Find edition… on the wrong ones",
+                    self.log.warning("%s: %s are all linked to the same entry (%s); "
+                                     "use Find edition… on the wrong ones",
                                      p.label, ", ".join(f"'{t}'" for t in titles), rid)
             linked[p.label] = n
             self.log.info("%s: linked %d book(s) to the entries already on your shelves (%d unlinked, %d on an edition "
@@ -1582,7 +1653,8 @@ class Engine(BookOrbitJobs):
                 "which another book is linked to as well" if b.ub_id in shared else None)
 
     def _shelf_link(self, p, b, link, entry, moved, why=None):
-        """Links b to entry; moved: why its old link was wrong (None for an unlinked book). -> 1 if it changed, else 0."""
+        """Links b to entry; moved: why its old link was wrong (None for an unlinked book). -> 1 if it changed, else
+        0."""
         rid = str(entry["id"])
         if moved and str(link["remote_id"]) == rid:
             return 0                                       # the book was where it belongs
@@ -1594,7 +1666,8 @@ class Engine(BookOrbitJobs):
             self.log.info("%s: '%s' moved to '%s' on your shelves (it was linked to %s, %s)",
                           p.label, b.title, entry.get("title") or rid, link["remote_id"], moved)
         elif why:
-            self.log.info("%s: linked '%s' to '%s' on your shelves (%s)", p.label, b.title, entry.get("title") or rid, why)
+            self.log.info("%s: linked '%s' to '%s' on your shelves (%s)", p.label, b.title, entry.get("title") or rid,
+                          why)
         return 1
 
     def _edition_worker(self, provs, fix):
@@ -1628,7 +1701,8 @@ class Engine(BookOrbitJobs):
                     streak[p.key] = streak.get(p.key, 0) + 1
                     if streak[p.key] >= 3:
                         stopped.add(p.key)
-                        self.log.warning("Editions check: %s failed 3 books in a row (%s); skipping its other books this run",
+                        self.log.warning("Editions check: %s failed 3 books in a row (%s); "
+                                         "skipping its other books this run",
                                          p.label, str(e)[:150])
                 if item:
                     item.update(id=b.ub_id, title=b.title, authors=", ".join(b.authors), service=p.key, label=p.label,
@@ -1636,7 +1710,8 @@ class Engine(BookOrbitJobs):
                     job["items"].append(item)
             job["unchecked"] = unchecked
             bad = sum(1 for i in job["items"] if not i.get("error"))
-            job["message"] = (f"Done: {bad} book(s) on the wrong edition" if bad else "Done: every checked edition is fine") + \
+            job["message"] = (f"Done: {bad} book(s) on the wrong edition"
+                              if bad else "Done: every checked edition is fine") + \
                 (" (fixed where possible)" if fix and bad else "") + \
                 ("".join(f" · {label}: {n} not checked" for label, n in unchecked.items()) +
                  (" (run it again later)" if unchecked else ""))
@@ -1659,7 +1734,8 @@ class Engine(BookOrbitJobs):
                 return None
             hints = [i for i in (b.isbn13, b.isbn10) if i]
             # another edition of the same work first (keeps your entry, can move it); else a fresh search
-            m = p.finalize({"id": rid, "title": b.title, "authors": b.authors, "want_isbns": hints, "want_audio": b.audio}) \
+            m = p.finalize({"id": rid, "title": b.title, "authors": b.authors, "want_isbns": hints,
+                            "want_audio": b.audio}) \
                 if hasattr(p, "switch_edition") else None
             if (not m or m.id == rid) and soft:
                 return None                                      # no audiobook edition there: print is the right call
@@ -1680,7 +1756,8 @@ class Engine(BookOrbitJobs):
             item["result"] = "fixed: your entry was moved to the right edition"
         else:
             out = self.push_now(b.ub_id, p.key)                  # nothing to move: write the status there
-            item["result"] = ("fixed: relinked and sent the current status" + (f" ({out['error']})" if out["error"] else "")
+            item["result"] = ("fixed: relinked and sent the current status"
+                              + (f" ({out['error']})" if out["error"] else "")
                               + "; the old entry, if any, is still on the service")
         return item
     def _sleep(self, seconds):
@@ -1712,7 +1789,8 @@ class Engine(BookOrbitJobs):
                     del engine.job_entries[:5000]
                 if fh:
                     try:
-                        fh.write(line + "\n"); fh.flush()
+                        fh.write(line + "\n")
+                        fh.flush()
                     except OSError:
                         pass
         h = Capture(level=logging.INFO)
@@ -1722,8 +1800,10 @@ class Engine(BookOrbitJobs):
     def _detach_log(self, h, fh):
         self.log.removeHandler(h)
         if fh:
-            try: fh.close()
-            except OSError: pass
+            try:
+                fh.close()
+            except OSError:
+                pass
 
     def _latest_log_file(self):
         try:
@@ -1761,7 +1841,8 @@ class Engine(BookOrbitJobs):
         """One try at syncing book b to provider p. Returns {pushed, skipped, error, auth, nomatch}."""
         out = {"pushed": 0, "skipped": False, "error": None, "auth": False, "nomatch": False}
         with self.busy(p.key, timeout=1800, why="the import"):
-            st = dict(self.state.link(b.ub_id, p.key), status=None, pages=None, rating=None, pushed_at=0, link_failed_at=0)
+            st = dict(self.state.link(b.ub_id, p.key), status=None, pages=None, rating=None, pushed_at=0,
+                      link_failed_at=0)
             if skip_existing:
                 try:
                     st = self._compare_with_remote(b, p, st, dry, out)
@@ -1784,7 +1865,8 @@ class Engine(BookOrbitJobs):
         return out
 
     def _import_item(self, b, p, dry, skip_existing):
-        """_attempt with backoff: transient failures (timeouts, a Goodreads WAF page, a refresher that is busy) get retried."""
+        """_attempt with backoff: transient failures (timeouts, a Goodreads WAF page, a refresher that is busy) get
+        retried."""
         tries = 0
         while True:
             out = self._attempt(b, p, dry, skip_existing)
@@ -1793,8 +1875,10 @@ class Engine(BookOrbitJobs):
             delays = IMPORT_AUTH_DELAYS if out["auth"] else IMPORT_RETRY_DELAYS
             if tries >= len(delays):
                 return out
-            wait = delays[tries]; tries += 1
-            self.log.warning("%s: '%s' failed (%s) - retrying in %ds (%d/%d)", p.label, b.title, out["error"], wait, tries, len(delays))
+            wait = delays[tries]
+            tries += 1
+            self.log.warning("%s: '%s' failed (%s) - retrying in %ds (%d/%d)", p.label, b.title, out["error"], wait,
+                             tries, len(delays))
             self.job["message"] = f"{p.label}: retrying '{b.title}' in {wait}s…"
             if not self._sleep(wait):
                 return out
@@ -1823,11 +1907,13 @@ class Engine(BookOrbitJobs):
                         abs(remote["rating"] - p.normalize_rating(b.rating)) < 1e-6)
                 out["rating"] = b.rating if same else None       # unreadable ratings are assumed right
             if b.finished_on and "finished_on" in known and b.finished_on[:10] not in remote.get("finished_dates", ()):
-                out["status"] = None                             # date differs: re-send the status (it carries the date)
+                # date differs: re-send the status (it carries the date)
+                out["status"] = None
             start = (b.started_on or "")[:10]
             if (b.finished_on and start and start <= b.finished_on[:10] and "started_on" in known
                     and start not in remote.get("started_dates", ())):
-                out["status"] = None                             # the same for the start date, where a service keeps one
+                # the same for the start date, where a service keeps one
+                out["status"] = None
         return out
 
     def hydrate_book(self, b):
@@ -1866,7 +1952,8 @@ class Engine(BookOrbitJobs):
 
         def record(b, p, out):
             k = (b.ub_id, p.key)
-            base = {"id": b.ub_id, "title": b.title, "authors": ", ".join(b.authors), "service": p.key, "label": p.label}
+            base = {"id": b.ub_id, "title": b.title, "authors": ", ".join(b.authors), "service": p.key,
+                    "label": p.label}
             job["pushed"] += out["pushed"]
             if out["error"]:
                 kind, detail = "error", out["error"]
@@ -1879,7 +1966,8 @@ class Engine(BookOrbitJobs):
                 else:
                     unmatched.pop(k, None)
                     if out["skipped"]:
-                        kind, detail = "skipped", "already up to date"; job["skipped"] += 1
+                        kind, detail = "skipped", "already up to date"
+                        job["skipped"] += 1
                     elif out["pushed"]:
                         kind, detail = ("would update" if dry else "updated"), f"{out['pushed']} change(s)"
                     else:
@@ -1922,7 +2010,8 @@ class Engine(BookOrbitJobs):
                         streak[p.key] = streak.get(p.key, 0) + 1
                         if streak[p.key] >= IMPORT_BREAKER and p.key not in tripped:
                             tripped.add(p.key)
-                            self.log.error("%s: %d logins in a row failed - pausing it for now, will retry at the end", p.label, streak[p.key])
+                            self.log.error("%s: %d logins in a row failed - pausing it for now, will retry at the end",
+                                           p.label, streak[p.key])
                     else:
                         streak[p.key] = 0
                 job["done"] += 1
@@ -1931,7 +2020,8 @@ class Engine(BookOrbitJobs):
             rounds = 0
             while failed and not job["cancel"] and rounds < IMPORT_ROUNDS:
                 rounds += 1
-                self.log.info("%d item(s) failed - retry round %d/%d in %ds", len(failed), rounds, IMPORT_ROUNDS, IMPORT_ROUND_WAIT)
+                self.log.info("%d item(s) failed - retry round %d/%d in %ds", len(failed), rounds, IMPORT_ROUNDS,
+                              IMPORT_ROUND_WAIT)
                 job["message"] = f"Retry round {rounds}/{IMPORT_ROUNDS}: waiting {IMPORT_ROUND_WAIT}s…"
                 if not self._sleep(IMPORT_ROUND_WAIT):
                     break
@@ -1943,7 +2033,8 @@ class Engine(BookOrbitJobs):
                         with self.busy(p.key, timeout=600, why="the import"):
                             p.check_auth()
                     except Exception as e:
-                        self.log.warning("%s: still not ready (%s) - leaving %d item(s) for the next round", p.label, e, len(todo))
+                        self.log.warning("%s: still not ready (%s) - leaving %d item(s) for the next round", p.label, e,
+                                         len(todo))
                         continue
                     tripped.discard(p.key)
                     for k in todo:

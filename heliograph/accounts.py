@@ -2,7 +2,13 @@
 
 Passwords are PBKDF2 hashes (crypto.hash_password). Session tokens and invite codes are only stored as SHA-256
 hashes, so a copy of users.json can't be used to log in or to sign up."""
-import hashlib, json, os, re, secrets, threading, time
+import hashlib
+import json
+import os
+import re
+import secrets
+import threading
+import time
 from pathlib import Path
 from .crypto import hash_password, verify_password
 
@@ -10,7 +16,8 @@ USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,31}$")
 MIN_PASSWORD = 8
 SESSION_DAYS = 30
 INVITE_DAYS = 7
-_DUMMY = hash_password("not a real password")   # same cost as a real hash: an unknown username takes as long as a wrong password
+# same cost as a real hash: an unknown username takes as long as a wrong password
+_DUMMY = hash_password("not a real password")
 
 
 class AccountError(ValueError):
@@ -66,7 +73,8 @@ class Accounts:
                 raise AccountError("No such user")
             if acct:
                 if not re.match(r"^[a-z0-9][a-z0-9_-]{0,31}$", acct):
-                    raise AccountError("Refresher account names are lowercase letters, digits, - and _ (as in its ACCOUNTS)")
+                    raise AccountError("Refresher account names are lowercase letters, digits, - and _ "
+                                       "(as in its ACCOUNTS)")
                 if acct == (admin_account or "default") or acct == "default":
                     raise AccountError("That's the admin's own refresher account")
                 taken = [n for n, u in self.data["users"].items() if n != name and u.get("refresher_account") == acct]
@@ -92,7 +100,8 @@ class Accounts:
         with self.lock:
             if name in self.data["users"]:
                 raise AccountError("That username is taken")
-            self.data["users"][name] = {"password": hash_password(password), "admin": bool(admin), "created": time.time()}
+            self.data["users"][name] = {"password": hash_password(password), "admin": bool(admin),
+                                        "created": time.time()}
             self._save()
         return name
 
@@ -119,7 +128,8 @@ class Accounts:
         code = secrets.token_urlsafe(9)
         with self.lock:
             self._prune()
-            self.data["invites"][_h(code)] = {"by": by, "created": time.time(), "expires": time.time() + INVITE_DAYS * 86400}
+            self.data["invites"][_h(code)] = {"by": by, "created": time.time(),
+                                              "expires": time.time() + INVITE_DAYS * 86400}
             self._save()
         return code
 

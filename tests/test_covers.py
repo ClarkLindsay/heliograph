@@ -1,4 +1,7 @@
-import logging, os, sys, tempfile
+import logging
+import os
+import sys
+import tempfile
 from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -40,7 +43,8 @@ def test_covers_are_stored_and_filled_in_once():
         calls = []
         hc = SimpleNamespace(covers=lambda books: (calls.append([b.ub_id for b in books]),
                                                    {2: "https://x/2.jpg", 3: ""})[1])
-        fake = SimpleNamespace(config={"hardcover": {"token": "t"}}, hc=lambda: hc, state=st, log=logging.getLogger("t"))
+        fake = SimpleNamespace(config={"hardcover": {"token": "t"}}, hc=lambda: hc, state=st,
+                               log=logging.getLogger("t"))
         books = [st.get_book(i) for i in (1, 2, 3)]
         Engine.fill_covers(fake, books)
         assert calls == [[2, 3]]                                       # one request, only for the ones missing

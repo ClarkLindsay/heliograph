@@ -18,6 +18,14 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   pages, and Heliograph stopped recognizing "Read" there (the other statuses still worked). An import with **Skip
   books that are already up to date** re-sent every read book to StoryGraph, removing a read book there did nothing,
   and switching a read book's edition was reported as failed even when it had worked.
+- **A share card failed when its cover broke off partway through downloading.** A dropped connection mid-cover
+  raised an error Heliograph didn't catch, and the card came back as an error. Now the card is made without the cover.
+- **Cover downloads for share pictures kept their connections open** until Python cleaned them up (up to 150 at once
+  for a year's picture). They're now closed as soon as each cover is read.
+
+### Changed
+- **The code follows one style guide:** [PEP 8](https://peps.python.org/pep-0008/) with 120-character lines, checked by
+  `tools/style_check.py` in the GitHub Action. No change in behavior.
 
 ### Added
 - **Your year in books.** A Wrapped-style story of the books you finished in a year, from Hardcover: how many and

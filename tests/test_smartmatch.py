@@ -1,4 +1,5 @@
-import os, sys
+import os
+import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph import smartmatch as sm
 
@@ -10,8 +11,12 @@ def verdict(title, authors, cand_title, cand_authors=None, our_pages=None, **kw)
     return r
 
 
-def ok(*a, **kw): return verdict(*a, **kw)["ok"]
-def blocked(*a, **kw): return verdict(*a, **kw)["blocked"]
+def ok(*a, **kw):
+    return verdict(*a, **kw)["ok"]
+
+
+def blocked(*a, **kw):
+    return verdict(*a, **kw)["blocked"]
 
 
 def test_real_cases_from_a_library_cleanup():
@@ -28,7 +33,8 @@ def test_real_cases_from_a_library_cleanup():
     assert ok("White Sand, Vol. 1", sanderson, "White Sand, Volume 1 (White Sand, #1)")
     assert ok("White Sand, Vol. 2", sanderson, "White Sand Volume II")
     assert "volume 2" in blocked("White Sand, Vol. 1", sanderson, "White Sand, Volume 2")
-    assert blocked("Fullmetal Alchemist, Vol. 2", ["Hiromu Arakawa"], "Fullmetal Alchemist, Vol. 20 (Fullmetal Alchemist, #20)")
+    assert blocked("Fullmetal Alchemist, Vol. 2", ["Hiromu Arakawa"],
+                   "Fullmetal Alchemist, Vol. 20 (Fullmetal Alchemist, #20)")
     assert blocked("Fullmetal Alchemist, Vol. 2", ["Hiromu Arakawa"], "Fullmetal Alchemist (3-in-1 Edition), Vol. 2")
     # series tags aren't volume numbers; a volume of something you have as a single book isn't it
     assert ok("Red Rising", ["Pierce Brown"], "Red Rising (Red Rising Saga, #1)")
@@ -43,12 +49,15 @@ def test_real_cases_from_a_library_cleanup():
     assert blocked("The Lion, the Witch and the Wardrobe", ["C.S. Lewis"], "The Lion, the Witch and the Wardrobe",
                    ["frank herbert"]) == "a different author"
     assert blocked("Mere Christianity", ["C.S. Lewis"], "Mere Christianity: Study Guide") == "a study guide or summary"
-    assert blocked("White Sand, Vol. 2", sanderson, "White Sand: Volume 2 [Dramatized Adaptation]") == "a dramatised adaptation"
+    assert (blocked("White Sand, Vol. 2", sanderson, "White Sand: Volume 2 [Dramatized Adaptation]")
+            == "a dramatised adaptation")
     # one-book "collections" you actually have, and the ones whose title says several books
-    assert ok("A Knight of the Seven Kingdoms", ["George R.R. Martin"], "A Knight of the Seven Kingdoms (The Tales of Dunk and Egg, #1-3)")
+    assert ok("A Knight of the Seven Kingdoms", ["George R.R. Martin"],
+              "A Knight of the Seven Kingdoms (The Tales of Dunk and Egg, #1-3)")
     assert ok("Vinland Saga Omnibus, Vol. 1", ["Makoto Yukimura"], "Vinland Saga (2-in-1 Omnibus), Vol. 1")
     # no author on the other side: the title has to be (nearly) exact
-    assert ok("The Holy Bible: King James Version", ["Anonymous"], "The Holy Bible: King James Version", ["Unknown Author"])
+    assert ok("The Holy Bible: King James Version", ["Anonymous"], "The Holy Bible: King James Version",
+              ["Unknown Author"])
     assert not ok("The Holy Bible", ["Anonymous"], "The Holy Bible: King James Version", ["Unknown Author"])
 
 
@@ -80,8 +89,10 @@ def test_learning_from_your_choices_is_bounded():
     assert m.ranked("Elantris", ["Brandon Sanderson"], cands, pages=630)[0]["id"] == "b"
     # a choice the rules forbid teaches nothing
     assert not sm.Matcher().learn("Skyward", ["Brandon Sanderson"],
-                                  [{"id": "x", "title": "Skyward 4-Book Boxed Set", "authors": ["Brandon Sanderson"]}], 0)
-    assert sm.Matcher({"pages": 9, "nonsense": 1}).weights["pages"] == 9 and "nonsense" not in sm.Matcher({"nonsense": 1}).weights
+                                  [{"id": "x", "title": "Skyward 4-Book Boxed Set", "authors": ["Brandon Sanderson"]}],
+                                  0)
+    assert (sm.Matcher({"pages": 9, "nonsense": 1}).weights["pages"] == 9
+            and "nonsense" not in sm.Matcher({"nonsense": 1}).weights)
 
 
 def test_helpers():
@@ -105,21 +116,35 @@ def _engine(tmp, results):
 
     class Svc(Provider):
         key, label = "storygraph", "Svc"
-        def __init__(self, cfg, log): super().__init__(cfg, log); self.queries = []; self.calls = []
-        def search(self, q): self.queries.append(q); return results.get(q, [])
-        def set_status(self, r, s, b): self.calls.append(("status", r, s))
-        def set_progress(self, *a): pass
-        def set_rating(self, *a): pass
+        def __init__(self, cfg, log):
+            super().__init__(cfg, log)
+            self.queries = []
+            self.calls = []
+        def search(self, q):
+            self.queries.append(q)
+            return results.get(q, [])
+        def set_status(self, r, s, b):
+            self.calls.append(("status", r, s))
+        def set_progress(self, *a):
+            pass
+        def set_rating(self, *a):
+            pass
 
-    cfg = Config(os.path.join(tmp, "c.json")); cfg["storygraph"]["enabled"] = True
+    cfg = Config(os.path.join(tmp, "c.json"))
+    cfg["storygraph"]["enabled"] = True
     cfg["common"]["initial_sync"] = "import_all"
-    log = logging.getLogger("t"); p = Svc(cfg, log)
+    log = logging.getLogger("t")
+    p = Svc(cfg, log)
     class HC:
         lib = {}
-        def fetch_library(self): return list(self.lib.values())
-        def fetch_updated_since(self, ts): return list(self.lib.values())
-        def fetch_reading(self): return []
-        def fetch_one(self, ub): return self.lib.get(ub)
+        def fetch_library(self):
+            return list(self.lib.values())
+        def fetch_updated_since(self, ts):
+            return list(self.lib.values())
+        def fetch_reading(self):
+            return []
+        def fetch_one(self, ub):
+            return self.lib.get(ub)
     hc = HC()
     return Engine(cfg, [p], State(os.path.join(tmp, "s.db")), log, hardcover=hc), p, hc, Book
 
@@ -130,14 +155,16 @@ def test_engine_searches_again_suggests_and_learns():
         results = {"Green: The Beginning and the End Ted Dekker": [],              # the first search finds nothing
                    "Green Dekker": [{"id": "G1", "title": "Green", "authors": ["Ted Dekker"]}],
                    "Black Ted Dekker": [{"id": "B9", "title": "Black: The Birth of Evil", "authors": ["Ted Dekker"]},
-                                        {"id": "BX", "title": "The Circle Series Boxed Set", "authors": ["Ted Dekker"]}]}
+                                        {"id": "BX", "title": "The Circle Series Boxed Set",
+                                         "authors": ["Ted Dekker"]}]}
         eng, p, hc, Book = _engine(tmp, results)
         hc.lib[1] = Book(1, "Green: The Beginning and the End", authors=["Ted Dekker"], status="read")
         hc.lib[2] = Book(2, "Black", authors=["Ted Dekker"], status="read")
         eng.run_once()
         assert p.queries[:2] == ["Green: The Beginning and the End Ted Dekker", "Green Dekker"]
         assert eng.state.link(1, "storygraph")["remote_id"] == "G1"                 # found by the second search
-        st = eng.state.link(2, "storygraph")                                        # "Black: The Birth of Evil": suggested
+        # "Black: The Birth of Evil": suggested
+        st = eng.state.link(2, "storygraph")
         assert not st["remote_id"] and st["link_failed_at"]
         import json
         sug = json.loads(st["suggest"])
@@ -159,7 +186,8 @@ def test_unlinked_books_are_linked_to_the_entries_on_your_shelves():
     import tempfile
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         eng, p, hc, Book = _engine(tmp, {})
-        p.library = lambda: [{"id": "S1", "title": "The Way of Kings (The Stormlight Archive, #1)", "authors": ["Brandon Sanderson"]},
+        p.library = lambda: [{"id": "S1", "title": "The Way of Kings (The Stormlight Archive, #1)",
+                              "authors": ["Brandon Sanderson"]},
                              {"id": "S2", "title": "Skyward 4-Book Boxed Set", "authors": ["Brandon Sanderson"]},
                              {"id": "S3", "title": "Something", "authors": ["X"], "isbn": "978111"},
                              {"id": "S4", "title": "Already Linked", "authors": ["Y"]}]
@@ -176,22 +204,26 @@ def test_unlinked_books_are_linked_to_the_entries_on_your_shelves():
         assert eng.state.link(1, "storygraph")["status"] == "read"   # what was recorded stays
 
 
-
 def test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits():
     """Real cases: Goodreads shelved "The Sunlit Man (Cosmere)" and "Planet Funny: How Comedy Ruined Everything", and
-    lists "T.J. Klune" for Hardcover's "TJ Klune". Never a second volume, and never when two entries (or two books) fit."""
+    lists "T.J. Klune" for Hardcover's "TJ Klune". Never a second volume, and never when two entries (or two books)
+    fit."""
     import tempfile
     from heliograph.matching import author_similarity
-    assert author_similarity(["TJ Klune"], ["T.J. Klune"]) == 1.0 == author_similarity(["JRR Tolkien"], ["J. R. R. Tolkien"])
+    assert (author_similarity(["TJ Klune"], ["T.J. Klune"]) == 1.0
+            == author_similarity(["JRR Tolkien"], ["J. R. R. Tolkien"]))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         eng, p, hc, Book = _engine(tmp, {})
         p.library = lambda: [{"id": "G1", "title": "The Sunlit Man (Cosmere)", "authors": ["Brandon Sanderson"]},
-                             {"id": "G2", "title": "Planet Funny: How Comedy Ruined Everything", "authors": ["Ken Jennings"]},
-                             {"id": "G3", "title": "The House in the Cerulean Sea (Cerulean Chronicles, #1)", "authors": ["T.J. Klune"]},
+                             {"id": "G2", "title": "Planet Funny: How Comedy Ruined Everything",
+                              "authors": ["Ken Jennings"]},
+                             {"id": "G3", "title": "The House in the Cerulean Sea (Cerulean Chronicles, #1)",
+                              "authors": ["T.J. Klune"]},
                              {"id": "G4", "title": "Mistborn: Secret History", "authors": ["Brandon Sanderson"]},
                              {"id": "G5", "title": "Mistborn: The Final Empire", "authors": ["Brandon Sanderson"]},
                              {"id": "G6", "title": "Fullmetal Alchemist, Vol. 3", "authors": ["Hiromu Arakawa"]},
-                             {"id": "G7", "title": "Elantris: Tenth Anniversary Edition", "authors": ["Brandon Sanderson"]}]
+                             {"id": "G7", "title": "Elantris: Tenth Anniversary Edition",
+                              "authors": ["Brandon Sanderson"]}]
         books = ((1, "The Sunlit Man", "Brandon Sanderson"), (2, "Planet funny", "Ken Jennings"),
                  (3, "The House in the Cerulean Sea", "TJ Klune"), (4, "Mistborn", "Brandon Sanderson"),
                  (5, "Fullmetal Alchemist, Vol. 2", "Hiromu Arakawa"), (6, "Elantris", "Brandon Sanderson"),
@@ -205,14 +237,15 @@ def test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits()
                                                                                         # volume; two books want G7
 
 
-
 def test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_is():
     """Real case: Link everything searched up "Storm Front" on StoryGraph while "Stormfront" sat on your shelves."""
     import tempfile
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         eng, p, hc, Book = _engine(tmp, {})
-        p.library = lambda: [{"id": "S1", "title": "Planet Funny: How Comedy Ruined Everything", "authors": ["Ken Jennings"]},
-                             {"id": "S2", "title": "The Deerslayer (Dover Thrift Editions)", "authors": ["James Fenimore Cooper"]},
+        p.library = lambda: [{"id": "S1", "title": "Planet Funny: How Comedy Ruined Everything",
+                              "authors": ["Ken Jennings"]},
+                             {"id": "S2", "title": "The Deerslayer (Dover Thrift Editions)",
+                              "authors": ["James Fenimore Cooper"]},
                              {"id": "S3", "title": "Mine (Series, #1)", "authors": ["Y"]}]
         for ub, title, a, rid, manual in ((1, "Planet funny", "Ken Jennings", "OTHER1", 0),
                                           (2, "The Deerslayer", "James Fenimore Cooper", "PICKED", 1),
@@ -222,8 +255,8 @@ def test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_i
         assert eng.link_from_libraries([p]) == {"Svc": 1}
         got = {ub: eng.state.link(ub, "storygraph")["remote_id"] for ub in (1, 2, 3, 4)}
         assert got == {1: "S1", 2: "PICKED", 3: "OTHER3", 4: "S3"}   # yours by hand stays; nothing fits Elsewhere
-        assert eng.state.link(1, "storygraph")["remote_pages"] is None and eng.state.link(4, "storygraph")["remote_pages"] == 99
-
+        assert (eng.state.link(1, "storygraph")["remote_pages"] is None
+                and eng.state.link(4, "storygraph")["remote_pages"] == 99)
 
 
 def test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry():
@@ -233,19 +266,25 @@ def test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry():
     import tempfile
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         eng, p, hc, Book = _engine(tmp, {})
-        gr = type(p)(eng.config, p.log); gr.key, gr.label = "goodreads", "GR"
+        gr = type(p)(eng.config, p.log)
+        gr.key, gr.label = "goodreads", "GR"
         eng.config["goodreads"]["enabled"] = True
-        gr.library = lambda: [{"id": "G1", "title": "Batman: The Long Halloween", "authors": ["Jeph Loeb"], "isbn": "9781563894695"},
-                              {"id": "G2", "title": "Batman: The Long Halloween - The Sequel: Dark Victory", "authors": ["Jeph Loeb"],
+        gr.library = lambda: [{"id": "G1", "title": "Batman: The Long Halloween", "authors": ["Jeph Loeb"],
+                               "isbn": "9781563894695"},
+                              {"id": "G2", "title": "Batman: The Long Halloween - The Sequel: Dark Victory",
+                               "authors": ["Jeph Loeb"],
                                "isbn": "1779514832"},
-                              {"id": "G3", "title": "Tales of the North", "authors": ["Jack London"], "isbn": "9780785813316"},
+                              {"id": "G3", "title": "Tales of the North", "authors": ["Jack London"],
+                               "isbn": "9780785813316"},
                               {"id": "G4", "title": "Mine", "authors": ["Y"]}]
         p.library = lambda: [{"id": "S1", "title": "Batman: The Long Halloween", "authors": ["Jeph Loeb", "Tim Sale"]},
                              {"id": "S2", "title": "Batman The Long Halloween Deluxe Edition The Sequel: Dark Victory",
                               "authors": ["Jeph Loeb", "Tim Sale"], "isbn": "9781779514837"},
-                             {"id": "S3", "title": "Stories of the North", "authors": ["Jack London"], "isbn": "9780785813316"},
+                             {"id": "S3", "title": "Stories of the North", "authors": ["Jack London"],
+                              "isbn": "9780785813316"},
                              {"id": "S4", "title": "Mine", "authors": ["Y"]}]
-        rows = ((1, "Batman: The Long Halloween", "Jeph Loeb", "G1", "S1", 0), (2, "Batman: Dark Victory", "Jeph Loeb", "G2", "S1", 0),
+        rows = ((1, "Batman: The Long Halloween", "Jeph Loeb", "G1", "S1", 0),
+                (2, "Batman: Dark Victory", "Jeph Loeb", "G2", "S1", 0),
                 (3, "Tales of the North", "Jack London", "G3", "ELSEWHERE", 0), (4, "Mine", "Y", "G4", "S4", 1),
                 (5, "Mine too", "Y", "G4", "S4", 0))
         for ub, title, a, g, sg, manual in rows:
@@ -255,11 +294,14 @@ def test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry():
         eng.link_from_libraries([gr, p])
         got = {ub: eng.state.link(ub, "storygraph")["remote_id"] for ub in range(1, 6)}
         assert got == {1: "S1", 2: "S2", 3: "S3", 4: "S4", 5: "S4"}, got     # 4 picked by hand keeps S4; 5 fits nothing
-        assert eng.state.link(1, "goodreads")["remote_id"] == "G1"          # Goodreads: 4 and 5 share G4, nothing fits 5
+        # Goodreads: 4 and 5 share G4, nothing fits 5
+        assert eng.state.link(1, "goodreads")["remote_id"] == "G1"
 
 
-ALL = [test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons, test_learning_from_your_choices_is_bounded,
-       test_helpers, test_engine_searches_again_suggests_and_learns, test_unlinked_books_are_linked_to_the_entries_on_your_shelves,
+ALL = [test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons,
+       test_learning_from_your_choices_is_bounded,
+       test_helpers, test_engine_searches_again_suggests_and_learns,
+       test_unlinked_books_are_linked_to_the_entries_on_your_shelves,
        test_your_shelves_accept_a_subtitle_or_series_tag_when_only_one_entry_fits,
        test_a_book_linked_to_an_edition_not_on_your_shelves_moves_to_the_one_that_is,
        test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry]
@@ -269,5 +311,6 @@ if __name__ == "__main__":
         try:
             t()
         except Exception:
-            print("FAILED:", t.__name__); raise
+            print("FAILED:", t.__name__)
+            raise
     print("smartmatch tests passed")

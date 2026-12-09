@@ -4,7 +4,14 @@ config.json (settings and secrets), state.db, import logs and log file, and thei
 Before 0.4 there was one user, with config.json and state.db straight in <data>. On first start those are moved to
 users/.owner/ (a copy is kept in backup-before-0.4/) and keep syncing there until the first account is created; that
 account becomes the admin and takes the data over."""
-import hmac, logging, re, secrets, shutil, sys, threading, time
+import hmac
+import logging
+import re
+import secrets
+import shutil
+import sys
+import threading
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from .accounts import Accounts, AccountError, clean_name
@@ -36,7 +43,8 @@ def user_logger(name, folder):
     path = Path(folder) / "heliograph.log"
     f = RotatingFileHandler(path, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
     f.setFormatter(logging.Formatter(FMT))
-    log.addHandler(out); log.addHandler(f)
+    log.addHandler(out)
+    log.addHandler(f)
     return log, path
 
 
@@ -47,7 +55,8 @@ def default_factory(name, folder, admin, dry_run=False):
     if not (folder / "config.json").exists():
         cfg.save()
     elif cfg.encryption_enabled and cfg._plaintext_on_disk:
-        cfg.save(); log.info("Encrypted the secrets stored in config.json")
+        cfg.save()
+        log.info("Encrypted the secrets stored in config.json")
     log.setLevel(logging.DEBUG if cfg["common"]["verbose_logging"] else logging.INFO)
     eng = Engine(cfg, build(cfg, log), State(folder / "state.db"), log, dry_run=dry_run, data_dir=folder)
     return Runtime(name, folder, cfg, eng.state, eng, log, path)
@@ -100,7 +109,8 @@ class Hub:
         except Exception as e:
             self.log.error("Couldn't load %s's settings: %s", name, e)
             return None
-        if not admin:                                            # may use the admin's cookie refresher, see shared_refresher
+        # may use the admin's cookie refresher, see shared_refresher
+        if not admin:
             for p in rt.engine.providers:
                 if p.key == "goodreads":
                     p.shared_refresher = lambda n=name: self.shared_refresher(n)
@@ -232,7 +242,8 @@ class Hub:
                     owner.thread.join(timeout=60)
                 owner.state.db.close()
                 for h in list(owner.log.handlers):
-                    h.close(); owner.log.removeHandler(h)
+                    h.close()
+                    owner.log.removeHandler(h)
                 (self.users_dir / OWNER).rename(self.users_dir / name)
                 self.log.info("Your existing settings and library now belong to '%s'", name)
             self._open(name, run_loop=self._loops)
@@ -251,7 +262,8 @@ class Hub:
                     rt.thread.join(timeout=60)
                 rt.state.db.close()
                 for h in list(rt.log.handlers):
-                    h.close(); rt.log.removeHandler(h)
+                    h.close()
+                    rt.log.removeHandler(h)
             self.accounts.delete_user(name)
             folder = self.users_dir / name
             if folder.exists():                                  # kept aside, not destroyed

@@ -67,7 +67,8 @@ def plan(hc_reads, gr_reads):
         else:                                               # still reading on Goodreads: the open Hardcover read
             r = next((r for r in hc_reads if r["id"] not in used and not r.get("finished")), None)
         if not r:
-            rest.append(g); continue
+            rest.append(g)
+            continue
         used.add(r["id"])
         if g["started"] and g["started"] != r.get("started"):
             same_day = g["started"] == g["finished"]
@@ -78,7 +79,8 @@ def plan(hc_reads, gr_reads):
     left = [r for r in hc_reads if r["id"] not in used]
     if len(rest) == 1 and len(left) == 1 and rest[0]["finished"] and left[0].get("finished"):
         g, r = rest[0], left[0]                             # one read each, finish dates differ
-        out.append({"op": "dates", "read_id": r["id"], "started": g["started"] or r.get("started"), "finished": g["finished"],
+        out.append({"op": "dates", "read_id": r["id"], "started": g["started"] or r.get("started"),
+                    "finished": g["finished"],
                     "was": (r.get("started"), r.get("finished")), "pick": False, "why": "finish dates differ"})
     else:
         for g in rest:

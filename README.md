@@ -762,6 +762,13 @@ python tests/test_engine.py && python tests/test_providers.py && python tests/te
 
 The [Build and publish](.github/workflows/docker.yml) GitHub Action runs these tests on every push and pull request.
 
+### Code style
+Code follows [PEP 8](https://peps.python.org/pep-0008/), with lines up to 120 characters (PEP 8 allows a team to
+agree on more than 79). Wrap long lines inside brackets, never with a backslash, and break before `and`, `or`, `+`
+and `else`. `python tools/style_check.py` checks it, with only the standard library: line length, whitespace,
+blank lines, imports one per line, `== None` and bare `except:`, `l` as a name, unused imports, undefined names and
+mutable default arguments. Add `# noqa` to a line it gets wrong. The GitHub Action runs it before the tests.
+
 ### Releasing
 Images are built by GitHub Actions and published to `ghcr.io/clarklindsay/heliograph`:
 

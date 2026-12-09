@@ -16,7 +16,12 @@ The key can come from BOOKORBIT_API_KEY, the address from BOOKORBIT_URL. With --
 saved in --backup (default: ./cover-backup). If your BookOrbit library writes covers to files, BookOrbit then puts
 each new cover into that book's files too.
 """
-import argparse, io, os, re, sys, time
+import argparse
+import io
+import os
+import re
+import sys
+import time
 from collections import Counter
 
 EBOOK_DEFAULT = 1.5              # height / width (2:3) when a library has no ebook covers to learn the shape from
@@ -115,7 +120,8 @@ def find(client, ebook_ratio=None, stretch=STRETCH, progress=None):
         for medium in MEDIA:
             c = (detail.get("covers") or {}).get(medium) or {}
             if c.get("width") and c.get("height"):
-                covers.append({"book_id": b["id"], "title": detail.get("title") or b.get("title") or "", "medium": medium,
+                covers.append({"book_id": b["id"], "title": detail.get("title") or b.get("title") or "",
+                               "medium": medium,
                                "width": int(c["width"]), "height": int(c["height"]),
                                "locked": ("cover" if medium == "ebook" else "audioCover")
                                in (detail.get("lockedFields") or [])})
@@ -153,7 +159,8 @@ class Client:
         import requests
         self.r, self.url, self.key, self.timeout = requests, (url or "").rstrip("/"), (key or "").strip(), timeout
         if not self.url or not self.key:
-            raise CoverError("Give BookOrbit's address and an API key (--url and --key, or BOOKORBIT_URL and BOOKORBIT_API_KEY)")
+            raise CoverError("Give BookOrbit's address and an API key "
+                             "(--url and --key, or BOOKORBIT_URL and BOOKORBIT_API_KEY)")
 
     def _req(self, method, path, **kw):
         try:
@@ -198,28 +205,33 @@ class Client:
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Give every BookOrbit cover the same shape: audiobook covers square, "
                                              "ebook covers one portrait shape. Lists what would change unless --apply.")
-    ap.add_argument("--url", default=os.environ.get("BOOKORBIT_URL", ""), help="BookOrbit's address, e.g. http://localhost:3000")
-    ap.add_argument("--key", default=os.environ.get("BOOKORBIT_API_KEY", ""), help="a BookOrbit API key (Settings -> API keys)")
+    ap.add_argument("--url", default=os.environ.get("BOOKORBIT_URL", ""),
+                    help="BookOrbit's address, e.g. http://localhost:3000")
+    ap.add_argument("--key", default=os.environ.get("BOOKORBIT_API_KEY", ""),
+                    help="a BookOrbit API key (Settings -> API keys)")
     ap.add_argument("--ratio", default="auto", help="ebook cover shape as width:height, e.g. 2:3. Default: the shape "
                                                     "most of your ebook covers already have")
-    ap.add_argument("--stretch", type=float, default=STRETCH * 100, help="stretch covers within this many percent of "
-                                                                         "the shape; others get blurred bars (default 6)")
+    ap.add_argument("--stretch", type=float, default=STRETCH * 100,
+                    help="stretch covers within this many percent of the shape; others get blurred bars (default 6)")
     ap.add_argument("--only", choices=MEDIA, help="only ebook covers, or only audiobook covers")
     ap.add_argument("--apply", action="store_true", help="change the covers (without this, nothing is changed)")
-    ap.add_argument("--backup", default="cover-backup", help="folder for the originals of changed covers (default ./cover-backup)")
+    ap.add_argument("--backup", default="cover-backup",
+                    help="folder for the originals of changed covers (default ./cover-backup)")
     a = ap.parse_args(argv)
     try:
         client, stretch = Client(a.url, a.key), max(0.0, a.stretch) / 100
         show = sys.stderr.isatty()
         ratio, items, seen = find(client, parse_ratio(a.ratio), stretch,
-                                  (lambda n, t: print(f"\rReading covers {n}/{t}", end="", file=sys.stderr)) if show else None)
+                                  (lambda n, t: print(f"\rReading covers {n}/{t}", end="", file=sys.stderr))
+                                  if show else None)
         if show:
             print(file=sys.stderr)
         items = [i for i in items if not a.only or i["medium"] == a.only]
         print(f"{seen} covers. Ebook shape: 1:{ratio:.3f} (width:height). {len(items)} to change.")
         changed = failed = 0
         for i in items:
-            line = f"  {i['medium']:5} {i['width']}x{i['height']} -> {i['to'][0]}x{i['to'][1]}  {i['how']:32} {i['title'][:50]}"
+            line = (f"  {i['medium']:5} {i['width']}x{i['height']} -> {i['to'][0]}x{i['to'][1]}  "
+                    f"{i['how']:32} {i['title'][:50]}")
             if i["locked"]:
                 print(line + "  [skipped: cover locked in BookOrbit]")
                 continue
@@ -232,7 +244,8 @@ def main(argv=None):
                     line += f"  [failed: {e}]"
             print(line)
         if a.apply:
-            print(f"Changed {changed}" + (f", {failed} failed" if failed else "") + f". Originals are in {os.path.abspath(a.backup)}")
+            print(f"Changed {changed}" + (f", {failed} failed" if failed else "")
+                  + f". Originals are in {os.path.abspath(a.backup)}")
         elif items:
             print("Nothing was changed. Run again with --apply to change them.")
         return 1 if failed else 0

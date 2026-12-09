@@ -1,5 +1,7 @@
 """Saves the PNGs that tools/logos-render.html printed (see tools/make_logos.mjs) into heliograph/logos/."""
-import base64, re, sys
+import base64
+import re
+import sys
 from pathlib import Path
 
 out = Path(__file__).resolve().parent.parent / "heliograph" / "logos"

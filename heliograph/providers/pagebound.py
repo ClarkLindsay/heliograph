@@ -1,5 +1,6 @@
 """Pagebound via Firebase login + token exchange, ported from ShelfSync's pagebound/api.lua."""
-import re, time
+import re
+import time
 from datetime import datetime
 from urllib.parse import quote
 import requests
@@ -7,7 +8,8 @@ from . import firebase
 from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_cover
 
 API = "https://prod-pagebound-api.onrender.com"
-FIREBASE_KEY = "AIzaSyDCfBJ51pRZgHueBfBz0KNDiPNev1ClnGg"   # Pagebound's public Firebase web key (shipped to every browser; not a secret)
+# Pagebound's public Firebase web key (shipped to every browser; not a secret)
+FIREBASE_KEY = "AIzaSyDCfBJ51pRZgHueBfBz0KNDiPNev1ClnGg"
 TYPESENSE_URL = "https://hztadco4ku1vqi6lp.a1.typesense.net"
 TYPESENSE_KEY = "SgSrp2Vx4V4wjJAwnME6uWUufNdi9BxM"
 SIGN_IN = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
@@ -65,7 +67,8 @@ class Pagebound(Provider):
 
     # ---- auth (Firebase sign-in -> Pagebound token exchange)
     def _store(self, **kw):
-        self.cfg.update(kw); self.config.save()
+        self.cfg.update(kw)
+        self.config.save()
 
     def _sign_in(self):
         pw = self.cfg.get("password")
@@ -148,7 +151,8 @@ class Pagebound(Provider):
         for extra in queries + [{}]:
             for c in self._typesense(title, "title", limit=15, **extra):
                 if c["id"] not in seen:
-                    seen.add(c["id"]); out.append(c)
+                    seen.add(c["id"])
+                    out.append(c)
         return out
 
     def _typesense(self, query, query_by, limit, filter_by=None):
@@ -171,7 +175,8 @@ class Pagebound(Provider):
                 out.append({"id": f"{d['id']}:{d['uuid']}", "title": d.get("title") or "Untitled",
                             "authors": [d.get("author_name") or d.get("author") or "Unknown Author"],
                             "pages": int(pc) if pc else None,
-                            "cover": clean_cover(d.get("image_url") or d.get("image_url_medium") or d.get("image_url_small"))})
+                            "cover": clean_cover(d.get("image_url") or d.get("image_url_medium")
+                                                 or d.get("image_url_small"))})
         return out
 
     def parse_ref(self, text):
@@ -209,19 +214,25 @@ class Pagebound(Provider):
         code, d = self._req(f"/api/v1/books/{uuid}")
         if code != 200 or not d or not d.get("book"):
             raise ProviderError(f"Pagebound: book lookup failed (HTTP {code})")
-        b = d["book"]; ub = b.get("user_book")
+        b = d["book"]
+        ub = b.get("user_book")
         page_count = b.get("page_count")
         if not ub:
             return None, page_count
-        cur = ub.get("current_reading_instance") if (ub.get("current_reading_instance") or {}).get("current") is not False else None
-        cur = cur if cur and cur.get("id") else next((r for r in ub.get("reading_instances") or [] if r.get("current") and r.get("id")), None)
+        cur = (ub.get("current_reading_instance")
+               if (ub.get("current_reading_instance") or {}).get("current") is not False else None)
+        cur = cur if cur and cur.get("id") else next((r for r in ub.get("reading_instances") or []
+                                                      if r.get("current") and r.get("id")), None)
         return {
             "id": ub.get("uuid") or str(ub.get("id")), "user_book_id": ub.get("id"), "status": ub.get("status"),
             "progress": ub.get("progress") or 0, "current_page": ub.get("current_page"),
             "total_page_count": ub.get("total_page_count") or (cur or {}).get("total_page_count") or page_count,
             "owned": ub.get("owned"), "muted": ub.get("muted"), "date_added": ub.get("date_added"),
-            "started_reading_at": form_date((cur or {}).get("started_reading_at_date") or (cur or {}).get("started_reading_at") or ub.get("started_reading_at")),
-            "finished_reading_at": form_date((cur or {}).get("finished_reading_at_date") or (cur or {}).get("finished_reading_at") or ub.get("finished_reading_at")),
+            "started_reading_at": form_date((cur or {}).get("started_reading_at_date")
+                                            or (cur or {}).get("started_reading_at") or ub.get("started_reading_at")),
+            "finished_reading_at": form_date((cur or {}).get("finished_reading_at_date")
+                                             or (cur or {}).get("finished_reading_at")
+                                             or ub.get("finished_reading_at")),
             "challenge_year": (cur or {}).get("challenge_year") or ub.get("challenge_year"),
             "format": (cur or {}).get("format") or ub.get("format"),
             "tracking_mode": (cur or {}).get("tracking_mode") or ub.get("tracking_mode"),
@@ -253,7 +264,8 @@ class Pagebound(Provider):
 
     def read_state(self, remote_id):
         existing, _ = self._user_book(remote_id)
-        state = {"status": STATUS_BY.get((existing or {}).get("status")), "rating": None, "finished_dates": set(), "known": set()}
+        state = {"status": STATUS_BY.get((existing or {}).get("status")), "rating": None, "finished_dates": set(),
+                 "known": set()}
         fin = (existing or {}).get("finished_reading_at")
         m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", str(fin or ""))
         if m:
@@ -265,7 +277,8 @@ class Pagebound(Provider):
                 state["finished_dates"].add(d)
         if existing:
             rated = self._ratings().get(int(self._split(remote_id)[0]), "?")
-            if rated != "?":                                   # read from your reading list (a book missing there: unknown)
+            # read from your reading list (a book missing there: unknown)
+            if rated != "?":
                 state["rating"], state["known"] = rated, state["known"] | {"rating"}
         cur = (existing or {}).get("reading")
         if state["status"] == "reading" and cur:                  # the read in progress keeps its start date
@@ -313,7 +326,8 @@ class Pagebound(Provider):
         if since:
             try:
                 self._set_reading_start(remote_id, since)
-            except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the date doesn't fail it
+            # the status is right: the date doesn't fail it
+            except (ProviderError, requests.RequestException, ValueError) as e:
                 self.log.warning("Pagebound: start date for '%s' not saved: %s", book.title, e)
 
     def _set_reading_start(self, remote_id, since):
@@ -327,7 +341,8 @@ class Pagebound(Provider):
         code, _d = self._req(f"/api/v1/reading_instances/{r['id']}", "PUT", body)
         if not (code and 200 <= code < 300):
             raise ProviderError(f"Pagebound start date -> HTTP {code}")
-        if iso_date(((self._user_book(remote_id)[0] or {}).get("reading") or {}).get("started_reading_at_date")) != since:
+        if iso_date(((self._user_book(remote_id)[0] or {}).get("reading")
+                     or {}).get("started_reading_at_date")) != since:
             raise ProviderError("Pagebound didn't keep the start date")
 
     def _set_read_dates(self, remote_id, book):
@@ -339,7 +354,8 @@ class Pagebound(Provider):
         r = next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None) \
             or max(reads, key=lambda x: x["id"])
         start = book.started_on and book.started_on[:10] <= fin and book.started_on[:10]
-        want = {"started_reading_at": form_date(start) if start else form_date(iso_date(r.get("started_reading_at_date"))),
+        want = {"started_reading_at": form_date(start)
+                if start else form_date(iso_date(r.get("started_reading_at_date"))),
                 "finished_reading_at": form_date(fin)}
         have = {"started_reading_at": form_date(iso_date(r.get("started_reading_at_date"))),
                 "finished_reading_at": form_date(iso_date(r.get("finished_reading_at_date")))}
@@ -482,7 +498,8 @@ class Pagebound(Provider):
             for ub in d.get("user_books") or []:
                 rv = ub.get("review") or {}
                 try:
-                    out[ub.get("book_id")] = float(rv["overall_rating"]) if rv.get("overall_rating") is not None else None
+                    out[ub.get("book_id")] = (float(rv["overall_rating"]) if rv.get("overall_rating") is not None
+                                              else None)
                 except (TypeError, ValueError):
                     out[ub.get("book_id")] = None
             if page >= (d.get("total_pages") or 1):
@@ -519,7 +536,8 @@ class Pagebound(Provider):
         bid, _ = self._split(remote_id)
         rv = self._review(int(bid), getattr(book, "title", None))
         if rv:
-            code, _d = self._req(f"/api/v1/reviews/{rv['id']}", "PUT", {"review": {"review": text, "is_spoiler": bool(spoilers)}})
+            code, _d = self._req(f"/api/v1/reviews/{rv['id']}", "PUT",
+                                 {"review": {"review": text, "is_spoiler": bool(spoilers)}})
         else:
             existing, _pc = self._user_book(remote_id)
             if not existing:

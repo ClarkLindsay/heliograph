@@ -5,7 +5,11 @@ dates. There's no progress tracking, so only status changes (and ratings) are se
 Reading -> "Currently reading" (+ start date today), Read -> read collection (default "Your library") +
 finish date. Ratings are half stars, floored. Paused/DNF don't exist there.
 """
-import base64, html as htmllib, json, re, time
+import base64
+import html as htmllib
+import json
+import re
+import time
 from urllib.parse import quote_plus
 import requests
 from .base import Provider, AuthError, ProviderError, Match, clean_cover
@@ -109,7 +113,8 @@ def parse_collection_checkboxes(html):
 
 
 def parse_toggle_response(html):
-    return [{"id": int(i), "name": html_text(n)} for i, n in re.findall(r'collection=(\d+)"[^>]*>(.*?)</a>', html or "", re.S)]
+    return [{"id": int(i), "name": html_text(n)} for i,
+            n in re.findall(r'collection=(\d+)"[^>]*>(.*?)</a>', html or "", re.S)]
 
 
 def copy_links(html):
@@ -127,8 +132,10 @@ def copy_in_links(links, work_id):
 def status_for(collections, reads, read_id):
     keys = {c.get("key") for c in collections}
     in_read = bool(read_id) and any(c["id"] == read_id for c in collections)
-    if "reading" in keys: return "reading"
-    if "to_read" in keys: return "want"
+    if "reading" in keys:
+        return "reading"
+    if "to_read" in keys:
+        return "want"
     last = reads[-1] if reads else None
     if (last and last.get("finished")) or "read_unowned" in keys or in_read:
         return "read"
@@ -164,8 +171,10 @@ class LibraryThing(Provider):
         works = self._kv("works", {}) or {}
         w = works.get(str(wid), {})
         for k, v in fields.items():
-            if v is None: w.pop(k, None)
-            else: w[k] = v
+            if v is None:
+                w.pop(k, None)
+            else:
+                w[k] = v
         works[str(wid)] = w
         self._kv_set("works", works)
 
@@ -197,7 +206,9 @@ class LibraryThing(Provider):
         if any(not v or v == "deleted" or re.search(r"[,;\s]", str(v)) for v in jar.values()):
             raise AuthError("LibraryThing returned invalid session cookies")
         if jar["cookie_userid"] != self._username():
-            self._kv_set("works", {}); self._kv_set("collection_ids", {}); self._kv_set("collections", [])
+            self._kv_set("works", {})
+            self._kv_set("collection_ids", {})
+            self._kv_set("collections", [])
         self.cfg["session_cookie"] = cookie_header(jar)
         self.config.save()
 
@@ -217,7 +228,9 @@ class LibraryThing(Provider):
         m = re.findall(r"LTAnonSessionID=([^;,]*)", r.headers.get("set-cookie", ""))
         self._new_site = False
         if m and m[-1] not in ("", "deleted") and m[-1] != self._site_session:
-            self._site_session = m[-1]; self._kv_set("site_session", m[-1]); self._new_site = True
+            self._site_session = m[-1]
+            self._kv_set("site_session", m[-1])
+            self._new_site = True
         body = r.text
         if r.headers.get("cf-mitigated") == "challenge" or (
                 r.status_code == 403 and ("Just a moment..." in body or "cf_chl_" in body)):
@@ -361,7 +374,8 @@ class LibraryThing(Provider):
         user = self._username()
         if not user:
             raise AuthError("Not logged in to LibraryThing")
-        code, links = self._req(f"/catalog_bottom.php?view={quote_plus(user)}&collection=-1&deepsearch={quote_plus(term)}",
+        code, links = self._req(f"/catalog_bottom.php?view={quote_plus(user)}&collection=-1"
+                                f"&deepsearch={quote_plus(term)}",
                                 extract=lambda b: "\n".join(copy_links(b)))
         if code != 200:
             raise ProviderError(f"Failed to search your LibraryThing catalog (HTTP {code})")
@@ -376,7 +390,8 @@ class LibraryThing(Provider):
         return self._search_catalog(work_id, surname)
 
     def _reading_date_rows(self, work_id, copy_id, usernum):
-        code, body = self._req(f"/ajax_lb_newwork_edit_bookfields.php?work={quote_plus(str(work_id))}&book={quote_plus(str(copy_id))}"
+        code, body = self._req(f"/ajax_lb_newwork_edit_bookfields.php?work={quote_plus(str(work_id))}"
+                               f"&book={quote_plus(str(copy_id))}"
                                f"&type=reading_dates&book_usernum={quote_plus(str(usernum))}", ajax=True,
                                form=[("forceLT2", 1), ("is_lightbox_request", 1), ("is_ajax", 1)])
         if code != 200:
@@ -390,14 +405,18 @@ class LibraryThing(Provider):
                 row = rows.setdefault(int(m.group(2)), {"started": "", "finished": ""})
                 v = re.search(r'value="([^"]*)"', tag)
                 val = htmllib.unescape(v.group(1)) if v else ""
-                if m.group(1) == "started": row["started"] = val
-                if m.group(1) == "ended": row["finished"] = val
+                if m.group(1) == "started":
+                    row["started"] = val
+                if m.group(1) == "ended":
+                    row["finished"] = val
         return [rows[i] for i in sorted(rows)]
 
     def _save_reading_date_rows(self, work_id, copy_id, usernum, rows):
-        form = [("edit_work", work_id), ("edit_book", copy_id), ("book_usernum", usernum), ("edit_type", "reading_dates")]
+        form = [("edit_work", work_id), ("edit_book", copy_id), ("book_usernum", usernum),
+                ("edit_type", "reading_dates")]
         for i, row in enumerate(rows, 1):
-            form += [(f"newdatestartedA[{i}]", row.get("started") or ""), (f"newdateendedA[{i}]", row.get("finished") or "")]
+            form += [(f"newdatestartedA[{i}]", row.get("started") or ""),
+                     (f"newdateendedA[{i}]", row.get("finished") or "")]
         form += [("newdatestartedA[0]", ""), ("newdateendedA[0]", "")]
         code, body = self._req("/ajax_newwork_edit_bookfields_submit.php", ajax=True, form=form)
         if code != 200:
@@ -466,7 +485,8 @@ class LibraryThing(Provider):
     def _add_work(self, work_id, collection_ids):
         edition = self._best_edition(work_id)
         query = [("tags", ""), ("rating", 0), ("collection", ",".join(str(i) for i in collection_ids)),
-                 ("record_id", input_value(edition, "record_id") or ""), ("source_type", input_value(edition, "source_type") or ""),
+                 ("record_id", input_value(edition, "record_id") or ""),
+                 ("source_type", input_value(edition, "source_type") or ""),
                  ("source_id", input_value(edition, "source_id") or ""), ("workcode", work_id),
                  ("isbn", input_value(edition, "isbn") or ""), ("idealbook", input_value(edition, "idealbook") or "")]
         from urllib.parse import urlencode
@@ -497,11 +517,13 @@ class LibraryThing(Provider):
 
     def _move_to_status_collection(self, st, status):
         keep = self._status_collection(status) if status else None
-        have = lambda cid: any(c["id"] == cid for c in st.get("collections", []))
+        def have(cid):
+            return any(c["id"] == cid for c in st.get("collections", []))
         if keep and not have(keep):
             self._set_collection(st["id"], keep, True)
             st["collections"].append({"id": keep})
-        ids = self._ids(); status_ids = [ids["reading"], ids["to_read"]]
+        ids = self._ids()
+        status_ids = [ids["reading"], ids["to_read"]]
         others = sum(1 for c in st.get("collections", []) if c["id"] not in status_ids)
         if others == 0 and not keep:
             self._set_collection(st["id"], ids["library"], True)
@@ -550,7 +572,8 @@ class LibraryThing(Provider):
 
     def read_state(self, remote_id):
         st = self._user_book(remote_id)
-        state = {"status": st.get("status") if st.get("id") else None, "rating": None, "finished_dates": set(), "known": set()}
+        state = {"status": st.get("status") if st.get("id") else None, "rating": None, "finished_dates": set(),
+                 "known": set()}
         if st.get("id"):
             for row in st.get("reading_dates") or []:
                 m = re.match(r"^(\d{4}-\d{2}-\d{2})", row.get("finished") or "")

@@ -54,7 +54,8 @@ class Provider:
     SUPPORTED = ("want", "reading", "read")
     tracks_progress = True      # False for services that only store status/rating
     state = None                # set by the engine: a tiny kv store for providers that need to remember things
-    waiting_on = None           # set while blocked on something slow (e.g. the Goodreads cookie refresher), for UI messages
+    # set while blocked on something slow (e.g. the Goodreads cookie refresher), for UI messages
+    waiting_on = None
     CHECKS_EDITIONS = False     # True when check_edition() can say an edition's language / format
 
     def __init__(self, config, log):
@@ -139,18 +140,27 @@ class Provider:
         return None
 
     # --- subclasses implement these
-    def check_auth(self) -> str: raise NotImplementedError
-    def lookup_isbn(self, isbn, want_audio=False): return None          # -> Match | None
-    def search(self, query): return []                # -> [{"id","title","authors","pages"}]
-    def set_status(self, remote_id, status, book): raise NotImplementedError
-    def set_progress(self, remote_id, book, by_pages, remote_pages): raise NotImplementedError
-    def set_rating(self, remote_id, rating, book): raise NotImplementedError
+    def check_auth(self) -> str:
+        raise NotImplementedError
+    def lookup_isbn(self, isbn, want_audio=False):
+        return None  # -> Match | None
+    def search(self, query):
+        return []  # -> [{"id","title","authors","pages"}]
+    def set_status(self, remote_id, status, book):
+        raise NotImplementedError
+    def set_progress(self, remote_id, book, by_pages, remote_pages):
+        raise NotImplementedError
+    def set_rating(self, remote_id, rating, book):
+        raise NotImplementedError
     sends_reading_start = False      # set_status("reading") also sets the start date of the read in progress
-    def clear_rating(self, remote_id, book): return False               # -> True once your rating there is gone
+    def clear_rating(self, remote_id, book):
+        return False  # -> True once your rating there is gone
 
     supports_reviews = False
-    def get_review(self, remote_id, book): return None                  # -> your review text there, or None
-    def set_review(self, remote_id, text, spoilers, book): raise NotImplementedError
+    def get_review(self, remote_id, book):
+        return None  # -> your review text there, or None
+    def set_review(self, remote_id, text, spoilers, book):
+        raise NotImplementedError
 
     supports_favorites = False                                           # the service has favorites (a list/shelf)
     def set_favorite(self, remote_id, book, on=True):
@@ -224,7 +234,8 @@ class Provider:
             cands = [c for c in cands if str(c.get("id")) not in seen]
             seen.update(str(c.get("id")) for c in cands)
             evals = matcher.evaluate(book.title, book.authors, cands, hints, pages)
-            # best first; finalize() may refuse one (audiobook / other language with no usable edition), then try the next
+            # best first; finalize() may refuse one (audiobook / other language with no usable edition), then try the
+            # next
             for r in [r for r in evals if r["ok"]][:5]:
                 m = self.finalize(dict(r["cand"], want_isbns=hints, want_audio=audio))
                 if m:
@@ -232,7 +243,8 @@ class Provider:
                     m.note = f"{m.note}; {note}" if m.note else note
                     return m
             for r in evals:
-                if not r["blocked"] and r["confidence"] >= smartmatch.SUGGEST and (not near or r["confidence"] > near["confidence"]):
+                if (not r["blocked"] and r["confidence"] >= smartmatch.SUGGEST
+                        and (not near or r["confidence"] > near["confidence"])):
                     near = r
         if near:
             c = near["cand"]

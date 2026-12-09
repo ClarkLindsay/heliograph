@@ -5,7 +5,10 @@ owned on the services that can (Goodreads, StoryGraph, Pagebound).
 Optional: nothing here runs unless BookOrbit is set up in Settings. The engine inherits these methods; they use its
 state, config, log, Hardcover client and matcher. The only thing they send to your services is "owned".
 """
-import hashlib, json, threading, time
+import hashlib
+import json
+import threading
+import time
 
 from . import bookorbit, covershape, smartmatch
 from .hardcover import HardcoverDailyLimit
@@ -31,7 +34,8 @@ class BookOrbitJobs:
         self.bo_stuck = None                             # books whose progress BookOrbit fails to get to Hardcover
         self.own_job = {"running": False}
         self.cover_job = {"running": False}
-        self._bo_found = {}                              # BookOrbit book key -> the last Hardcover search you ran for it
+        # BookOrbit book key -> the last Hardcover search you ran for it
+        self._bo_found = {}
         try:                                             # the last scan's list survives a restart
             saved = json.loads(self.state.get("bookorbit_job") or "null")
             if isinstance(saved, dict) and saved.get("items") is not None:
@@ -107,22 +111,23 @@ class BookOrbitJobs:
                 try:
                     if self.hc().add_owned(b.book_id, b.edition_id):
                         job["marked"] += 1
-                        self.log.info("Hardcover: '%s' added to your Owned list (it's in your BookOrbit library)", title)
+                        self.log.info("Hardcover: '%s' added to your Owned list (it's in your BookOrbit library)",
+                                      title)
                 except Exception as e:
                     job["failed"] += 1
                     job["errors"].append({"title": title, "service": "Hardcover", "error": str(e)[:200]})
             work = []
             for ub, title in ubs.items():
                 for p in provs:
-                    l = self.state.link(ub, p.key)
-                    if l["skip"]:
+                    link = self.state.link(ub, p.key)
+                    if link["skip"]:
                         continue
-                    if not l["remote_id"]:
+                    if not link["remote_id"]:
                         job["not_linked"] += 1
-                    elif f"{p.key}|{l['remote_id']}" in done:
+                    elif f"{p.key}|{link['remote_id']}" in done:
                         job["already"] += 1
                     else:
-                        work.append((ub, title, p, l["remote_id"]))
+                        work.append((ub, title, p, link["remote_id"]))
             job["total"], dead = len(work), set()
             job["message"] = f"Marking {len(work)} book(s) as owned..." if work else "Nothing new to mark"
             for ub, title, p, rid in work:
@@ -192,20 +197,25 @@ class BookOrbitJobs:
 
             def right(b):                                # already right: listed under Done, from BookOrbit's own data
                 hid, eid = b.get("hardcoverId"), b.get("hardcoverEditionId")
-                items.append({"id": b["id"], "key": str(b["id"]), "title": b.get("title") or "", "authors": b.get("authors") or [],
+                items.append({"id": b["id"], "key": str(b["id"]), "title": b.get("title") or "",
+                              "authors": b.get("authors") or [],
                               "kind": bookorbit.kind(b), "changes": {}, "problem": None, "fix": "right", "pick": False,
-                              "result": "✓ already right", "why": [f"Hardcover “{hid}”" + (f", edition {eid}" if eid else "")],
+                              "result": "✓ already right",
+                              "why": [f"Hardcover “{hid}”" + (f", edition {eid}" if eid else "")],
                               "book": {"id": hid, "slug": hid, "title": ""}, "edition": {"id": eid} if eid else None,
                               "isbn13": b.get("isbn13"), "isbn10": b.get("isbn10"),
-                              "source": {k: b.get(k) for k in ("files", "hardcoverId", "hardcoverEditionId", "language")}})
+                              "source": {k: b.get(k)
+                                         for k in ("files", "hardcoverId", "hardcoverEditionId", "language")}})
 
             for b in books:
                 sig = bookorbit.signature(b)
                 if str(b["id"]) in aside:                # you set it aside (not on Hardcover): listed, never looked up
-                    items.append({"id": b["id"], "key": str(b["id"]), "title": b.get("title") or "", "authors": b.get("authors") or [],
+                    items.append({"id": b["id"], "key": str(b["id"]), "title": b.get("title") or "",
+                                  "authors": b.get("authors") or [],
                                   "kind": bookorbit.kind(b), "changes": {}, "why": [], "problem": None, "fix": "aside",
                                   "result": "", "pick": False, "isbn13": b.get("isbn13"), "isbn10": b.get("isbn10"),
-                                  "source": {k: b.get(k) for k in ("files", "hardcoverId", "hardcoverEditionId", "language")}})
+                                  "source": {k: b.get(k)
+                                             for k in ("files", "hardcoverId", "hardcoverEditionId", "language")}})
                     job["items"] = items
                 elif not full and seen.get(str(b["id"])) == sig and not self._bo_reads_differ(b, library):
                     job["skipped"] += 1
@@ -217,9 +227,11 @@ class BookOrbitJobs:
                     except HardcoverDailyLimit:
                         raise
                     except Exception as e:
-                        p = {"id": b["id"], "title": b.get("title") or "", "authors": b.get("authors") or [], "changes": {},
+                        p = {"id": b["id"], "title": b.get("title") or "", "authors": b.get("authors") or [],
+                             "changes": {},
                              "kind": bookorbit.kind(b), "isbn13": b.get("isbn13"), "isbn10": b.get("isbn10"),
-                             "source": {k: b.get(k) for k in ("files", "hardcoverId", "hardcoverEditionId", "language")},
+                             "source": {k: b.get(k)
+                                        for k in ("files", "hardcoverId", "hardcoverEditionId", "language")},
                              "why": [], "fix": "error", "problem": f"couldn't check: {str(e)[:150]}"}
                     if p["fix"] == "ok" and not p.get("problem"):
                         seen[str(b["id"])] = sig
@@ -278,25 +290,30 @@ class BookOrbitJobs:
             look = None
             for p in todo:
                 try:
-                    if p.get("suggestion") and "hardcoverId" not in p["changes"]:     # ticked with only a suggestion: use it
+                    # ticked with only a suggestion: use it
+                    if p.get("suggestion") and "hardcoverId" not in p["changes"]:
                         look = look or bookorbit.HardcoverLookup(self.hc())
                         s = p["suggestion"]
-                        book = {"id": s["id"], "slug": s.get("slug"), "title": s["title"], "authors": s.get("authors") or []}
+                        book = {"id": s["id"], "slug": s.get("slug"), "title": s["title"],
+                                "authors": s.get("authors") or []}
                         self._bo_link(p, book, self._bo_edition_for(p, look, book), "the suggestion", client)
                         seen = self._bo_seen()
                         ok += 1
                         job["done"] += 1
                         continue
                     client.update(p["id"], p["changes"])
-                    p["result"] = "✓ updated"; ok += 1
-                    self.log.info("BookOrbit: '%s' %s", p["title"], ", ".join(f"{k}={v}" for k, v in p["changes"].items()))
+                    p["result"] = "✓ updated"
+                    ok += 1
+                    self.log.info("BookOrbit: '%s' %s", p["title"],
+                                  ", ".join(f"{k}={v}" for k, v in p["changes"].items()))
                     if not p.get("problem"):
                         seen[str(p["id"])] = bookorbit.signature(dict(p.get("source") or {}, **p["changes"]))
                 except Exception as e:
                     p["result"] = f"error: {str(e)[:200]}"
                 job["done"] += 1
             self.state.set("bookorbit_seen", json.dumps(seen))
-            job["message"] = f"Done: {ok} book(s) updated in BookOrbit" + (f", {len(todo) - ok} failed" if ok < len(todo) else "")
+            job["message"] = (f"Done: {ok} book(s) updated in BookOrbit"
+                              + (f", {len(todo) - ok} failed" if ok < len(todo) else ""))
         except Exception as e:
             job["message"] = f"Failed: {e}"
         finally:
@@ -306,7 +323,8 @@ class BookOrbitJobs:
     def _bo_save(self):
         """Keep the list (not the running flag) so a restart doesn't cost another scan."""
         try:
-            self.state.set("bookorbit_job", json.dumps({k: v for k, v in self.bo_job.items() if k != "running"}, default=str))
+            self.state.set("bookorbit_job",
+                           json.dumps({k: v for k, v in self.bo_job.items() if k != "running"}, default=str))
         except Exception as e:
             self.log.debug("BookOrbit: couldn't save the list: %s", e)
 
@@ -362,7 +380,8 @@ class BookOrbitJobs:
             p.update(fix=p.get("fix_was") or "ok", problem="will be checked on the next scan", result="")
         self.state.set("bookorbit_aside", json.dumps(saved))
         self._bo_save()
-        self.log.info("BookOrbit: '%s' %s", p["title"], "set aside (not on Hardcover)" if aside else "back in the checks")
+        self.log.info("BookOrbit: '%s' %s", p["title"],
+                      "set aside (not on Hardcover)" if aside else "back in the checks")
         return p
 
     def _bo_item(self, key):
@@ -380,12 +399,14 @@ class BookOrbitJobs:
             changes["language"] = p["changes"]["language"]
         (client or self.bookorbit()).update(p["id"], changes)
         p.update(changes=changes, result="✓ updated", problem=None, suggestion=None, book=book, edition=ed,
-                 why=[f"{how}: “{book['title']}”, {ed.get('edition_format') or ed.get('format') or 'edition'} {ed['id']}"])
+                 why=[f"{how}: “{book['title']}”, "
+                      f"{ed.get('edition_format') or ed.get('format') or 'edition'} {ed['id']}"])
         seen = self._bo_seen()
         seen[str(p["id"])] = bookorbit.signature(dict(p.get("source") or {}, **changes))
         self.state.set("bookorbit_seen", json.dumps(seen))
         self._bo_save()
-        self.log.info("BookOrbit: '%s' linked to Hardcover '%s' (%s), edition %s", p["title"], book["title"], how, ed["id"])
+        self.log.info("BookOrbit: '%s' linked to Hardcover '%s' (%s), edition %s", p["title"], book["title"], how,
+                      ed["id"])
         return p
 
     def _bo_edition_for(self, p, look, book):
@@ -398,9 +419,11 @@ class BookOrbitJobs:
         mine = bookorbit.library_edition(lib, book)
         if mine:
             return {"id": mine, "edition_format": "your Hardcover library's edition", "format": None}
-        ed = bookorbit.pick_edition(look.editions(book["id"]), p["kind"], [i for i in (p.get("isbn13"), p.get("isbn10")) if i])
+        ed = bookorbit.pick_edition(look.editions(book["id"]), p["kind"],
+                                    [i for i in (p.get("isbn13"), p.get("isbn10")) if i])
         if not ed:
-            raise ValueError(f"Hardcover has no English edition of “{book['title']}”: paste the edition's URL to use it anyway")
+            raise ValueError(f"Hardcover has no English edition of “{book['title']}”: "
+                             "paste the edition's URL to use it anyway")
         return ed
 
     def bookorbit_use_suggestion(self, key):
@@ -414,7 +437,8 @@ class BookOrbitJobs:
         return self._bo_link(p, book, self._bo_edition_for(p, look, book), "the suggestion")
 
     def bookorbit_search(self, key, query=None):
-        """Hardcover's search results for one book in the list, each with the matcher's verdict (one Hardcover request)."""
+        """Hardcover's search results for one book in the list, each with the matcher's verdict (one Hardcover
+        request)."""
         p = self._bo_item(key)
         look = bookorbit.HardcoverLookup(self.hc())
         query = (query or "").strip()
@@ -491,7 +515,8 @@ class BookOrbitJobs:
         client = self.bookorbit()
         try:                                                 # does a rating change make BookOrbit sync the book?
             hs = client.hardcover_settings()
-            guarded = bool(hs.get("effectiveEnabled", hs.get("enabled", True)) and hs.get("autoSyncOnRatingChange", True))
+            guarded = bool(hs.get("effectiveEnabled", hs.get("enabled", True))
+                           and hs.get("autoSyncOnRatingChange", True))
         except Exception:
             guarded = True
         try:
@@ -540,12 +565,13 @@ class BookOrbitJobs:
             mine["rating_note"] = b.rating
         have = bo.get("ratingExact") if bo.get("ratingExact") is not None else bo.get("rating")
         clear_ok = b.rating or mine.get("rating") is not None        # only clear a rating Heliograph put there,
-        if want != have and (want is not None or (clear_ok and have is not None)) and "rating" not in locked:   # or one Hardcover no longer has whole
+        # or one Hardcover no longer has whole
+        if want != have and (want is not None or (clear_ok and have is not None)) and "rating" not in locked:
             why = bookorbit.out_of_step(bo, b) if guarded else None
             if why:
                 if mine.get("rating_skip") != why:          # said once, not every cycle
-                    self.log.info("BookOrbit: '%s' rating not copied: %s. A rating change makes BookOrbit sync the book to "
-                                  "Hardcover (status, dates and edition included)", title, why)
+                    self.log.info("BookOrbit: '%s' rating not copied: %s. A rating change makes BookOrbit sync "
+                                  "the book to Hardcover (status, dates and edition included)", title, why)
                     mine["rating_skip"] = why
             else:
                 mine.pop("rating_skip", None)
@@ -569,8 +595,8 @@ class BookOrbitJobs:
                 mine["review"] = sig
             elif note and not (mine.get("review") and not str(mine["review"]).startswith("kept:")) \
                     and not self.common.get("overwrite_reviews"):
-                self.log.info("BookOrbit: '%s' has a different Personal Review that Heliograph didn't write: left alone "
-                              "(Settings → overwrite reviews to replace it)", title)
+                self.log.info("BookOrbit: '%s' has a different Personal Review that Heliograph didn't write: "
+                              "left alone (Settings → overwrite reviews to replace it)", title)
                 mine["review"] = "kept:" + sig
             else:
                 client.set_note(bo["id"], b.review)
@@ -580,7 +606,8 @@ class BookOrbitJobs:
         return n
 
     def bookorbit_reviews_to_hardcover(self, force=False):
-        """BookOrbit leads for reviews: a Personal Review you write or change in BookOrbit becomes your Hardcover review,
+        """BookOrbit leads for reviews: a Personal Review you write or change in BookOrbit becomes your Hardcover
+        review,
         and from there goes to the other services like any Hardcover review. Checked hourly: BookOrbit's book list
         doesn't include the review, so each book linked to Hardcover is read. Clearing a Personal Review never deletes
         the Hardcover review. A different Hardcover review that Heliograph didn't write is replaced only when
@@ -591,7 +618,8 @@ class BookOrbitJobs:
         if not force and time.time() - float(self.state.get("bookorbit_reviews_at") or 0) < REVIEWS_EVERY:
             return 0
         self.state.set("bookorbit_reviews_at", str(time.time()))
-        sig = lambda text: hashlib.sha1(review_norm(text).encode()).hexdigest()[:16]
+        def sig(text):
+            return hashlib.sha1(review_norm(text).encode()).hexdigest()[:16]
         try:
             seen = json.loads(self.state.get("bookorbit_reviews_seen") or "{}")   # BookOrbit id -> review handled
         except (TypeError, ValueError):
@@ -636,10 +664,12 @@ class BookOrbitJobs:
         return n
 
     def bookorbit_check_progress(self, force=False):
-        """Books you're reading whose progress BookOrbit says it sent to Hardcover, but Hardcover doesn't have: BookOrbit
+        """Books you're reading whose progress BookOrbit says it sent to Hardcover, but Hardcover doesn't have:
+        BookOrbit
         is writing to a Hardcover read that was deleted (BookOrbit bug #2362: Hardcover accepts the write and changes
         nothing, and BookOrbit logs it as synced). Checked hourly; -> [{title, bookorbit, hardcover}], also kept in
-        self.bo_stuck for the dashboard. Only books whose main file is an ebook: an audiobook's position isn't readable."""
+        self.bo_stuck for the dashboard. Only books whose main file is an ebook: an audiobook's position isn't
+        readable."""
         c = self.config["bookorbit"]
         if not (c.get("url") and c.get("api_key")):
             self.bo_stuck = []
@@ -682,9 +712,10 @@ class BookOrbitJobs:
                 title = bo.get("title") or hb.title
                 stuck.append({"title": title, "bookorbit": round(pct), "hardcover": round(on_hc)})
                 if title not in before:
-                    self.log.warning("BookOrbit: '%s' is at %d%% in BookOrbit, which says it sent that to Hardcover, but "
-                                     "Hardcover has %d%%. BookOrbit is probably writing to a Hardcover read that was "
-                                     "deleted (BookOrbit bug #2362)", title, round(pct), round(on_hc))
+                    self.log.warning("BookOrbit: '%s' is at %d%% in BookOrbit, which says it sent that to "
+                                     "Hardcover, but Hardcover has %d%%. BookOrbit is probably writing to a "
+                                     "Hardcover read that was deleted (BookOrbit bug #2362)",
+                                     title, round(pct), round(on_hc))
         self.bo_stuck = stuck
         return stuck
 
@@ -728,11 +759,13 @@ class BookOrbitJobs:
                             i["result"] = f"failed: {e}"[:200]
                             j["failed"] += 1
                     j["done"] += 1
-                self.log.info("BookOrbit covers: %d reshaped, %d failed (originals in %s)", j["changed"], j["failed"], backups)
+                self.log.info("BookOrbit covers: %d reshaped, %d failed (originals in %s)", j["changed"], j["failed"],
+                              backups)
             n = len(items)
             j["message"] = ((f"Changed {j['changed']} cover(s)" + (f", {j['failed']} failed" if j["failed"] else ""))
                             if apply and items else
-                            f"{n} of {seen} covers are a different shape" if n else f"All {seen} covers are the same shape")
+                            f"{n} of {seen} covers are a different shape"
+                            if n else f"All {seen} covers are the same shape")
         except Exception as e:
             j["message"] = f"Stopped: {e}"
             self.log.warning("BookOrbit covers: %s", e)
@@ -764,7 +797,8 @@ class BookOrbitJobs:
                 if "hardcoverEditionId" in edit and "hardcoverId" not in p["changes"]:
                     client.update(b["id"], edit)
                     n += 1
-                    self.log.info("BookOrbit: '%s' now has an ebook: Hardcover edition switched to %s", b.get("title"), edit["hardcoverEditionId"])
+                    self.log.info("BookOrbit: '%s' now has an ebook: Hardcover edition switched to %s", b.get("title"),
+                                  edit["hardcoverEditionId"])
                 seen[str(b["id"])] = bookorbit.signature(dict(b, **edit))
             self.state.set("bookorbit_seen", json.dumps(seen))
         except Exception as e:

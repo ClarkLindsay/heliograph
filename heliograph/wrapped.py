@@ -6,10 +6,12 @@ from datetime import date
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December"]
 READS_QUERY = """query($u: Int!, $a: date!, $b: date!) {
-  user_book_reads(where: {user_book: {user_id: {_eq: $u}}, finished_at: {_gte: $a, _lte: $b}}, order_by: {finished_at: asc}) {
+  user_book_reads(where: {user_book: {user_id: {_eq: $u}}, finished_at: {_gte: $a, _lte: $b}}, order_by: {finished_at:
+  asc}) {
     id started_at finished_at
     edition { pages audio_seconds reading_format_id cached_image }
-    user_book { id rating edition { cached_image } book { id title pages cached_image cached_tags release_year contributions { contribution author { name } } } }
+    user_book { id rating edition { cached_image } book { id title pages cached_image cached_tags release_year
+    contributions { contribution author { name } } } }
   } }"""
 AUDIO = 2                              # Hardcover's reading_format_id for audiobooks
 SPELLING = {"litrpg": "LitRPG", "gamelit": "GameLit", "ya": "YA", "lgbt": "LGBT", "lgbtq": "LGBTQ", "sci-fi": "Sci-Fi"}
@@ -52,7 +54,8 @@ def entry(r):
     ub = r.get("user_book") or {}
     b, ed = ub.get("book") or {}, r.get("edition") or {}
     authors = [c["author"]["name"] for c in b.get("contributions") or []
-               if (c.get("author") or {}).get("name") and (c.get("contribution") or "").strip().lower() in ("", "author")]
+               if (c.get("author") or {}).get("name")
+               and (c.get("contribution") or "").strip().lower() in ("", "author")]
     audio = ed.get("reading_format_id") == AUDIO
     start, fin = _day(r.get("started_at")), _day(r.get("finished_at"))
     return {"title": b.get("title") or "?", "authors": authors[:2], "rating": ub.get("rating"),
@@ -62,7 +65,8 @@ def entry(r):
             "seconds": (ed.get("audio_seconds") or None) if audio else None, "audio": audio,
             "year": b.get("release_year"), "book_id": b.get("id"),
             # the cover the Books page shows (your edition on Hardcover), then the read's edition, then the book's
-            "cover": _image((ub.get("edition") or {}).get("cached_image")) or _image(ed.get("cached_image")) or _image(b.get("cached_image")),
+            "cover": _image((ub.get("edition") or {}).get("cached_image")) or _image(ed.get("cached_image"))
+            or _image(b.get("cached_image")),
             "genres": _tags(b, "Genre"), "moods": _tags(b, "Mood")}
 
 
@@ -83,7 +87,8 @@ def summarize(year, reads):
     top_author = None
     if authors:
         name, n = authors.most_common(1)[0]
-        top_author = {"name": name, "books": n, "covers": [r["cover"] for r in reads if r["authors"][:1] == [name] and r["cover"]][:4]}
+        top_author = {"name": name, "books": n,
+                      "covers": [r["cover"] for r in reads if r["authors"][:1] == [name] and r["cover"]][:4]}
     genres = Counter(g for r in reads for g in r["genres"])
     moods = Counter(m for r in reads for m in r["moods"])
     rated = [r for r in reads if r["rating"]]
@@ -92,7 +97,9 @@ def summarize(year, reads):
     timed = [r for r in reads if r["days"]]
     dated = [r for r in reads if r["year"]]
     distinct = {r["book_id"] or r["title"] for r in reads}
-    slim = lambda r: r and {k: r[k] for k in ("title", "authors", "cover", "rating", "finished", "pages", "days", "year", "audio")}
+    def slim(r):
+        return r and {k: r[k]
+                      for k in ("title", "authors", "cover", "rating", "finished", "pages", "days", "year", "audio")}
     out.update({
         "distinct": len(distinct), "rereads": len(reads) - len(distinct),
         "pages": pages, "hours": round(seconds / 3600), "audiobooks": sum(r["audio"] for r in reads),

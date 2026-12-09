@@ -1,4 +1,8 @@
-import logging, os, sys, tempfile, time
+import logging
+import os
+import sys
+import tempfile
+import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph import bookorbit as bo, smartmatch
 
@@ -10,22 +14,29 @@ def ed(i, fmt, lang="English", isbn=None, users=0, label=None):
 
 class NoLib:
     """A Hardcover account with an empty library."""
-    def __init__(self, books=()): self.lib = list(books)
-    def fetch_library(self): return list(self.lib)
+    def __init__(self, books=()):
+        self.lib = list(books)
+    def fetch_library(self):
+        return list(self.lib)
 
 
 class Look:
     """Hardcover, faked."""
     def __init__(self):
         self.books = {"dune": {"id": 1, "slug": "dune", "title": "Dune", "authors": ["Frank Herbert"]},
-                      "the-hobbit": {"id": 2, "slug": "the-hobbit", "title": "The Hobbit", "authors": ["J.R.R. Tolkien"]}}
+                      "the-hobbit": {"id": 2, "slug": "the-hobbit", "title": "The Hobbit",
+                                     "authors": ["J.R.R. Tolkien"]}}
         self.eds = {1: [ed(11, 1, users=900), ed(12, 4, users=500), ed(13, 2, users=700, label="Audio Cassette"),
                         ed(14, 2, users=400, label="Audible Audio"), ed(15, 4, "German", users=999)],
                     2: [ed(21, 1, users=50), ed(22, 1, "Spanish", users=999)]}
-    def book(self, ref): return self.books.get(str(ref)) or next((b for b in self.books.values() if str(b["id"]) == str(ref)), None)
-    def editions(self, bid): return self.eds.get(bid, [])
-    def by_isbn(self, isbn): return self.books["dune"] if isbn == "9780441013593" else None
-    def search(self, title, authors): return [dict(b, users=1) for b in self.books.values() if title.lower() in b["title"].lower()]
+    def book(self, ref):
+        return self.books.get(str(ref)) or next((b for b in self.books.values() if str(b["id"]) == str(ref)), None)
+    def editions(self, bid):
+        return self.eds.get(bid, [])
+    def by_isbn(self, isbn):
+        return self.books["dune"] if isbn == "9780441013593" else None
+    def search(self, title, authors):
+        return [dict(b, users=1) for b in self.books.values() if title.lower() in b["title"].lower()]
     def edition(self, eid):
         for bid, eds in self.eds.items():
             for e in eds:
@@ -62,7 +73,8 @@ def test_plan_book():
     assert p["fix"] == "link" and p["changes"] == {"hardcoverId": "dune", "hardcoverEditionId": "12", "language": "eng"}
     p = bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["m4b"], hardcoverId="dune", hardcoverEditionId="12"), look)
     assert p["fix"] == "edition" and p["changes"] == {"hardcoverEditionId": "14"}                # audio only: audiobook
-    p = bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="the-hobbit", hardcoverEditionId="21"), look)
+    p = bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="the-hobbit", hardcoverEditionId="21"),
+                     look)
     assert p["fix"] == "relink" and p["changes"]["hardcoverId"] == "dune" and "isn't this book" in p["why"][0]
     p = bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune", hardcoverEditionId="12"), look)
     assert p["fix"] == "ok" and not p["changes"] and not p["problem"]
@@ -80,39 +92,52 @@ def test_engine_scan_apply_and_ebook_switch():
     from heliograph.state import State
 
     class Client:
-        def __init__(self, books): self.lib, self.updates = books, []
-        def books(self): return self.lib
+        def __init__(self, books):
+            self.lib, self.updates = books, []
+        def books(self):
+            return self.lib
         def update(self, i, fields):
             self.updates.append((i, dict(fields)))
-            b = next(b for b in self.lib if b["id"] == i); b.update(fields)
-        def me(self): return {"username": "me"}
+            b = next(b for b in self.lib if b["id"] == i)
+            b.update(fields)
+        def me(self):
+            return {"username": "me"}
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg = Config(os.path.join(tmp, "c.json"))
         cfg["bookorbit"].update(url="http://bo", api_key="k", auto_ebook=True)
         eng = Engine(cfg, [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"), hardcover=NoLib())
-        client = Client([book(1, "Dune", ["Frank Herbert"], ["m4b"]), book(2, "The Hobbit", ["J.R.R. Tolkien"], ["epub"],
-                                                                      hardcoverId="the-hobbit", hardcoverEditionId="21")])
+        client = Client([book(1, "Dune", ["Frank Herbert"], ["m4b"]),
+                         book(2, "The Hobbit", ["J.R.R. Tolkien"], ["epub"],
+                                                                      hardcoverId="the-hobbit",
+                              hardcoverEditionId="21")])
         eng.bookorbit = lambda: client
         orig = bo.HardcoverLookup
         bo.HardcoverLookup = lambda hc: Look()
         try:
             eng.start_bookorbit_scan()
             for _ in range(100):
-                if not eng.bo_job["running"]: break
+                if not eng.bo_job["running"]:
+                    break
                 time.sleep(0.05)
             j = eng.bo_job
-            assert [(i["title"], i["fix"]) for i in j["items"]] == [("Dune", "link"), ("The Hobbit", "right")], j["message"]
-            assert j["items"][0]["pick"] and j["items"][1]["result"] == "✓ already right"            # the Hobbit is listed as done
+            assert ([(i["title"], i["fix"]) for i in j["items"]]
+                    == [("Dune", "link"), ("The Hobbit", "right")]), j["message"]
+            # the Hobbit is listed as done
+            assert j["items"][0]["pick"] and j["items"][1]["result"] == "✓ already right"
             eng.apply_bookorbit([j["items"][0]["key"]])
             for _ in range(100):
-                if not eng.bo_job["running"]: break
+                if not eng.bo_job["running"]:
+                    break
                 time.sleep(0.05)
             assert client.updates == [(1, {"hardcoverId": "dune", "hardcoverEditionId": "14"})]
             # a second scan skips both: nothing changed
             eng.start_bookorbit_scan()
-            while eng.bo_job["running"]: time.sleep(0.05)
-            assert eng.bo_job["skipped"] == 2 and {i["fix"] for i in eng.bo_job["items"]} == {"right"}, (eng.bo_job["skipped"], eng.bo_job["items"], eng.bo_job["message"])
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
+            assert (eng.bo_job["skipped"] == 2
+                    and {i["fix"] for i in eng.bo_job["items"]} == {"right"}), (
+                eng.bo_job["skipped"], eng.bo_job["items"], eng.bo_job["message"])
             assert eng.bo_job["message"].startswith("All 2 books have the right")
             # you add an ebook to Dune: the next check moves it to the ebook edition on its own
             client.lib[0]["files"].append({"format": "epub", "role": "primary"})
@@ -134,12 +159,14 @@ def test_scan_pauses_at_hardcovers_daily_limit():
 
     class Tired(Look):
         def editions(self, bid):
-            if bid == 2: raise HardcoverDailyLimit(3 * 3600 + 120, "5000")
+            if bid == 2:
+                raise HardcoverDailyLimit(3 * 3600 + 120, "5000")
             return super().editions(bid)
 
     class Client:
-        def books(self): return [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune", hardcoverEditionId="12"),
-                                 book(2, "The Hobbit", ["J.R.R. Tolkien"], ["epub"], hardcoverId="the-hobbit")]
+        def books(self):
+            return [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune", hardcoverEditionId="12"),
+                    book(2, "The Hobbit", ["J.R.R. Tolkien"], ["epub"], hardcoverId="the-hobbit")]
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg = Config(os.path.join(tmp, "c.json"))
@@ -149,10 +176,13 @@ def test_scan_pauses_at_hardcovers_daily_limit():
         bo.HardcoverLookup = lambda hc: Tired()
         try:
             eng.start_bookorbit_scan()
-            while eng.bo_job["running"]: time.sleep(0.05)
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
             j = eng.bo_job
-            assert j["message"].startswith("Paused after 1 of 2 books") and "resets in 3h 2m" in j["message"], j["message"]
-            assert [i["fix"] for i in j["items"]] == ["right"]                # Dune is done; the Hobbit wasn't marked as an error
+            assert (j["message"].startswith("Paused after 1 of 2 books")
+                    and "resets in 3h 2m" in j["message"]), j["message"]
+            # Dune is done; the Hobbit wasn't marked as an error
+            assert [i["fix"] for i in j["items"]] == ["right"]
             assert "1" in eng._bo_seen() and "2" not in eng._bo_seen()       # Dune is kept: the next scan skips it
         finally:
             bo.HardcoverLookup = orig
@@ -164,7 +194,8 @@ def test_parse_ref():
     assert bo.parse_ref("edition:12") == ("edition", "12") and bo.parse_ref("Edition 12") == ("edition", "12")
     assert bo.parse_ref(" The-Hobbit ") == ("book", "the-hobbit") and bo.parse_ref("427") == ("book", "427")
     try:
-        bo.parse_ref("not a link!"); assert False
+        bo.parse_ref("not a link!")
+        assert False
     except ValueError:
         pass
 
@@ -175,10 +206,13 @@ def test_find_on_hardcover_and_paste():
     from heliograph.state import State
 
     class Client:
-        def __init__(self): self.updates = []
-        def books(self): return [book(1, "Dune", ["Frank Herbert"], ["m4b"], language="English"),
-                                 book(2, "Some Unknown Book", ["Nobody"], ["epub"])]
-        def update(self, i, fields): self.updates.append((i, dict(fields)))
+        def __init__(self):
+            self.updates = []
+        def books(self):
+            return [book(1, "Dune", ["Frank Herbert"], ["m4b"], language="English"),
+                    book(2, "Some Unknown Book", ["Nobody"], ["epub"])]
+        def update(self, i, fields):
+            self.updates.append((i, dict(fields)))
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, db = Config(os.path.join(tmp, "c.json")), os.path.join(tmp, "s.db")
@@ -189,24 +223,28 @@ def test_find_on_hardcover_and_paste():
         bo.HardcoverLookup = lambda hc: Look()
         try:
             eng.start_bookorbit_scan()
-            while eng.bo_job["running"]: time.sleep(0.05)
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
             assert [i["title"] for i in eng.bo_job["items"]] == ["Dune", "Some Unknown Book"]
             # searching with your own words; the verdict says the Hobbit isn't this book
             r = eng.bookorbit_search("2", "hobbit")["results"]
             assert [c["title"] for c in r] == ["The Hobbit"] and r[0]["url"].endswith("/the-hobbit")
             p = eng.bookorbit_link("2", "the-hobbit")                     # you link it anyway: your call
-            assert client.updates[-1] == (2, {"hardcoverId": "the-hobbit", "hardcoverEditionId": "21"}) and p["result"] == "✓ updated"
+            assert (client.updates[-1] == (2, {"hardcoverId": "the-hobbit", "hardcoverEditionId": "21"})
+                    and p["result"] == "✓ updated")
             # a pasted edition URL is used exactly, even an audiobook, and the language fix goes with it
             eng.bookorbit_link("1", "https://hardcover.app/books/dune/editions/13")
             assert client.updates[-1] == (1, {"hardcoverId": "dune", "hardcoverEditionId": "13", "language": "eng"})
             for bad in ("nope-not-a-book", "edition:999"):
                 try:
-                    eng.bookorbit_link("1", bad); assert False
+                    eng.bookorbit_link("1", bad)
+                    assert False
                 except ValueError:
                     pass
             # the list survives a restart, and both books are skipped by the next scan
             eng2 = Engine(cfg, [], State(db), logging.getLogger("t"), hardcover=NoLib())
-            assert [i["result"] for i in eng2.bo_job["items"]] == ["✓ updated", "✓ updated"] and not eng2.bo_job["running"]
+            assert ([i["result"] for i in eng2.bo_job["items"]] == ["✓ updated", "✓ updated"]
+                    and not eng2.bo_job["running"])
             assert set(eng2._bo_seen()) == {"1", "2"}
         finally:
             bo.HardcoverLookup = orig
@@ -219,13 +257,17 @@ def test_apply_uses_a_ticked_suggestion_and_hardcover_url():
     from heliograph.state import State
 
     class Client:
-        def __init__(self): self.updates = []
-        def books(self): return [book(2, "Some Unknown Book", ["Nobody"], ["epub"])]
-        def update(self, i, fields): self.updates.append((i, dict(fields)))
+        def __init__(self):
+            self.updates = []
+        def books(self):
+            return [book(2, "Some Unknown Book", ["Nobody"], ["epub"])]
+        def update(self, i, fields):
+            self.updates.append((i, dict(fields)))
 
     class HC:
         calls = 0
-        def fetch_library(self): return []
+        def fetch_library(self):
+            return []
         def _q(self, q, v):
             HC.calls += 1
             return {"books": [{"slug": "dune"}] if v["b"] == 1 else []}
@@ -239,12 +281,14 @@ def test_apply_uses_a_ticked_suggestion_and_hardcover_url():
         bo.HardcoverLookup = lambda hc: Look()
         try:
             eng.start_bookorbit_scan()
-            while eng.bo_job["running"]: time.sleep(0.05)
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
             item = eng.bo_job["items"][0]
             item["suggestion"] = {"id": 2, "slug": "the-hobbit", "title": "The Hobbit", "authors": ["J.R.R. Tolkien"],
                                   "confidence": 0.6, "reasons": []}
             eng.apply_bookorbit(["2"])                                   # ticked with only a suggestion: it's used
-            while eng.bo_job["running"]: time.sleep(0.05)
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
             assert client.updates == [(2, {"hardcoverId": "the-hobbit", "hardcoverEditionId": "21"})], client.updates
             assert item["result"] == "✓ updated" and eng.bo_job["message"].startswith("Done: 1 book(s)")
             assert eng._bo_seen().get("2")                               # and remembered, so the next scan skips it
@@ -264,7 +308,8 @@ def test_set_aside_a_book_hardcover_doesnt_have():
     from heliograph.state import State
 
     class Client:
-        def books(self): return [book(2, "Some Unknown Book", ["Nobody"], ["epub"])]
+        def books(self):
+            return [book(2, "Some Unknown Book", ["Nobody"], ["epub"])]
 
     class Counting(Look):
         searches = 0
@@ -273,11 +318,14 @@ def test_set_aside_a_book_hardcover_doesnt_have():
             return super().search(title, authors)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        eng = Engine(Config(os.path.join(tmp, "c.json")), [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"), hardcover=NoLib())
+        eng = Engine(Config(os.path.join(tmp, "c.json")), [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"),
+                     hardcover=NoLib())
         eng.bookorbit = lambda: Client()
         orig = bo.HardcoverLookup
         bo.HardcoverLookup = lambda hc: Counting()
-        scan = lambda full=False: (eng.start_bookorbit_scan(full), [time.sleep(0.05) for _ in iter(lambda: eng.bo_job["running"], False)])
+        def scan(full=False):
+            return (eng.start_bookorbit_scan(full),
+                    [time.sleep(0.05) for _ in iter(lambda: eng.bo_job["running"], False)])
         try:
             scan()
             assert eng.bo_job["items"][0]["problem"] == "not found on Hardcover" and Counting.searches == 1
@@ -296,15 +344,21 @@ def test_set_aside_a_book_hardcover_doesnt_have():
 class OwnedHC(NoLib):
     """A Hardcover account with an Owned list."""
     def __init__(self, books=(), owned=()):
-        super().__init__(books); self.owned, self.adds = set(owned), []
+        super().__init__(books)
+        self.owned, self.adds = set(owned), []
     favorites = ()
-    def owned_list(self): return 1, {i: 100 + i for i in self.owned}
+    def owned_list(self):
+        return 1, {i: 100 + i for i in self.owned}
     def list_books(self, slug):
-        if slug == "owned": return self.owned_list()
+        if slug == "owned":
+            return self.owned_list()
         return (2, {i: 200 + i for i in self.favorites}) if slug == "favorites" else (None, {})
     def add_owned(self, book_id, edition_id=None):
-        if book_id in self.owned: return False
-        self.owned.add(book_id); self.adds.append(book_id); return True
+        if book_id in self.owned:
+            return False
+        self.owned.add(book_id)
+        self.adds.append(book_id)
+        return True
 
 
 def owned_setup(tmp, books, owned=()):
@@ -321,16 +375,22 @@ def owned_setup(tmp, books, owned=()):
             self.calls, self.owned, self.fail = [], set(), None
         def set_owned(self, rid, b, owned=True):
             self.calls.append(rid if owned else "-" + rid)
-            if self.fail: raise self.fail
-            if (rid in self.owned) == owned: return False
-            (self.owned.add if owned else self.owned.discard)(rid); return True
+            if self.fail:
+                raise self.fail
+            if (rid in self.owned) == owned:
+                return False
+            (self.owned.add if owned else self.owned.discard)(rid)
+            return True
         supports_favorites = True
         favs, fav_calls = None, None
         def set_favorite(self, rid, b, on=True):
-            if self.favs is None: self.favs, self.fav_calls = set(), []
+            if self.favs is None:
+                self.favs, self.fav_calls = set(), []
             self.fav_calls.append(rid if on else "-" + rid)
-            if (rid in self.favs) == on: return False
-            (self.favs.add if on else self.favs.discard)(rid); return True
+            if (rid in self.favs) == on:
+                return False
+            (self.favs.add if on else self.favs.discard)(rid)
+            return True
 
     cfg = Config(os.path.join(tmp, "c.json"))
     cfg["bookorbit"].update(url="http://bo", api_key="k")
@@ -338,7 +398,8 @@ def owned_setup(tmp, books, owned=()):
         cfg[k]["enabled"] = True
     log = logging.getLogger("t")
     gr, sg = Owns(cfg, log, "goodreads", "Goodreads"), Owns(cfg, log, "storygraph", "StoryGraph")
-    plain = Owns(cfg, log, "fable", "Fable"); plain.supports_owned = False
+    plain = Owns(cfg, log, "fable", "Fable")
+    plain.supports_owned = False
     hc = OwnedHC(books, owned)
     eng = Engine(cfg, [gr, sg, plain], State(os.path.join(tmp, "s.db")), log, hardcover=hc)
     for x in books:
@@ -359,34 +420,43 @@ def test_mark_bookorbit_books_as_owned():
     from heliograph.providers.base import AuthError
 
     class Client:
-        def books(self): return [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune"),
-                                 book(2, "Emma", ["Jane Austen"], ["m4b"], hardcoverId="42"),
-                                 book(3, "Not on Hardcover", ["X"], ["epub"])]
+        def books(self):
+            return [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune"),
+                    book(2, "Emma", ["Jane Austen"], ["m4b"], hardcoverId="42"),
+                    book(3, "Not on Hardcover", ["X"], ["epub"])]
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         dune = Book(10, "Dune", status="read", slug="dune", book_id=7, edition_id=70)
         emma = Book(12, "Emma", status="want", book_id=42)
         eng, hc, gr, sg, plain = owned_setup(tmp, [dune, emma], owned=[42])        # Emma's already on the Owned list
         eng.bookorbit = lambda: Client()
-        eng.state.save_link(10, "goodreads", remote_id="G10"); eng.state.save_link(10, "storygraph", remote_id="S10")
+        eng.state.save_link(10, "goodreads", remote_id="G10")
+        eng.state.save_link(10, "storygraph", remote_id="S10")
         eng.state.save_link(10, "fable", remote_id="F10")
         eng.state.save_link(12, "goodreads", remote_id="G12")      # Emma: not linked on StoryGraph yet
         sg.owned.add("S10")                                       # already owned there
-        eng.start_bookorbit_owned(); wait(eng, "own_job")
+        eng.start_bookorbit_owned()
+        wait(eng, "own_job")
         j = eng.own_job
         assert hc.adds == [7], hc.adds                            # Hardcover's Owned list first
         assert sorted(gr.calls) == ["G10", "G12"] and sg.calls == ["S10"] and plain.calls == [], (gr.calls, sg.calls)
         assert (j["marked"], j["already"], j["not_linked"], j["not_in_hardcover"], j["failed"]) == (3, 2, 1, 1, 0), j
         # a second run asks nobody again
-        gr.calls.clear(); sg.calls.clear()
-        eng.start_bookorbit_owned(); wait(eng, "own_job")
+        gr.calls.clear()
+        sg.calls.clear()
+        eng.start_bookorbit_owned()
+        wait(eng, "own_job")
         assert gr.calls == [] and sg.calls == [] and eng.own_job["already"] == 5
         # a dead session stops that service, the others carry on
-        eng.state.set("owned_marked", "[]"); gr.owned.clear(); gr.fail = AuthError("cookies expired")
-        eng.start_bookorbit_owned(); wait(eng, "own_job")
+        eng.state.set("owned_marked", "[]")
+        gr.owned.clear()
+        gr.fail = AuthError("cookies expired")
+        eng.start_bookorbit_owned()
+        wait(eng, "own_job")
         assert len(gr.calls) == 1 and eng.own_job["failed"] == 1 and sg.calls == ["S10"], (gr.calls, eng.own_job)
         # the setting: off -> nothing starts on its own
-        eng.state.set("owned_checked_at", "0"); eng.bookorbit_owned_auto()
+        eng.state.set("owned_checked_at", "0")
+        eng.bookorbit_owned_auto()
         assert not eng.own_job["running"]
 
 
@@ -400,35 +470,50 @@ def test_hardcover_owned_list_syncs_to_services():
                            (12, "goodreads", "G12"), (12, "storygraph", "S12")):
             eng.state.save_link(ub, k, remote_id=rid)
         gr.owned.add("G12")                                       # you marked Emma owned on Goodreads yourself
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.calls == ["G10"] and sg.calls == ["S10"] and plain.calls == []
-        gr.calls.clear(); sg.calls.clear()
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        gr.calls.clear()
+        sg.calls.clear()
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.calls == [] and sg.calls == []                   # remembered: nothing asked again
         hc.owned = {42}                                           # Dune off the list, Emma on
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert sorted(gr.calls) == ["-G10", "G12"] and sorted(sg.calls) == ["-S10", "S12"], (gr.calls, sg.calls)
         assert "G12" in gr.owned and "G10" not in gr.owned
-        hc.owned = set(); gr.calls.clear(); sg.calls.clear()
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        hc.owned = set()
+        gr.calls.clear()
+        sg.calls.clear()
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         # Emma comes off too: unmarked where Heliograph marked it (StoryGraph); on Goodreads you'd marked it
         # yourself before it was ever on the list, so it's left as you set it
         assert sorted(sg.calls) == ["-S12"] and gr.calls == [] and "G12" in gr.owned, (gr.calls, sg.calls)
         eng.config["common"]["sync_owned"] = False
-        hc.owned = {7}; gr.calls.clear()
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        hc.owned = {7}
+        gr.calls.clear()
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.calls == []                                     # the setting off: nothing
         # favorites: the same, from your Favorites list, kept apart from owned
         hc.favorites = {7}
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.fav_calls == ["G10"] and sg.fav_calls == ["S10"] and gr.calls == [], (gr.fav_calls, gr.calls)
-        hc.favorites = set(); gr.fav_calls.clear(); sg.fav_calls.clear()
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        hc.favorites = set()
+        gr.fav_calls.clear()
+        sg.fav_calls.clear()
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.fav_calls == ["-G10"] and sg.fav_calls == ["-S10"] and not gr.favs
-        eng.config["common"]["sync_favorites"] = False; hc.favorites = {7}; gr.fav_calls.clear()
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.config["common"]["sync_favorites"] = False
+        hc.favorites = {7}
+        gr.fav_calls.clear()
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.fav_calls == []
-
 
 
 def test_owned_list_leaves_a_book_it_could_not_mark_for_a_while():
@@ -439,12 +524,15 @@ def test_owned_list_leaves_a_book_it_could_not_mark_for_a_while():
         eng, hc, gr, sg, plain = owned_setup(tmp, [Book(10, "Dune", status="read", book_id=7)], owned=[7])
         eng.state.save_link(10, "goodreads", remote_id="G10")
         gr.fail = ProviderError("it isn't on your Goodreads shelves")
-        eng.sync_owned(); wait(eng, "_owned_thread")
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.calls == ["G10"]                                  # tried once, then left for LIST_RETRY_AFTER
         gr.fail = None
         eng.state.save_link(10, "goodreads", remote_id="G11")      # linked to the edition on your shelves
-        eng.sync_owned(); wait(eng, "_owned_thread")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
         assert gr.calls == ["G10", "G11"] and "G11" in gr.owned
 
 
@@ -463,15 +551,22 @@ def test_ratings_and_reviews_from_hardcover():
                         book(3, "Emma", ["Jane Austen"], ["epub"], hardcoverId="42", rating=None, readStatus=None),
                         book(4, "Locked", ["X"], ["epub"], hardcoverId="locked", rating=2, lockedFields=["rating"])]
             self.notes, self.calls = {3: "my own private thoughts"}, []
-        def books(self): return [dict(b) for b in self.lib]
-        def book(self, i): return {"id": i, "personalNote": self.notes.get(i)}
+        def books(self):
+            return [dict(b) for b in self.lib]
+        def book(self, i):
+            return {"id": i, "personalNote": self.notes.get(i)}
         def update(self, i, f):
-            self.calls.append(("rating", i, f["rating"])); next(b for b in self.lib if b["id"] == i).update(f)
-        def set_note(self, i, t): self.calls.append(("note", i, t)); self.notes[i] = t
+            self.calls.append(("rating", i, f["rating"]))
+            next(b for b in self.lib if b["id"] == i).update(f)
+        def set_note(self, i, t):
+            self.calls.append(("note", i, t))
+            self.notes[i] = t
 
     class HC:
-        def __init__(self, books): self.lib = books
-        def fetch_library(self): return list(self.lib)
+        def __init__(self, books):
+            self.lib = books
+        def fetch_library(self):
+            return list(self.lib)
 
     dune = Book(10, "Dune", status="read", rating=4.0, slug="dune", review="Spice.")
     hobbit = Book(11, "The Hobbit", status="read", rating=5.0, slug="the-hobbit")
@@ -480,7 +575,8 @@ def test_ratings_and_reviews_from_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg = Config(os.path.join(tmp, "c.json"))
         cfg["bookorbit"].update(url="http://bo", api_key="k")
-        eng = Engine(cfg, [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"), hardcover=HC([dune, hobbit, emma, locked]))
+        eng = Engine(cfg, [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"),
+                     hardcover=HC([dune, hobbit, emma, locked]))
         client = Client()
         eng.bookorbit = lambda: client
         eng.bookorbit_from_hardcover([])                      # the first run goes through the whole library
@@ -536,18 +632,26 @@ def test_half_stars_go_to_bookorbit_3_12_and_newer():
                              readStatus={"status": "read"}),
                         book(2, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune", rating=None, ratingExact=None,
                              readStatus={"status": "read"})]
-        def version(self): return self.v
-        def books(self): return [dict(b) for b in self.lib]
-        def book(self, i): return {"id": i}
-        def hardcover_settings(self): return {"enabled": True, "autoSyncOnRatingChange": True}
+        def version(self):
+            return self.v
+        def books(self):
+            return [dict(b) for b in self.lib]
+        def book(self, i):
+            return {"id": i}
+        def hardcover_settings(self):
+            return {"enabled": True, "autoSyncOnRatingChange": True}
         def set_rating(self, i, r):                          # BookOrbit keeps the exact value, and rounds `rating`
             self.calls.append(("personal", i, r))
-            next(b for b in self.lib if b["id"] == i).update(ratingExact=r, rating=None if r is None else round(r + 0.01))
-        def update(self, i, f): self.calls.append(("metadata", i, f["rating"]))
+            next(b for b in self.lib if b["id"] == i).update(ratingExact=r,
+                                                             rating=None if r is None else round(r + 0.01))
+        def update(self, i, f):
+            self.calls.append(("metadata", i, f["rating"]))
 
     class HC:
-        def __init__(self, books): self.lib = books
-        def fetch_library(self): return list(self.lib)
+        def __init__(self, books):
+            self.lib = books
+        def fetch_library(self):
+            return list(self.lib)
 
     emma = Book(10, "Emma", status="read", rating=3.5, slug="emma")
     dune = Book(11, "Dune", status="read", rating=3.75, slug="dune")
@@ -589,16 +693,23 @@ def test_personal_reviews_go_from_bookorbit_to_hardcover():
                         book(3, "Loose", ["X"], ["epub"]),                       # not linked to Hardcover
                         book(4, "Gone", ["Y"], ["epub"], hardcoverId="gone")]    # not in your Hardcover library
             self.notes = {1: "Spice.", 2: "Witty.", 3: "ignored", 4: "nowhere to go"}
-        def books(self): return [dict(b) for b in self.lib]
-        def book(self, i): return {"id": i, "personalNote": self.notes.get(i)}
-        def update(self, i, f): raise AssertionError("ratings aren't touched here")
-        def set_note(self, i, t): raise AssertionError("BookOrbit leads: its notes aren't overwritten")
+        def books(self):
+            return [dict(b) for b in self.lib]
+        def book(self, i):
+            return {"id": i, "personalNote": self.notes.get(i)}
+        def update(self, i, f):
+            raise AssertionError("ratings aren't touched here")
+        def set_note(self, i, t):
+            raise AssertionError("BookOrbit leads: its notes aren't overwritten")
 
     class HC:
-        def __init__(self, books): self.lib, self.calls = books, []
-        def fetch_library(self): return list(self.lib)
+        def __init__(self, books):
+            self.lib, self.calls = books, []
+        def fetch_library(self):
+            return list(self.lib)
         def set_review(self, ub, t):
-            self.calls.append((ub, t)); next(b for b in self.lib if b.ub_id == ub).review = t
+            self.calls.append((ub, t))
+            next(b for b in self.lib if b.ub_id == ub).review = t
 
     dune = Book(10, "Dune", status="read", rating=4.0, slug="dune")
     emma = Book(12, "Emma", status="read", book_id=42, review="An older review I wrote on Hardcover")
@@ -693,28 +804,38 @@ def test_books_you_have_read_keep_your_hardcover_edition():
     p = bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune", hardcoverEditionId="11"), look,
                      library={"dune": 11})
     assert p["fix"] == "ok" and not p["changes"]
-    assert bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"]), look)["changes"]["hardcoverEditionId"] == "12"   # not read: ebook
+    # not read: ebook
+    assert bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"]), look)["changes"]["hardcoverEditionId"] == "12"
 
     class Client:
-        def __init__(self): self.lib, self.updates = [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune",
-                                                           hardcoverEditionId="12")], []
-        def books(self): return [dict(b) for b in self.lib]
-        def update(self, i, f): self.updates.append((i, dict(f))); self.lib[0].update(f)
+        def __init__(self):
+            self.lib, self.updates = [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune",
+                                           hardcoverEditionId="12")], []
+        def books(self):
+            return [dict(b) for b in self.lib]
+        def update(self, i, f):
+            self.updates.append((i, dict(f)))
+            self.lib[0].update(f)
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc = NoLib()
-        eng = Engine(Config(os.path.join(tmp, "c.json")), [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"), hardcover=hc)
+        eng = Engine(Config(os.path.join(tmp, "c.json")), [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"),
+                     hardcover=hc)
         client = Client()
         eng.bookorbit = lambda: client
         orig = bo.HardcoverLookup
         bo.HardcoverLookup = lambda h: Look()
         try:
             eng.start_bookorbit_scan()
-            while eng.bo_job["running"]: time.sleep(0.05)
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
             assert eng.bo_job["items"][0]["fix"] == "right"                 # not in your library: the ebook is right
-            hc.lib = [Book(9, "Dune", status="read", book_id=1, edition_id=11, slug="dune")]   # ...then you read it in print
-            eng.start_bookorbit_scan()                                       # checked before, but the edition differs now
-            while eng.bo_job["running"]: time.sleep(0.05)
+            # ...then you read it in print
+            hc.lib = [Book(9, "Dune", status="read", book_id=1, edition_id=11, slug="dune")]
+            # checked before, but the edition differs now
+            eng.start_bookorbit_scan()
+            while eng.bo_job["running"]:
+                time.sleep(0.05)
             item = eng.bo_job["items"][0]
             assert item["fix"] == "edition" and item["changes"] == {"hardcoverEditionId": "11"}, item
         finally:
@@ -735,7 +856,8 @@ def test_add_owned_waits_for_hardcover_to_show_it():
                 return {"insert_list_book": None}                # Hardcover doesn't always hand back the id
             shown = self.on
             if self.inserts and self.stale:                     # reads straight after the insert lag behind
-                self.stale -= 1; shown = set()
+                self.stale -= 1
+                shown = set()
             return {"me": [{"lists": [{"id": 5, "list_books": [{"id": 9, "book_id": x} for x in shown]}]}]}
 
     hc = HC()
@@ -745,12 +867,18 @@ def test_add_owned_waits_for_hardcover_to_show_it():
     assert hc.add_owned(7) is True and hc.inserts == 1           # shows up on the fourth read: fine, no re-insert
     hc = HC(stale=99)
     try:
-        hc.add_owned(8); assert False, "should have raised"
+        hc.add_owned(8)
+        assert False, "should have raised"
     except HardcoverError as x:
         assert "Owned list" in str(x) and hc.inserts == 1
 
 
-ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services, test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned, test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition, test_ratings_and_reviews_from_hardcover, test_half_stars_go_to_bookorbit_3_12_and_newer, test_personal_reviews_go_from_bookorbit_to_hardcover, test_set_aside_a_book_hardcover_doesnt_have, test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
+ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services,
+       test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned,
+       test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition,
+       test_ratings_and_reviews_from_hardcover, test_half_stars_go_to_bookorbit_3_12_and_newer,
+       test_personal_reviews_go_from_bookorbit_to_hardcover, test_set_aside_a_book_hardcover_doesnt_have,
+       test_kind_and_edition_rules, test_plan_book, test_engine_scan_apply_and_ebook_switch,
        test_scan_pauses_at_hardcovers_daily_limit, test_parse_ref, test_find_on_hardcover_and_paste,
        test_apply_uses_a_ticked_suggestion_and_hardcover_url]
 
@@ -759,5 +887,6 @@ if __name__ == "__main__":
         try:
             t()
         except Exception:
-            print("FAILED:", t.__name__); raise
+            print("FAILED:", t.__name__)
+            raise
     print("bookorbit tests passed")

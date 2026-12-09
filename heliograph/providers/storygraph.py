@@ -1,5 +1,6 @@
 """The StoryGraph via session cookies, ported from ShelfSync's storygraph/api.lua + provider.lua."""
-import html as htmllib, re
+import html as htmllib
+import re
 from datetime import datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin
@@ -14,7 +15,8 @@ STATUS = {"want": "to-read", "reading": "currently-reading", "read": "read",
           "paused": "paused", "dnf": "did-not-finish"}
 JS_ACCEPT = "text/javascript, application/javascript, application/ecmascript, application/x-ecmascript, */*; q=0.01"
 TURBO_ACCEPT = "text/vnd.turbo-stream.html, text/html, application/xhtml+xml"
-# A read's "edit read dates" link on the book page: /edit-read-instance-from-book?…&read_instance_id=N, or the older /read_instances/N/edit
+# A read's "edit read dates" link on the book page: /edit-read-instance-from-book?…&read_instance_id=N, or the older
+# /read_instances/N/edit
 READ_EDIT = re.compile(r'href="(/edit-read-instance-from-book\?[^"]*|/read_instances/\d+/edit[^"]*)"')
 
 
@@ -23,16 +25,19 @@ class _Forms(HTMLParser):
     SKIP = {"submit", "button", "image", "file", "reset"}
 
     def __init__(self):
-        super().__init__(); self.forms, self.cur, self.sel, self.ta = [], None, None, None
+        super().__init__()
+        self.forms, self.cur, self.sel, self.ta = [], None, None, None
     def handle_starttag(self, tag, a):
         a = dict(a)
         if tag == "form":
-            self.cur = {"action": a.get("action") or "", "fields": []}; self.forms.append(self.cur)
+            self.cur = {"action": a.get("action") or "", "fields": []}
+            self.forms.append(self.cur)
         elif self.cur is None:
             return
         elif tag == "input" and a.get("name"):
             t = (a.get("type") or "text").lower()
-            if t in self.SKIP or (t in ("radio", "checkbox") and "checked" not in a): return
+            if t in self.SKIP or (t in ("radio", "checkbox") and "checked" not in a):
+                return
             self.cur["fields"].append([a["name"], a.get("value") or ""])
         elif tag == "textarea" and a.get("name"):
             self.ta = [a["name"], []]
@@ -40,21 +45,29 @@ class _Forms(HTMLParser):
             self.sel = {"name": a["name"], "first": None, "chosen": None}
         elif tag == "option" and self.sel is not None:
             v = a.get("value", "")
-            if self.sel["first"] is None: self.sel["first"] = v
-            if "selected" in a: self.sel["chosen"] = v
+            if self.sel["first"] is None:
+                self.sel["first"] = v
+            if "selected" in a:
+                self.sel["chosen"] = v
     def handle_data(self, d):
-        if self.ta: self.ta[1].append(d)
+        if self.ta:
+            self.ta[1].append(d)
     def handle_endtag(self, tag):
         if tag == "textarea" and self.ta and self.cur is not None:
-            self.cur["fields"].append([self.ta[0], "".join(self.ta[1])]); self.ta = None
+            self.cur["fields"].append([self.ta[0], "".join(self.ta[1])])
+            self.ta = None
         elif tag == "select" and self.sel and self.cur is not None:
-            s = self.sel; self.cur["fields"].append([s["name"], s["chosen"] if s["chosen"] is not None else (s["first"] or "")]); self.sel = None
+            s = self.sel
+            self.cur["fields"].append([s["name"], s["chosen"] if s["chosen"] is not None else (s["first"] or "")])
+            self.sel = None
         elif tag == "form":
             self.cur = None
 
 
 def parse_forms(html):
-    p = _Forms(); p.feed(html); return p.forms
+    p = _Forms()
+    p.feed(html)
+    return p.forms
 
 
 def trix_html(text):
@@ -89,7 +102,8 @@ def star_fields(rating):
 
 def _meta(scope, book_id=None):
     """The edition's 'Format: …', 'Language: …', 'ISBN/UID: …' lines as a dict."""
-    nodes = (scope.select(f".edition-info[data-book-id='{book_id}'] p") if book_id else []) or scope.select(".edition-info p")
+    nodes = (scope.select(f".edition-info[data-book-id='{book_id}'] p")
+             if book_id else []) or scope.select(".edition-info p")
     out = {}
     for p in nodes:
         k, sep, v = p.get_text(" ", strip=True).partition(":")
@@ -119,7 +133,8 @@ def parse_search(html):
         m = re.match(r"/books/([^/?]+)", a["href"])
         if not m or m.group(1) in seen:
             continue
-        bid = m.group(1); seen.add(bid)
+        bid = m.group(1)
+        seen.add(bid)
         au = el.select_one("a[href^='/authors/']")
         pane = el.parent
         meta = _meta(pane, bid) if pane is not None else {}
@@ -153,7 +168,8 @@ def parse_editions(html):
 
 
 # The read in progress: "Started Oct 26, 2026" inside the link that edits it (a journal entry)
-READING_START = re.compile(r'href="(/edit-journal-entry-from-book\?[^"]*)"[^>]*>\s*<p[^>]*>\s*Started\s+([A-Z][a-z]{2} \d{1,2}, \d{4})')
+READING_START = re.compile(r'href="(/edit-journal-entry-from-book\?[^"]*)"[^>]*>\s*<p[^>]*>\s*'
+                           r'Started\s+([A-Z][a-z]{2} \d{1,2}, \d{4})')
 
 
 def reading_start(html):
@@ -175,11 +191,16 @@ def parse_book_page(html, book_id):
     m = re.search(r'class="read-status-label[^"]*"(?:[^"\'>]|"[^"]*"|\'[^\']*\')*>\s*([^<]*?)\s*</button>', html)
     text = htmllib.unescape(m.group(1)).lower() if m else ""
     status = None
-    if "currently reading" in text or "rereading" in text: status = "reading"
-    elif "to-read" in text or "to read" in text: status = "want"
-    elif "paused" in text: status = "paused"
-    elif "did not finish" in text: status = "dnf"
-    elif text == "read" or text.endswith(" read"): status = "read"
+    if "currently reading" in text or "rereading" in text:
+        status = "reading"
+    elif "to-read" in text or "to read" in text:
+        status = "want"
+    elif "paused" in text:
+        status = "paused"
+    elif "did not finish" in text:
+        status = "dnf"
+    elif text == "read" or text.endswith(" read"):
+        status = "read"
     pm = (re.search(r'name="read_status\[book_num_of_pages\]"\s+[^>]*value="([^"]+)"', html)
           or re.search(r'value="([^"]+)"\s+[^>]*name="read_status\[book_num_of_pages\]"', html)
           or re.search(r'class="read-status-book-num-of-pages"\s+[^>]*value="([^"]+)"', html))
@@ -222,7 +243,8 @@ class StoryGraph(Provider):
     def _headers(self, extra=None):
         h = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/147.0.0.0 Safari/537.36",
-             "Cookie": self._cookie(), "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+             "Cookie": self._cookie(),
+             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
              "Accept-Language": "en", "Origin": BASE, "DNT": "1", "Sec-Fetch-Dest": "empty",
              "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin"}
         h.update(extra or {})
@@ -234,7 +256,8 @@ class StoryGraph(Provider):
         for resp in [*r.history, r]:                       # keep a refreshed session cookie, like the plugin
             new = resp.cookies.get("_storygraph_session")
             if new and new != self.cfg.get("session_cookie"):
-                self.cfg["session_cookie"] = new; self.config.save()
+                self.cfg["session_cookie"] = new
+                self.config.save()
         redirect = (r.headers.get("location") or "") + " " + (r.headers.get("turbo-location") or "")
         if r.status_code == 401 or (method == "GET" and "/users/sign_in" in r.url):
             raise AuthError("StoryGraph rejected the cookies (expired?)")
@@ -361,7 +384,8 @@ class StoryGraph(Provider):
                     text = box.get_text(" | ", strip=True)
                     isbn = re.search(r"ISBN/UID: \| ([0-9Xx]{10,13})\b", text)
                     out.append({"id": bid, "title": h3.get_text(" ", strip=True) if h3 else "",
-                                "authors": [a.get_text(" ", strip=True) for a in box.select("a[href^='/authors/']")][:3],
+                                "authors": [a.get_text(" ", strip=True)
+                                            for a in box.select("a[href^='/authors/']")][:3],
                                 "isbn": isbn.group(1) if isbn else None})
         return out
 
@@ -419,7 +443,8 @@ class StoryGraph(Provider):
             if not aud:
                 return Match(mine, mine_info["pages"] or cand.get("pages"))
             return Match(aud["id"], aud.get("pages") or mine_info["pages"], switch_from=mine,
-                         note=f"chose the audiobook edition (not the {mine_info['format'] or 'print'} edition; you listened)")
+                         note=f"chose the audiobook edition (not the {mine_info['format'] or 'print'} edition; "
+                              "you listened)")
         if not self._problem(info, wa) and not (wa and not info["audio"]):
             target = {"id": rid, "pages": info["pages"] or cand.get("pages")}
         else:
@@ -437,7 +462,8 @@ class StoryGraph(Provider):
         if target["id"] != rid or switch:
             why = self._problem(mine_info, wa) if switch and mine_info else self._problem(info, wa)
             note = f"chose another edition{f' (not the {why})' if why else ''}"
-        return Match(target["id"], target.get("pages") or info["pages"] or cand.get("pages"), switch_from=switch, note=note)
+        return Match(target["id"], target.get("pages") or info["pages"] or cand.get("pages"), switch_from=switch,
+                     note=note)
 
     def _wanted(self, want_audio=False):
         c = self.config["common"]
@@ -534,12 +560,14 @@ class StoryGraph(Provider):
         if status == "reading" and since:
             try:
                 self._set_reading_start(remote_id, since, info)
-            except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the date doesn't fail it
+            # the status is right: the date doesn't fail it
+            except (ProviderError, requests.RequestException, ValueError) as e:
                 self.log.warning("StoryGraph: start date for '%s' not saved: %s", book.title, e)
         if status == "read" and book is not None and getattr(book, "finished_on", None):
             try:
                 self._set_read_dates(remote_id, book, info)
-            except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the dates don't fail it
+            # the status is right: the dates don't fail it
+            except (ProviderError, requests.RequestException, ValueError) as e:
                 self.log.warning("StoryGraph: read dates for '%s' not saved: %s", book.title, e)
 
     sends_reading_start = True
@@ -551,7 +579,8 @@ class StoryGraph(Provider):
             return
         r = self._req("GET", rs["path"], headers={"Accept": TURBO_ACCEPT, "Referer": f"{BASE}/books/{remote_id}"})
         form = next((f for f in parse_forms(r.text) if "journal" in f["action"]
-                     and {"journal_entry[day]", "journal_entry[month]", "journal_entry[year]"} <= {n for n, _ in f["fields"]}), None)
+                     and {"journal_entry[day]", "journal_entry[month]",
+                          "journal_entry[year]"} <= {n for n, _ in f["fields"]}), None)
         if r.status_code != 200 or not form:
             raise ProviderError(f"StoryGraph: the start date form didn't open (HTTP {r.status_code})")
         y, m, d = (str(int(x)) for x in since.split("-"))
@@ -580,11 +609,13 @@ class StoryGraph(Provider):
         start = start if start and start <= fin else None
         if read["finished"] == fin and (not start or read["started"] == start):
             return
-        parts = dict(zip(("read_instance[year]", "read_instance[month]", "read_instance[day]"), (str(int(x)) for x in fin.split("-"))))
+        parts = dict(zip(("read_instance[year]", "read_instance[month]", "read_instance[day]"),
+                         (str(int(x)) for x in fin.split("-"))))
         if start:
             parts.update(zip(("read_instance[start_year]", "read_instance[start_month]", "read_instance[start_day]"),
                              (str(int(x)) for x in start.split("-"))))
-        fields = [(n, parts.get(n, v)) for n, v in read["fields"]]      # everything else on the form goes back as it was
+        # everything else on the form goes back as it was
+        fields = [(n, parts.get(n, v)) for n, v in read["fields"]]
         csrf = next((v for n, v in fields if n == "authenticity_token"), "")
         r = self._req("POST", read["action"], data=fields, headers={
             "X-CSRF-Token": csrf, "Referer": urljoin(BASE, read["path"]), "Accept": TURBO_ACCEPT,
