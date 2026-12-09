@@ -1,4 +1,4 @@
-# Tests, then builds the Docker image and publishes it to GitHub Container Registry (ghcr.io).
+# Tests (tests.yml), then builds the Docker image and publishes it to GitHub Container Registry (ghcr.io).
 #
 #   push to main        -> ghcr.io/<owner>/heliograph:edge   (+ :sha-<short>)
 #   push tag vX.Y.Z     -> :X.Y.Z, :X.Y, :X and :latest, plus a GitHub Release with the compose file attached
@@ -23,52 +23,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - uses: actions/setup-node@v7            # tests/test_web.py syntax-checks the pages' scripts with node
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Check the code style (PEP 8, 120 columns)
-        run: python tools/style_check.py
-
-      - name: Run tests
-        run: |
-          for t in tests/test_*.py; do
-            echo "::group::$t"
-            python "$t"
-            echo "::endgroup::"
-          done
-
-      - name: Check the tag matches __version__
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          code=$(python -c 'import heliograph; print(heliograph.__version__)')
-          tag="${GITHUB_REF_NAME#v}"
-          if [ "$code" != "$tag" ]; then
-            echo "::error::Tag v$tag doesn't match __version__ = $code in heliograph/__init__.py"
-            exit 1
-          fi
-
-      - name: Check CHANGELOG.md has this release
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          tag="${GITHUB_REF_NAME#v}"
-          sh .github/changelog.sh "$tag" > /dev/null || {
-            echo "::error::CHANGELOG.md has no '## $tag' section (rename 'Unreleased' to '$tag (date)')"
-            exit 1
-          }
+  test:                                      # the unit tests, style check and release checks: tests.yml
+    uses: ./.github/workflows/tests.yml
 
   image:
     needs: test

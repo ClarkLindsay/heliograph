@@ -1,0 +1,79 @@
+# Unit tests: the style check, then every tests/test_*.py (mocked HTTP, so no accounts or secrets are needed).
+#
+#   push to a branch other than main  -> runs here on its own
+#   push to main, a tag, pull request -> run by "Build and publish" (docker.yml) before it builds the image
+#   Actions tab -> Tests -> Run workflow -> runs on demand
+#
+# Every test file runs even when one fails, and the job summary lists which passed and which failed.
+name: Tests
+
+on:
+  push:
+    branches-ignore: [main]          # main is tested by docker.yml, which calls this file
+    tags-ignore: ["**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"           # the version in the Docker image
+          cache: pip
+
+      - uses: actions/setup-node@v7            # tests/test_web.py syntax-checks the pages' scripts with node
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check the code style (PEP 8, 120 columns)
+        run: python tools/style_check.py
+
+      - name: Run tests
+        run: |
+          failed=""
+          {
+            echo "### Unit tests"
+            echo "| Test file | Result | Time |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for t in tests/test_*.py; do
+            echo "::group::$t"
+            start=$(date +%s)
+            if python "$t"; then result="✅ passed"; else result="❌ failed"; failed="$failed $t"; fi
+            echo "::endgroup::"
+            echo "| \`$t\` | $result | $(( $(date +%s) - start ))s |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [ -n "$failed" ]; then
+            for t in $failed; do echo "::error file=$t::$t failed (open its group in the log above)"; done
+            exit 1
+          fi
+
+      - name: Check the tag matches __version__
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          code=$(python -c 'import heliograph; print(heliograph.__version__)')
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$code" != "$tag" ]; then
+            echo "::error::Tag v$tag doesn't match __version__ = $code in heliograph/__init__.py"
+            exit 1
+          fi
+
+      - name: Check CHANGELOG.md has this release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          sh .github/changelog.sh "$tag" > /dev/null || {
+            echo "::error::CHANGELOG.md has no '## $tag' section (rename 'Unreleased' to '$tag (date)')"
+            exit 1
+          }

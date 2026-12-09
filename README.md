@@ -760,7 +760,10 @@ python tests/test_engine.py && python tests/test_providers.py && python tests/te
  && python tests/test_web.py && python tests/test_crypto.py && python tests/test_import_skip.py && python tests/test_import_retry.py
 ```
 
-The [Build and publish](.github/workflows/docker.yml) GitHub Action runs these tests on every push and pull request.
+The [Tests](.github/workflows/tests.yml) GitHub Action runs the style check and every test file on a push to any
+branch, and [Build and publish](.github/workflows/docker.yml) runs it on `main`, tags and pull requests before it
+builds the image (nothing is published if a test fails). Each run's summary page lists every test file as passed or
+failed. A failing file doesn't stop the others. To run it by hand: **Actions → Tests → Run workflow**.
 
 ### Code style
 Code follows [PEP 8](https://peps.python.org/pep-0008/), with lines up to 120 characters (PEP 8 allows a team to
