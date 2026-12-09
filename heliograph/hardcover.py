@@ -49,6 +49,7 @@ class Book:
     edition_id: Optional[int] = None
     finished_on: Optional[str] = None   # YYYY-MM-DD of the latest read
     started_on: Optional[str] = None    # when that read started, if Hardcover knows
+    reading_since: Optional[str] = None # start date of the read in progress (none finished), if Hardcover knows
     audio: bool = False                 # your Hardcover edition is an audiobook ("Listened")
     seconds: Optional[int] = None       # audiobook progress: time listened
     total_seconds: Optional[int] = None # audiobook length
@@ -96,6 +97,7 @@ def book_from_ub(ub: dict) -> Book:
         total_pages=book.get("pages") or None, rating=ub.get("rating"),
         book_id=ub.get("book_id"), edition_id=ub.get("edition_id"),
         finished_on=done.get("finished_at") or None, started_on=done.get("started_at") or None,
+        reading_since=(read.get("started_at") or None) if read and not read.get("finished_at") else None,
         audio=(ub.get("edition") or {}).get("reading_format_id") == AUDIO_FORMAT,
         seconds=read.get("progress_seconds"), total_seconds=(ub.get("edition") or {}).get("audio_seconds") or None,
         slug=book.get("slug"), review=(ub.get("review_raw") or "").strip() or None, review_spoilers=bool(ub.get("review_has_spoilers")),

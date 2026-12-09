@@ -32,12 +32,14 @@ def iso_date(v):
     return f"{int(m.group(3)):04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else None
 
 
-def status_payload(status, existing, finished_on=None):
+def status_payload(status, existing, finished_on=None, started_on=None):
     today = pb_date()
     started = existing and existing.get("started_reading_at")
     finished = existing and existing.get("finished_reading_at")
     was_finished = existing and existing.get("status") == "finished"
-    if status == "reading" and (not started or was_finished):
+    if status == "reading" and started_on:
+        started = form_date(started_on[:10]) or started     # Hardcover's start of the read in progress
+    elif status == "reading" and (not started or was_finished):
         started = today
     if status == "read" and finished_on:
         finished = form_date(finished_on) or finished    # Hardcover's own finish date; none there = none invented
@@ -265,6 +267,10 @@ class Pagebound(Provider):
             rated = self._ratings().get(int(self._split(remote_id)[0]), "?")
             if rated != "?":                                   # read from your reading list (a book missing there: unknown)
                 state["rating"], state["known"] = rated, state["known"] | {"rating"}
+        cur = (existing or {}).get("reading")
+        if state["status"] == "reading" and cur:                  # the read in progress keeps its start date
+            state["reading_since"] = iso_date(cur.get("started_reading_at_date"))
+            state["known"].add("reading_since")
         if state["status"] == "read":
             state["known"].add("finished_on")
             if reads:                                          # a start date lives on a read, so there has to be one
@@ -286,14 +292,17 @@ class Pagebound(Provider):
             raise ProviderError("Pagebound didn't confirm the removal")
         return True
 
+    sends_reading_start = True
+
     def set_status(self, remote_id, status, book):
         bid, _ = self._split(remote_id)
+        since = (getattr(book, "reading_since", None) or "")[:10] if status == "reading" else None
         existing, _ = self._user_book(remote_id)
         if existing:
             code, _d = self._req(f"/api/v1/user_books/{existing['id']}", "PUT",
-                                 status_payload(status, existing, book.finished_on))
+                                 status_payload(status, existing, book.finished_on, since))
         else:
-            p = status_payload(status, None, book.finished_on)
+            p = status_payload(status, None, book.finished_on, since)
             p["user_book"]["book_id"] = int(bid)
             p["user_book"]["status"] = p.pop("status")
             code, _d = self._req("/api/v1/user_books", "POST", p)
@@ -301,6 +310,25 @@ class Pagebound(Provider):
             raise ProviderError(f"Pagebound status update -> HTTP {code}")
         if status == "read" and book.finished_on:
             self._set_read_dates(remote_id, book)
+        if since:
+            try:
+                self._set_reading_start(remote_id, since)
+            except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the date doesn't fail it
+                self.log.warning("Pagebound: start date for '%s' not saved: %s", book.title, e)
+
+    def _set_reading_start(self, remote_id, since):
+        """The start date of the read in progress, on that read (where Pagebound keeps it)."""
+        r = (self._user_book(remote_id)[0] or {}).get("reading")
+        if not r or not r.get("id") or iso_date(r.get("started_reading_at_date")) == since:
+            return
+        body = {"started_reading_at": form_date(since), "format": r.get("format") or "print",
+                "tracking_mode": r.get("tracking_mode") or "pages", "challenge_year": r.get("challenge_year"),
+                "total_page_count": r.get("total_page_count"), "total_minutes": r.get("total_minutes")}
+        code, _d = self._req(f"/api/v1/reading_instances/{r['id']}", "PUT", body)
+        if not (code and 200 <= code < 300):
+            raise ProviderError(f"Pagebound start date -> HTTP {code}")
+        if iso_date(((self._user_book(remote_id)[0] or {}).get("reading") or {}).get("started_reading_at_date")) != since:
+            raise ProviderError("Pagebound didn't keep the start date")
 
     def _set_read_dates(self, remote_id, book):
         """Put Hardcover's start and finish dates on the finished read (Pagebound keeps them there, not on the book)."""

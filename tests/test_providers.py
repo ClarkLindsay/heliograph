@@ -1081,7 +1081,67 @@ def test_pagebound_rating_taken_off():
             assert p.clear_rating("5:UU", b) is True and not [c for c in calls if c[0] == "DELETE"]   # nothing to remove
 
 
-ALL = [test_pagebound_rating_taken_off, test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers, test_goodreads_refresher_on_waf,
+def test_start_date_of_a_book_in_progress():
+    sincebook = Book(1, "Bedlam", status="reading", reading_since="2026-10-25")
+    # Goodreads: the open session's start; the finished ones go back as they were
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["goodreads"].update(enabled=True, cookie="a=1")
+        p = gr.Goodreads(c, LOG); state = {"saved": None, "posts": 0}
+        done = {"bookId": "kca://book/abc", "state": "COMPLETED", "startedDate": None,
+                "endedDate": {"__typename": "NullableDate", "year": 2024, "month": 8, "day": 9}}
+        reading = {"bookId": "kca://book/abc", "state": "READING",
+                   "startedDate": {"__typename": "NullableDate", "year": 2026, "month": 10, "day": 26}, "endedDate": None}
+        action = "ab" * 20
+        js = 'x=createServerReference("%s",callServer,void 0,findSourceMapURL,"submitReviewFormAction")' % action
+        def fake(method, url, **kw):
+            if method == "GET" and url.endswith("/review/edit/77"):
+                return Resp(200, _flight_page(state["saved"]["readingSessions"] if state["saved"] else [done, reading]), url=url)
+            if method == "GET" and "/_next/static/chunks/" in url:
+                return Resp(200, js, url=url)
+            if method == "POST" and url.endswith("/review/edit/77"):
+                state["posts"] += 1; state["saved"] = json.loads(kw["data"])[0]
+                return Resp(200, '1:{"legacyId":"1"}', url=url)
+            return Resp(200, '<meta name="csrf-token" content="C">', url=url)
+        with mock.patch("requests.request", side_effect=fake):
+            p.set_reading_start("77", "2026-10-25")
+            pl = state["saved"]
+            assert pl["readingSessions"][0] == done and pl["addToUpdateFeed"] is False
+            assert pl["readingSessions"][1]["startedDate"] == {"__typename": "NullableDate", "year": 2026, "month": 10, "day": 25}
+            p.set_reading_start("77", "2026-10-25"); assert state["posts"] == 1        # already right: nothing sent
+    # StoryGraph: the "Started …" journal entry of the read in progress
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp); c["storygraph"].update(enabled=True, session_cookie="S", remember_user_token="R")
+        p = sg.StoryGraph(c, LOG); st = {"day": (26, 10, 2026)}; posts = []
+        months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        def fake(method, url, **kw):
+            path = url.replace(sg.BASE, "")
+            if method == "GET" and path.startswith("/edit-journal-entry-from-book"):
+                d, m, y = st["day"]
+                return Resp(200, '<form action="/update-journal-entry-from-book" method="post"><input type="hidden" name="_method" value="patch">'
+                            f'<input name="authenticity_token" value="T"><input name="journal_entry[day]" value="{d}">'
+                            f'<input name="journal_entry[month]" value="{m}"><input name="journal_entry[year]" value="{y}">'
+                            '<input name="journal_entry_id" value="J1"></form>', url=url)
+            if method == "GET":
+                d, m, y = st["day"]
+                return Resp(200, _page() + SG_BUTTON.format("Rereading") + '<a data-method="get" href="/edit-journal-entry-from-book?book_id=x&amp;journal_entry_id=J1">'
+                            f'<p class="clear-both mt-1">Started {months[m - 1]} {d}, {y} <svg role="button"></svg></p></a>', url=url)
+            f = dict(kw["data"]); posts.append((path, f))
+            st["day"] = (int(f["journal_entry[day]"]), int(f["journal_entry[month]"]), int(f["journal_entry[year]"]))
+            return Resp(200, "")
+        with mock.patch("requests.request", side_effect=fake):
+            now = p.read_state("x")
+            assert now["status"] == "reading" and now["reading_since"] == "2026-10-26" and "reading_since" in now["known"]
+            p.set_status("x", "reading", sincebook)                # already reading: only the date changes
+            (path, f), = posts
+            assert path == "/update-journal-entry-from-book" and f["_method"] == "patch" and f["journal_entry_id"] == "J1"
+            assert p.read_state("x")["reading_since"] == "2026-10-25"
+            p.set_status("x", "reading", sincebook); assert len(posts) == 1
+    # Pagebound: a book put on Current gets Hardcover's start, not today
+    assert pb.status_payload("reading", None, None, "2026-10-25")["started_reading_at"] == pb.form_date("2026-10-25")
+    assert pb.status_payload("reading", {"status": "finished", "started_reading_at": "01/01/2024"})["started_reading_at"] == pb.pb_date()
+
+
+ALL = [test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off, test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers, test_goodreads_refresher_on_waf,
        test_goodreads_waf_challenge_waits_and_retries_the_same_request, test_goodreads_book_page_falls_back_when_xml_stops_working,
        test_goodreads_searches_through_autocomplete,
        test_goodreads_refresher_accounts, test_profile_links, test_goodreads_cools_down_after_uncleared_waf, test_goodreads_pacing_and_reuse,

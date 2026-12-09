@@ -221,12 +221,15 @@ class Fable(Provider):
             state["finished_dates"] = {dates["finished"]} if dates["finished"] else set()
             state["started_dates"] = {dates["started"]} if dates["started"] else set()
             state["known"] |= {"finished_on", "started_on"}
+        elif state["status"] == "reading":
+            state["reading_since"] = self._read_dates(remote_id, "current_reading")["started"]
+            state["known"].add("reading_since")
         return state
 
-    def _read_dates(self, remote_id):
+    def _read_dates(self, remote_id, which="finished"):
         """{"started", "finished"}: your dates for a book on the Finished list, each YYYY-MM-DD or None. Only full
         dates count (Fable also keeps a year, or a year and month, on their own)."""
-        lid = self._list_ids().get("finished")
+        lid = self._list_ids().get(which)
         code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists/{lid}/books/{remote_id}/") if lid else (404, None)
         if code == 404:
             return {"started": None, "finished": None}
@@ -295,6 +298,8 @@ class Fable(Provider):
                 return True
         raise ProviderError("Fable didn't confirm the removal")
 
+    sends_reading_start = True
+
     def set_status(self, remote_id, status, book):
         target = SYSTEM_TYPE.get(status)
         if not target:
@@ -322,8 +327,15 @@ class Fable(Provider):
             body = {"status": "finished", "book_finished_at": fin, "book_finished_date_type": "full"}
             if start and start <= fin:
                 body.update(book_started_at=start, book_started_date_type="full")
-        elif status == "reading" and not fin:
-            body = {"status": "reading", "book_finished_at": None}     # never finished on Hardcover: not finished here
+        elif status == "reading":
+            body = {"status": "reading"}
+            if not fin:
+                body["book_finished_at"] = None                        # never finished on Hardcover: not finished here
+            since = (getattr(book, "reading_since", None) or "")[:10]
+            if since:
+                body.update(book_started_at=since, book_started_date_type="full")
+            if len(body) == 1:
+                return
         else:
             return
         code, d = self._req(f"/api/users/{self._uid()}/books/{remote_id}/reading_status", "PATCH", body)

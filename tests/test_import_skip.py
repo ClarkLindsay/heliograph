@@ -73,6 +73,8 @@ def test_fable_and_pagebound_and_librarything_read_state():
             if path.startswith("/api/v2/users/U1/book_lists?"):
                 return Resp(200, {"results": [{"type": "system", "system_type": t, "id": "L-" + t} for t in fb.SYSTEM_TYPE.values()]})
             if path == "/api/v2/users/U1/book_lists/L-finished/books/B1/": return Resp(*entry)
+            if path == "/api/v2/users/U1/book_lists/L-current_reading/books/B2/":
+                return Resp(200, {"book": {"id": "B2", "started_reading_at": "2026-10-18", "started_reading_date_type": "full"}})
             return Resp(200, {"rating": 4.5})
         entry = (200, {"book": {"id": "B1", "started_reading_at": "2026-04-10", "started_reading_date_type": "full",
                                 "finished_reading_at": "2026-04-20", "finished_reading_date_type": "full"}})
@@ -85,8 +87,9 @@ def test_fable_and_pagebound_and_librarything_read_state():
             assert st["finished_dates"] == set() and st["started_dates"] == set() and "finished_on" in st["known"]
             entry = (404, "")
             assert p.read_state("B1")["finished_dates"] == set()
-            st = p.read_state("B2")                                # still reading: no dates to compare
-            assert st["status"] == "reading" and st["known"] == {"rating"} and st["finished_dates"] == set()
+            st = p.read_state("B2")                                # still reading: only the start of the read in progress
+            assert st["status"] == "reading" and st["known"] == {"rating", "reading_since"} and st["finished_dates"] == set()
+            assert st["reading_since"] == "2026-10-18"
             entry = (500, "")
             try: p.read_state("B1"); assert False
             except fb.ProviderError: pass

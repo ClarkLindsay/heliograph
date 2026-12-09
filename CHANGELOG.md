@@ -20,6 +20,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   and switching a read book's edition was reported as failed even when it had worked.
 
 ### Added
+- **Start dates for books you're reading.** When a book goes on Currently Reading, Goodreads, StoryGraph, Fable and
+  Pagebound get the start date of your read in progress on Hardcover, instead of stamping the day it arrived (Fable
+  had your two current books starting in late November and December). A start date you change on Hardcover later
+  follows. A re-read keeps its earlier finished reads as they are. The health check compares these start dates too.
 - **Health check** (Tools → Health check, the first section). Reads what Goodreads, StoryGraph, Fable, Pagebound and
   LibraryThing hold for every book linked there and compares it with Hardcover: shelf, rating, and the start and
   finish dates of finished books. Each difference is listed under its book; tick the ones to put right and press

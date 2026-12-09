@@ -154,7 +154,8 @@ class Engine(BookOrbitJobs):
             self._cycle_lock.release()
 
     def _date_edits(self, hc, active, seen):
-        """Finished books whose dates on Hardcover differ from the dates that were sent. Changing a read's dates
+        """Finished books (and books in progress, for their start date) whose dates on Hardcover differ from the dates
+        that were sent. Changing a read's dates
         doesn't mark the book as updated, so once an hour the whole library is looked at for it."""
         last = float(self.state.get("dates_checked") or 0)
         if time.time() - last < DATES_CHECK:
@@ -166,7 +167,9 @@ class Engine(BookOrbitJobs):
                 continue
             for p in active:
                 st = self.state.link(b.ub_id, p.key)
-                if st["skip"] or not st["remote_id"] or st["status"] != "read":
+                if st["skip"] or not st["remote_id"] or st["status"] != b.status:
+                    continue
+                if b.status == "reading" and not p.sends_reading_start:
                     continue
                 if not st.get("dates"):
                     if not self.dry:
@@ -385,6 +388,8 @@ class Engine(BookOrbitJobs):
     def dates_sig(b):
         """The read dates a finished book carries ("start|finish"): links remember them, so dates changed on Hardcover
         after the book was marked Read still go out. None for a book that isn't finished or has no finish date."""
+        if b.status == "reading":                       # a read in progress: its start date ("start|")
+            return f"{b.reading_since[:10]}|" if b.reading_since else None
         fin = (b.finished_on or "")[:10]
         if b.status != "read" or not fin:
             return None
@@ -427,7 +432,7 @@ class Engine(BookOrbitJobs):
         # the rating was taken off on Hardcover (also: a book that was Read by mistake for a moment, then put back)
         rating_cleared = bool(c["sync_ratings"] and not b.rating and st["rating"] and st["remote_id"])
         review_changed = bool(rsig and st.get("review") not in (rsig, "kept:" + rsig))
-        dsig = self.dates_sig(b)
+        dsig = self.dates_sig(b) if b.status == "read" or p.sends_reading_start else None
         # dates changed on Hardcover since they were sent. Dates never recorded (links older than this) count as sent.
         dates_changed = bool(dsig and not status_changed and st.get("dates") and st["dates"] != dsig)
         if dsig and not st.get("dates") and not status_changed and not dry:
@@ -456,7 +461,9 @@ class Engine(BookOrbitJobs):
                     p.set_status(rid, b.status, b)
                 done += 1; upd["status"] = b.status
             if dates_changed:
-                self.log.info("%s%s: '%s' read dates %s", tag, p.label, b.title, dsig.replace("|", " to ").strip())
+                s, f = dsig.split("|")
+                self.log.info("%s%s: '%s' read dates: %s", tag, p.label, b.title,
+                              f"started {s}" if not f else f"{s} to {f}" if s else f"finished {f}")
                 if not dry:
                     p.set_status(rid, b.status, b)       # the status is the same: it carries the dates
                 done += 1
@@ -1165,6 +1172,10 @@ class Engine(BookOrbitJobs):
                 out.append({"what": "rating", "hc": b.rating, "there": have, "fix": "rating"})
             elif want is None and have is not None:
                 out.append({"what": "rating", "hc": None, "there": have, "fix": "clear"})
+        if b.status == "reading" and "reading_since" in known and b.reading_since:
+            since = b.reading_since[:10]
+            if remote.get("reading_since") != since:
+                out.append({"what": "start date", "hc": since, "there": remote.get("reading_since"), "fix": "push"})
         if b.status == "read":
             fin, start = (b.finished_on or "")[:10], (b.started_on or "")[:10]
             fins, starts = sorted(remote.get("finished_dates") or ()), sorted(remote.get("started_dates") or ())

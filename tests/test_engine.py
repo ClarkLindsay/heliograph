@@ -464,6 +464,10 @@ def test_parse():
     b = book_from_ub(ub)
     assert (b.status, b.pages, b.percent, b.authors, b.finished_on) == ("reading", 30, 10, ["Z"], "2026-01-02")
     assert Book(1, "x", pages=1, total_pages=8).percent == 13     # floor(x + 0.5), like the plugin
+    ub["user_book_reads"] = [{"progress_pages": 30, "started_at": "2026-10-18", "finished_at": None}]
+    ub["last_finished"] = [{"started_at": None, "finished_at": "2024-08-09"}]
+    b = book_from_ub(ub)                                          # a re-read: the read in progress has its own start
+    assert (b.reading_since, b.finished_on, b.started_on) == ("2026-10-18", "2024-08-09", None)
 
 
 def test_audiobook_progress_is_sent_as_percent():
@@ -642,8 +646,26 @@ def test_health_check_finds_and_fixes():
         assert ("status", "R4", "read") in p.calls and ("rating", "R4", 3.0) in p.calls and held["R3"]["rating"] is None
 
 
+def test_start_date_of_a_read_in_progress_follows_hardcover():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        p.sends_reading_start = True
+        eng.run_once()
+        hc.lib[1] = Book(1, "Well", status="reading", pages=10, total_pages=100, reading_since="2026-08-30")
+        eng.run_once(); assert p.calls[0] == ("status", "R1", "reading")
+        assert eng.state.link(1, "goodreads")["dates"] == "2026-08-30|"
+        p.calls.clear(); eng.run_once(); assert p.calls == []
+        hc.lib[1].reading_since = "2026-10-18"; eng.run_once()                 # corrected on Hardcover later
+        assert p.calls == [("status", "R1", "reading")], p.calls
+        p.calls.clear(); eng.run_once(); assert p.calls == []
+        p.sends_reading_start = False                                          # a service that can't take it: left alone
+        hc.lib[1].reading_since = "2026-10-19"; eng.run_once(); assert p.calls == []
+        issues = eng.health_issues(hc.lib[1], p, {"status": "reading", "reading_since": "2026-10-18", "known": {"reading_since"}})
+        assert issues == [{"what": "start date", "hc": "2026-10-19", "there": "2026-10-18", "fix": "push"}]
+
+
 if __name__ == "__main__":
-    for t in (test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes, test_dates_changed_later_and_a_rating_taken_off, test_date_edits_are_found_without_the_book_counting_as_updated, test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
+    for t in (test_start_date_of_a_read_in_progress_follows_hardcover, test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes, test_dates_changed_later_and_a_rating_taken_off, test_date_edits_are_found_without_the_book_counting_as_updated, test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews, test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow, test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed, test_switching_between_pages_and_audio_compares_like_with_like, test_progress_going_backwards_waits_for_you, test_per_book_error_does_not_block_others_and_holds_window,
               test_steps_and_throttle, test_import_all_and_want_filter, test_new_service_gets_own_baseline,
               test_dry_run_changes_nothing, test_link_is_remembered_and_unmatched_is_throttled, test_status_only_provider_gets_no_progress, test_stuck_service_does_not_block_the_others,
               test_editions_check_and_fix, test_editions_check_counts_errors_apart_and_leaves_a_failing_service, test_link_everything_links_recorded_books_and_sends_nothing, test_books_removed_from_hardcover, test_profile_links_are_refreshed_weekly, test_parse):

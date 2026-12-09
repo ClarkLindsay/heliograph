@@ -1,5 +1,6 @@
 """The StoryGraph via session cookies, ported from ShelfSync's storygraph/api.lua + provider.lua."""
 import html as htmllib, re
+from datetime import datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 import requests
@@ -151,6 +152,22 @@ def parse_editions(html):
     return eds, mine
 
 
+# The read in progress: "Started Oct 26, 2026" inside the link that edits it (a journal entry)
+READING_START = re.compile(r'href="(/edit-journal-entry-from-book\?[^"]*)"[^>]*>\s*<p[^>]*>\s*Started\s+([A-Z][a-z]{2} \d{1,2}, \d{4})')
+
+
+def reading_start(html):
+    """{"path", "date"}: where to edit the start date of the read in progress, and that date (YYYY-MM-DD), or None."""
+    m = READING_START.search(html)
+    if not m:
+        return None
+    try:
+        day = datetime.strptime(m.group(2), "%b %d, %Y").strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+    return {"path": htmllib.unescape(m.group(1)), "date": day}
+
+
 def parse_book_page(html, book_id):
     """Status / pages / format / review link from a /books/<id> page (findUserBook's scrape)."""
     soup = BeautifulSoup(html, "html.parser")
@@ -179,7 +196,8 @@ def parse_book_page(html, book_id):
             review = href
     return {"has_button": bool(m), "status": status, "pages": pages, "audio": is_audio(fmt), "format": fmt,
             "language": meta.get("language", ""), "other_edition": other, "review_href": review, "csrf": _csrf(html),
-            "read_edits": sorted({htmllib.unescape(p) for p in READ_EDIT.findall(html)})}
+            "read_edits": sorted({htmllib.unescape(p) for p in READ_EDIT.findall(html)}),
+            "reading_start": reading_start(html) if status == "reading" else None}
 
 
 def _csrf(html):
@@ -462,6 +480,9 @@ class StoryGraph(Provider):
     def read_state(self, remote_id):
         info = self._page(remote_id)
         state = {"status": info["status"], "rating": None, "finished_dates": set(), "known": {"rating"}}
+        if info["reading_start"]:
+            state["reading_since"] = info["reading_start"]["date"]
+            state["known"].add("reading_since")
         href = info["review_href"]
         if href and "/new" not in href:                       # "see review": read the stars off the edit form
             href = href if href.endswith("/edit") else href + "/edit"
@@ -509,11 +530,43 @@ class StoryGraph(Provider):
             if not (200 <= r.status_code < 300 or r.status_code == 302):
                 raise ProviderError(f"StoryGraph status update -> HTTP {r.status_code}")
             info = None                          # the page has changed
+        since = (getattr(book, "reading_since", None) or "")[:10]
+        if status == "reading" and since:
+            try:
+                self._set_reading_start(remote_id, since, info)
+            except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the date doesn't fail it
+                self.log.warning("StoryGraph: start date for '%s' not saved: %s", book.title, e)
         if status == "read" and book is not None and getattr(book, "finished_on", None):
             try:
                 self._set_read_dates(remote_id, book, info)
             except (ProviderError, requests.RequestException, ValueError) as e:   # the status is right: the dates don't fail it
                 self.log.warning("StoryGraph: read dates for '%s' not saved: %s", book.title, e)
+
+    sends_reading_start = True
+
+    def _set_reading_start(self, remote_id, since, info=None):
+        """The start date of the read in progress, through its own "Click to edit start date" form (a journal entry)."""
+        rs = (info or self._page(remote_id))["reading_start"]
+        if not rs or rs["date"] == since:
+            return
+        r = self._req("GET", rs["path"], headers={"Accept": TURBO_ACCEPT, "Referer": f"{BASE}/books/{remote_id}"})
+        form = next((f for f in parse_forms(r.text) if "journal" in f["action"]
+                     and {"journal_entry[day]", "journal_entry[month]", "journal_entry[year]"} <= {n for n, _ in f["fields"]}), None)
+        if r.status_code != 200 or not form:
+            raise ProviderError(f"StoryGraph: the start date form didn't open (HTTP {r.status_code})")
+        y, m, d = (str(int(x)) for x in since.split("-"))
+        parts = {"journal_entry[year]": y, "journal_entry[month]": m, "journal_entry[day]": d}
+        fields = [(n, parts.get(n, v)) for n, v in form["fields"]]
+        csrf = next((v for n, v in fields if n == "authenticity_token"), "")
+        p = self._req("POST", form["action"], data=fields, headers={
+            "X-CSRF-Token": csrf, "Referer": urljoin(BASE, rs["path"]), "Accept": TURBO_ACCEPT,
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"})
+        if p.sign_in_redirect:
+            raise ProviderError("StoryGraph sent the start date to its sign-in page (signed out?)")
+        if p.status_code not in (200, 302, 303):
+            raise ProviderError(f"StoryGraph start date -> HTTP {p.status_code}")
+        if (self._page(remote_id)["reading_start"] or {}).get("date") != since:
+            raise ProviderError("StoryGraph didn't keep the start date")
 
     def _set_read_dates(self, remote_id, book, info=None):
         """Hardcover's start and finish dates on the finished read, through that read's own dates form: the read

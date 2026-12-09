@@ -50,6 +50,7 @@ other services. All credit for working out how to talk to each service goes to t
 | Progress goes backwards | Held until you confirm it (0.6.4+): see [Behaviour notes](#behaviour-notes) |
 | Marked Read | Read shelf, start and finish dates (Goodreads/Pagebound/Fable/StoryGraph), then your rating |
 | Rating changed later | Rating re-pushed |
+| Book started (Currently Reading) | Hardcover's start date for the read in progress (Goodreads/StoryGraph/Fable/Pagebound), also when you change it later |
 | Read dates changed later | The new dates, within about an hour |
 | Marked Read by mistake, put back within 10 minutes | Nothing sent (Settings: *Wait before sending a book marked Read*) |
 | Rating taken off | Removed on Pagebound, Goodreads and StoryGraph (Fable: a line in the log asks you to) |

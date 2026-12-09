@@ -145,6 +145,7 @@ class Provider:
     def set_status(self, remote_id, status, book): raise NotImplementedError
     def set_progress(self, remote_id, book, by_pages, remote_pages): raise NotImplementedError
     def set_rating(self, remote_id, rating, book): raise NotImplementedError
+    sends_reading_start = False      # set_status("reading") also sets the start date of the read in progress
     def clear_rating(self, remote_id, book): return False               # -> True once your rating there is gone
 
     supports_reviews = False

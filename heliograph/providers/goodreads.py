@@ -844,6 +844,12 @@ class Goodreads(Provider):
             state["finished_dates"] = {r["finished"] for r in reads if full(r.get("finished"))}
             state["started_dates"] = {r["started"] for r in reads if full(r.get("started"))}
             state["known"] |= {"finished_on", "started_on"}
+        elif v["status"] == "reading" and kept and time.monotonic() - kept[0] < SESSIONS_TTL and str(remote_id) in kept[1]:
+            from ..dates import full
+            open_ = [r for r in kept[1][str(remote_id)] if not r.get("finished")]
+            if len(open_) == 1:
+                state["reading_since"] = open_[0]["started"] if full(open_[0].get("started")) else None
+                state["known"].add("reading_since")
         elif v["status"] == "read":
             ed = self._req("GET", f"{BASE}/review/edit/{remote_id}")
             rs = parse_review_state(ed.text) if ed.status_code == 200 else None
@@ -894,6 +900,53 @@ class Goodreads(Provider):
                 self.set_date_finished(remote_id, book.finished_on, book.started_on)
             except (ProviderError, requests.RequestException, ValueError) as e:
                 self.log.warning("Goodreads: finish date for '%s' not saved: %s", book.title, e)
+        since = (getattr(book, "reading_since", None) or "")[:10]
+        if status == "reading" and since:
+            try:
+                self.set_reading_start(remote_id, since)
+            except (ProviderError, requests.RequestException, ValueError) as e:
+                self.log.warning("Goodreads: start date for '%s' not saved: %s", book.title, e)
+
+    sends_reading_start = True
+
+    def set_reading_start(self, book_id, since):
+        """The start date of the reading session in progress (Goodreads makes one when a book goes on Currently
+        Reading). Your other sessions are sent back as they are; no session is made here."""
+        edit_url = f"{BASE}/review/edit/{book_id}"
+        r = self._req("GET", edit_url)
+        state = parse_review_state(r.text) if r.status_code == 200 else None
+        if not state:
+            raise ProviderError(f"couldn't read the Goodreads review editor (HTTP {r.status_code})")
+        old = state["reading_sessions"]
+        open_ = [n for n, s in enumerate(old) if isinstance(s, dict) and not date_parts(s.get("endedDate"))]
+        if len(open_) != 1:
+            return                                        # none in progress, or more than one: nothing to choose from
+        n, (y, m, d) = open_[0], (int(x) for x in since.split("-"))
+        if date_parts(old[n].get("startedDate")) == (y, m, d):
+            return
+        new = [dict(s) for s in old]
+        new[n]["startedDate"] = {"__typename": "NullableDate", "year": y, "month": m, "day": d}
+        self._save_sessions(edit_url, r, state, new, "start date")
+
+    def _save_sessions(self, edit_url, page, state, sessions, what):
+        """Save reading sessions through the review editor's own save action, the rest of the review as it was."""
+        action = self._action_id(page.text, edit_url)
+        if not action:
+            raise ProviderError("couldn't identify Goodreads' review-save action")
+        book_id = edit_url.rsplit("/", 1)[1]
+        payload = {"bookId": state["book_id"], "reviewText": state["review_text"], "spoilerStatus": state["spoiler_status"],
+                   "isOwnedEdition": state["is_owned_edition"], "privateNotes": state["private_notes"],
+                   "postToBlog": state["post_to_blog"], "addToUpdateFeed": False, "readingSessions": sessions,
+                   "initialReadingSessions": state["reading_sessions"]}
+        tree = ('["",{"children":["review",{"children":["edit",{"children":[["id","%s","d"],'
+                '{"children":["__PAGE__",{},null,null]},null,null]}]},null,null]},null,null,true]' % book_id)
+        resp = self._req("POST", edit_url, data=json.dumps([payload, "/review/edit/[id]"], separators=(",", ":")).encode(),
+                         headers={"Accept": "text/x-component", "Content-Type": "text/plain;charset=UTF-8",
+                                  "Next-Action": action, "Next-Router-State-Tree": quote(tree, safe=""),
+                                  "Referer": edit_url, "Origin": BASE, "Sec-Fetch-Site": "same-origin",
+                                  "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"})
+        if resp.status_code != 200 or not next_action_ok(resp.text):
+            raise ProviderError(f"Goodreads didn't confirm the {what} (HTTP {resp.status_code})")
 
     def set_progress(self, remote_id, book, by_pages, remote_pages):
         page = mapped_page(book, remote_pages)
