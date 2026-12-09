@@ -626,8 +626,10 @@ def test_health_check_finds_and_fixes():
                                                                                    "started_dates": set(st), "known": set(ks)}
         held.update(R1=k("read", 4.0, ["2025-03-02"], ["2025-02-01"]), R2=k("read", 5.0, ["2025-05-06"], []),
                     R3=k("reading", 0.5), R4=k("reading", None), R5=k("read", 2.0, ["0025-01-09"]))
+        ahead = []; p.prefetch_read_states = lambda: ahead.append(1)
         eng.start_health_check()
         while eng.health_job["running"]: time.sleep(0.05)
+        assert ahead == [1]                                                    # shelves read once, up front
         got = {i["id"]: [(x["what"], x["fix"]) for x in i["issues"]] for i in eng.health_job["items"]}
         assert got == {2: [("finish date", "push"), ("start date", "push")], 3: [("rating", "clear")],
                        4: [("status", "push")], 5: [("finish date", None)]}, got

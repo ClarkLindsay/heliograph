@@ -402,6 +402,8 @@ def next_action_ok(response):
     return isinstance(errors, list) and not errors
 
 
+SESSIONS_TTL = 3600        # reading sessions read up front for a health check are trusted this long
+
 class Goodreads(Provider):
     key, label = "goodreads", "Goodreads"
     HOME = "https://www.goodreads.com/"
@@ -551,6 +553,7 @@ class Goodreads(Provider):
         self._check_cooldown()
         if method != "GET":
             self._page_cache.clear()                      # a write may change what the cached pages show
+            self._sessions = None
         cookie = self._current_cookie()
         if not cookie:
             raise AuthError("Goodreads: no cookie set and the refresher gave none")
@@ -834,7 +837,14 @@ class Goodreads(Provider):
             raise ProviderError("Couldn't read your shelf from the Goodreads book page")
         state = {"status": v["status"], "rating": v["rating"], "finished_dates": set(),
                  "known": {"rating"} if v["rating_known"] else set()}
-        if v["status"] == "read":
+        kept = self.__dict__.get("_sessions")
+        if v["status"] == "read" and kept and time.monotonic() - kept[0] < SESSIONS_TTL and str(remote_id) in kept[1]:
+            from ..dates import full                        # sessions read up front (prefetch_read_states): no editor needed
+            reads = kept[1][str(remote_id)]
+            state["finished_dates"] = {r["finished"] for r in reads if full(r.get("finished"))}
+            state["started_dates"] = {r["started"] for r in reads if full(r.get("started"))}
+            state["known"] |= {"finished_on", "started_on"}
+        elif v["status"] == "read":
             ed = self._req("GET", f"{BASE}/review/edit/{remote_id}")
             rs = parse_review_state(ed.text) if ed.status_code == 200 else None
             if rs:
@@ -844,6 +854,11 @@ class Goodreads(Provider):
                     if d:
                         state["finished_dates"].add(f"{d[0]:04d}-{d[1]:02d}-{d[2]:02d}")
         return state
+
+    def prefetch_read_states(self):
+        """Before read_state() on many books (the health check): every shelf's reading sessions from 'My Books', 100
+        books a page, so each book needs only its book page. Kept for SESSIONS_TTL; any write forgets them."""
+        self._sessions = (time.monotonic(), {str(r["id"]): r.get("reads") or [] for r in self.reading_dates()})
 
     # ---- writes
     CAN_REMOVE = True

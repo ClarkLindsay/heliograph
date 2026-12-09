@@ -1192,6 +1192,14 @@ class Engine(BookOrbitJobs):
                         continue
                     todo.append((b, p, link["remote_id"]))
             job.update(total=len(todo), unlinked=unlinked, errors=0)
+            for p in provs:                                       # a service that can read many books at once does so now
+                if hasattr(p, "prefetch_read_states") and any(t[1] is p for t in todo) and not job.get("stop"):
+                    job["message"] = f"{p.label}: reading your shelves…"
+                    try:
+                        with self.busy(p.key, timeout=CYCLE_WAIT, why="the health check"):
+                            p.prefetch_read_states()
+                    except Exception as x:
+                        self.log.warning("Health check: %s: couldn't read your shelves up front (%s); book by book instead", p.label, x)
             for b, p, rid in todo:
                 if job.get("stop"):
                     break
