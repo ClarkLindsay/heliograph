@@ -9,7 +9,7 @@ READS_QUERY = """query($u: Int!, $a: date!, $b: date!) {
   user_book_reads(where: {user_book: {user_id: {_eq: $u}}, finished_at: {_gte: $a, _lte: $b}}, order_by: {finished_at: asc}) {
     id started_at finished_at
     edition { pages audio_seconds reading_format_id cached_image }
-    user_book { id rating book { id title pages cached_image cached_tags release_year contributions { contribution author { name } } } }
+    user_book { id rating edition { cached_image } book { id title pages cached_image cached_tags release_year contributions { contribution author { name } } } }
   } }"""
 AUDIO = 2                              # Hardcover's reading_format_id for audiobooks
 SPELLING = {"litrpg": "LitRPG", "gamelit": "GameLit", "ya": "YA", "lgbt": "LGBT", "lgbtq": "LGBTQ", "sci-fi": "Sci-Fi"}
@@ -61,7 +61,8 @@ def entry(r):
             "pages": None if audio else (ed.get("pages") or b.get("pages") or None),
             "seconds": (ed.get("audio_seconds") or None) if audio else None, "audio": audio,
             "year": b.get("release_year"), "book_id": b.get("id"),
-            "cover": _image(ed.get("cached_image")) or _image(b.get("cached_image")),
+            # the cover the Books page shows (your edition on Hardcover), then the read's edition, then the book's
+            "cover": _image((ub.get("edition") or {}).get("cached_image")) or _image(ed.get("cached_image")) or _image(b.get("cached_image")),
             "genres": _tags(b, "Genre"), "moods": _tags(b, "Mood")}
 
 
