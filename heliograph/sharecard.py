@@ -148,6 +148,19 @@ def filename(title):
     return f"{slug}-share.png"
 
 
+def cover_grid(n, width, height):
+    """(columns, rows, cover width, cover height, gap): the fewest columns (the largest covers, 2:3, none wider than
+    210) with which n covers fit in width x height."""
+    for cols in range(1, n + 1):
+        gap = 18 if cols <= 4 else 12 if cols <= 7 else 8
+        cw = min(210, (width - (cols - 1) * gap) // cols)
+        ch = int(cw * 1.5)
+        rows = math.ceil(n / cols)
+        if rows * ch + (rows - 1) * gap <= height or cw < 24:
+            return cols, rows, cw, ch, gap
+    return n, 1, max(1, width // max(n, 1)), int(max(1, width // max(n, 1)) * 1.5), 0
+
+
 def render_year(s, covers=()):
     """Your year in books as one 1080x1920 picture: a wall of covers, then the numbers."""
     img = Image.new("RGBA", (W, H), (18, 16, 32, 255))
@@ -165,18 +178,17 @@ def render_year(s, covers=()):
         except Exception:
             pass
     y = 230
-    if arts:                                             # up to 12 covers, 4 to a row
-        cols = 4 if len(arts) > 6 else 3 if len(arts) > 2 else max(1, len(arts))
-        rows = min(3, math.ceil(len(arts[:12]) / cols))
-        cw = min(210, (W - 120 - (cols - 1) * 18) // cols); ch = int(cw * 1.5)
-        for i, a in enumerate(arts[:cols * rows]):
+    if arts:                                             # every cover, as large as lets them all fit
+        cols, rows, cw, ch, gap = cover_grid(len(arts), W - 120, 930)
+        for i, a in enumerate(arts):
             r, c = divmod(i, cols)
-            n_row = min(cols, len(arts[:cols * rows]) - r * cols)
-            x0 = (W - (n_row * cw + (n_row - 1) * 18)) // 2
+            n_row = min(cols, len(arts) - r * cols)
+            x0 = (W - (n_row * cw + (n_row - 1) * gap)) // 2
             t = ImageOps.fit(a, (cw, ch), Image.LANCZOS)
-            m = Image.new("L", t.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, ch - 1], 12, fill=255)
-            img.paste(t, (x0 + c * (cw + 18), y + r * (ch + 18)), m)
-        y += rows * (ch + 18) + 50
+            m = Image.new("L", t.size, 0)
+            ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, ch - 1], max(3, cw // 16), fill=255)
+            img.paste(t, (x0 + c * (cw + gap), y + r * (ch + gap)), m)
+        y += rows * (ch + gap) + 50
     else:
         y = 480
     big, small = font(110, "Bold"), font(34, "Medium")

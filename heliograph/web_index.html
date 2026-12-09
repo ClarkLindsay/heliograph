@@ -894,7 +894,9 @@ async function openWrapped(year,offered){
  stage.style.background=WR_BG[0];page.replaceChildren(wrSub('Gathering your year…'));
  try{s=await api(`/api/wrapped/${year}`)}catch(e){page.replaceChildren(wrK(String(year)),wrSub('Couldn’t make your year in books: '+e.message));return}
  slides=wrSlides(s,year);
- const finale=[wrK(`${year} in books`),h('div',{style:'display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 20px'},(s.covers||[]).slice(0,8).map(u=>h('img',{src:u,alt:'',referrerpolicy:'no-referrer',style:'width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px'}))),
+ const cv=s.covers||[],avail=Math.min(480,innerWidth)-56,room=Math.max(240,innerHeight*0.56);let cols=1;      // every cover: the fewest columns that fit
+ while(cols<cv.length){const gap=cols>6?4:8,w=(avail-gap*(cols-1))/cols,rows=Math.ceil(cv.length/cols);if(rows*w*1.5+(rows-1)*gap<=room)break;cols++}
+ const finale=[wrK(`${year} in books`),h('div',{style:`display:grid;grid-template-columns:repeat(${Math.min(cols,Math.max(1,cv.length))},minmax(0,1fr));gap:${cols>6?4:8}px;margin:6px 0 20px;max-width:${cols<3?'60%':'100%'}`},cv.map(u=>h('img',{src:u,alt:'',referrerpolicy:'no-referrer',loading:'lazy',style:`width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:${cols>6?3:6}px`}))),
   s.books?h('div',{style:'display:flex;gap:26px;flex-wrap:wrap;margin-bottom:22px'},
    [[s.books,'books'],[s.pages&&s.pages.toLocaleString(),'pages'],[s.hours,'hours'],[s.average,'avg rating']].filter(v=>v[0]).map(([n,l])=>h('div',{},h('div',{style:`font-weight:700;font-size:34px;color:${WR_GOLD}`},String(n)),h('div',{style:'opacity:.8'},l)))):null,
   h('div',{class:'row',style:'gap:10px'},s.books?h('button',{class:'btn pri',onclick:e=>{e.stopPropagation();sharePicture(`/api/wrapped/${year}/card`,e.target,`My ${year} in books`)}},'Share picture'):null,

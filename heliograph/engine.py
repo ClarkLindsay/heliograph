@@ -753,8 +753,8 @@ class Engine(BookOrbitJobs):
                 return data if data and len(data) <= 4_000_000 else None
             except Exception:                             # a cover that won't come is left out, never the picture
                 return None
-        urls = [u for u in (s.get("covers") or []) if web_image(u)][:12]
-        with ThreadPoolExecutor(6) as pool:
+        urls = [u for u in (s.get("covers") or []) if web_image(u)][:150]     # every book's cover
+        with ThreadPoolExecutor(8) as pool:
             covers = [c for c in pool.map(get, urls) if c]
         return sharecard.render_year(s, covers), f"{s['year']}-in-books.png"
 

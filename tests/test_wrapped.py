@@ -44,6 +44,10 @@ def test_summary_of_a_year():
     assert s["longest"]["title"] == "Dune" and s["fastest"]["title"] == "Emma" and s["fastest"]["days"] == 3
     assert s["oldest"]["title"] == "Emma" and s["first"]["title"] == "Dune" and s["last"]["title"] == "Dune"
     assert wrapped.summarize(2024, [wrapped.entry(r) for r in rows])["books"] == 0
+    for n in (1, 5, 16, 27, 60, 150):                  # all the covers always fit their space
+        cols, rows, cw, ch, gap = sharecard.cover_grid(n, 960, 930)
+        assert cols * rows >= n and rows * ch + (rows - 1) * gap <= 930 and cols * cw + (cols - 1) * gap <= 960, (n, cols, rows, cw)
+    assert sharecard.cover_grid(27, 960, 930)[0] == 7
     png = sharecard.render_year(s, [])
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 10000
     assert sharecard.render_year({"year": 2024, "books": 0}, [])[:4] == b"\x89PNG"
