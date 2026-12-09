@@ -1,0 +1,148 @@
+"""A share card for one book: a 1080x1920 picture (an Instagram Story) with its cover, your stars, the title and
+author, when you finished it and a line of your review. Made from Hardcover's data; nothing is sent anywhere."""
+import io, math, re
+from datetime import date
+from pathlib import Path
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+W, H = 1080, 1920
+FONTS = Path(__file__).with_name("fonts")
+GOLD, DIM, WHITE = (255, 196, 64), (255, 255, 255, 70), (255, 255, 255)
+
+
+def font(size, weight="Regular", mono=False):
+    f = ImageFont.truetype(str(FONTS / ("jetbrains-mono.woff2" if mono else "space-grotesk.woff2")), size)
+    try:
+        f.set_variation_by_name(weight)          # the bundled fonts are variable: Light .. Bold
+    except (OSError, ValueError):
+        pass
+    return f
+
+
+def wrap(draw, text, fnt, width, lines):
+    """Text broken into at most `lines` lines that fit `width`; the last one ends in "…" if some was left out."""
+    words, out, cur = text.split(), [], ""
+    for i, w in enumerate(words):
+        test = f"{cur} {w}".strip()
+        if draw.textlength(test, font=fnt) <= width:
+            cur = test
+            continue
+        if cur:
+            out.append(cur)
+        cur = w
+        if len(out) == lines:
+            break
+    else:
+        if cur:
+            out.append(cur)
+        return out
+    last = out[lines - 1]
+    while last and draw.textlength(last + "…", font=fnt) > width:
+        last = last.rsplit(" ", 1)[0] if " " in last else last[:-1]
+    return out[:lines - 1] + [last.rstrip(",;:") + "…"]
+
+
+def star(cx, cy, r):
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        rr = r if i % 2 == 0 else r * 0.42
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return pts
+
+
+def draw_stars(img, rating, cx, cy, size=92, gap=22):
+    """Five stars centred on (cx, cy), filled to the rating (a half or quarter star is filled that far)."""
+    k = 4                                                # drawn 4x and scaled down: smooth edges
+    total = 5 * size + 4 * gap
+    shape = Image.new("L", (total * k, size * k), 0); sd = ImageDraw.Draw(shape)
+    fill = Image.new("L", shape.size, 0); fd = ImageDraw.Draw(fill)
+    for i in range(5):
+        x = i * (size + gap) * k
+        sd.polygon(star(x + size * k / 2, size * k / 2 + 2 * k, size * k / 2), fill=255)
+        part = max(0.0, min(1.0, rating - i))
+        if part > 0:
+            fd.rectangle([x, 0, x + size * k * part, size * k], fill=255)
+    shape = shape.resize((total, size), Image.LANCZOS)
+    gold = ImageChops.multiply(shape, fill.resize((total, size), Image.LANCZOS))
+    layer = Image.new("RGBA", (total, size), (0, 0, 0, 0))
+    layer.paste(DIM, (0, 0, total, size), shape)
+    layer.paste(GOLD + (255,), (0, 0, total, size), gold)
+    img.alpha_composite(layer, (int(cx - total / 2), int(cy - size / 2)))
+
+
+def stars_text(rating):
+    return f"{rating:g}" if rating else ""
+
+
+def nice_date(iso):
+    try:
+        d = date.fromisoformat((iso or "")[:10])
+    except ValueError:
+        return None
+    return d.strftime("%b ") + str(d.day) + d.strftime(", %Y")
+
+
+def render(title, authors, rating=None, finished_on=None, started_on=None, status=None, review=None, spoilers=False,
+           cover=None):
+    """The card as PNG bytes. `cover` is the cover image's bytes (None: a plain card)."""
+    try:
+        art = Image.open(io.BytesIO(cover)).convert("RGB") if cover else None
+    except Exception:
+        art = None
+    if art:
+        bg = ImageOps.fit(art, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(60))
+        bg = Image.blend(bg, Image.new("RGB", (W, H), (12, 12, 16)), 0.62)
+    else:
+        bg = Image.new("RGB", (W, H), (24, 26, 34))
+    img = bg.convert("RGBA")
+    shade = Image.new("L", (1, H))
+    for y in range(H):                                   # darker towards the bottom, where the text is
+        shade.putpixel((0, y), int(40 + 150 * max(0, (y - 700) / (H - 700))))
+    img.paste(Image.new("RGBA", (W, H), (0, 0, 0, 255)), (0, 0), shade.resize((W, H)))
+    d = ImageDraw.Draw(img)
+
+    y = 150
+    if art:                                              # the cover, as large as fits a 600 x 860 box, with a shadow
+        a = ImageOps.contain(art, (600, 860), Image.LANCZOS)
+        x = (W - a.width) // 2
+        sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle([x + 10, y + 26, x + a.width + 10, y + a.height + 26], 24, fill=(0, 0, 0, 170))
+        img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(28)))
+        m = Image.new("L", a.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, a.width - 1, a.height - 1], 18, fill=255)
+        img.paste(a, (x, y), m)
+        y += a.height + 90
+    else:
+        y = 520
+
+    tf = font(70, "Bold")
+    for line in wrap(d, title, tf, W - 160, 3):
+        d.text((W / 2, y), line, font=tf, fill=WHITE, anchor="ma"); y += 84
+    if authors:
+        af = font(42, "Medium")
+        d.text((W / 2, y + 6), wrap(d, authors, af, W - 200, 1)[0], font=af, fill=(225, 225, 230), anchor="ma"); y += 80
+    y += 40
+    if rating:
+        draw_stars(img, float(rating), W / 2, y + 46)
+        d = ImageDraw.Draw(img)
+        y += 92 + 34
+        d.text((W / 2, y), stars_text(float(rating)), font=font(40, "Bold", mono=True), fill=GOLD + (255,), anchor="ma"); y += 70
+    when = nice_date(finished_on) if status == "read" else nice_date(started_on)
+    label = ("Finished " if status == "read" else "Reading since " if status == "reading" else "") if when else ""
+    if when:
+        d.text((W / 2, y + 10), label + when, font=font(36, "Regular", mono=True), fill=(220, 220, 228), anchor="ma"); y += 80
+    text = re.sub(r"\s+", " ", review or "").strip()
+    if text and not spoilers and y < H - 240:
+        rf = font(40, "Light")
+        room = max(1, min(5, (H - 140 - y - 30) // 56))
+        y += 30
+        for line in wrap(d, f"“{text}”", rf, W - 200, room):
+            d.text((W / 2, y), line, font=rf, fill=(240, 240, 244), anchor="ma"); y += 56
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def filename(title):
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", title or "book").strip("-")[:60] or "book"
+    return f"{slug}-share.png"

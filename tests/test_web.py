@@ -715,8 +715,24 @@ def test_page_scripts_parse():
             assert r.returncode == 0, f"{name} script {i + 1}: {r.stderr.strip()[-400:]}"
 
 
+def test_share_card_downloads_a_picture():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            eng.run_once()
+            code, hdrs = call(srv, "GET", "/api/book/2/share-card", raw_resp=True)
+            assert code == 200 and hdrs["Content-Type"] == "image/png", (code, dict(hdrs))
+            assert hdrs["Content-Disposition"] == 'attachment; filename="Emma-share.png"'
+            code, png = call(srv, "GET", "/api/book/2/share-card")
+            assert png[:8] == b"\x89PNG\r\n\x1a\n"
+            assert call(srv, "GET", "/api/book/99/share-card")[0] == 404
+            assert call(srv, "GET", "/api/book/2/share-card", cookie="")[0] in (401, 403)
+        finally:
+            srv.stop()
+
+
 if __name__ == "__main__":
-    for t in (test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
+    for t in (test_share_card_downloads_a_picture, test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,

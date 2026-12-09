@@ -912,6 +912,13 @@ def make_handler(hub, cfg, server_log):
                 if m: return api.book(int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/cover", path)
                 if m: return api.cover(int(m.group(1)))
+                m = re.fullmatch(r"/api/book/(\d+)/share-card", path)
+                if m:                                    # a picture to download, not JSON
+                    card = api._guard(api.e.share_card, int(m.group(1)))
+                    if not card:
+                        return self._send(404, {"error": "no such book"})
+                    return self._send(200, card[0], "image/png", extra={
+                        "Content-Disposition": f'attachment; filename="{card[1]}"'})
             else:
                 if path == "/api/sync": return api.sync_now()
                 if path == "/api/refresh-library": return api.refresh_library()

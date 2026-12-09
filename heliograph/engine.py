@@ -1,5 +1,6 @@
 import csv, hashlib, io, json, logging, re, threading, time
 from contextlib import contextmanager
+import requests
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from . import dates, smartmatch
@@ -696,6 +697,34 @@ class Engine(BookOrbitJobs):
         except (TypeError, ValueError):
             return False
         return bool(s and s.get("twin"))
+
+    def share_card(self, ub_id):
+        """(PNG bytes, file name) of a share card for one book, from Hardcover's current data and cover."""
+        from . import sharecard
+        b = None
+        try:
+            b = self.hc().fetch_one(ub_id)
+        except Exception as e:                            # Hardcover away: the stored copy still makes a card
+            self.log.warning("Share card: Hardcover not reached (%s); using the stored copy", e)
+        b = b or self.state.get_book(ub_id)
+        if not b:
+            return None
+        art = None
+        try:
+            url = self.book_cover(ub_id)
+        except Exception as e:
+            url = None
+            self.log.warning("Share card: no cover for '%s' (%s)", b.title, e)
+        if url and web_image(url):
+            try:
+                r = requests.get(url, timeout=15, stream=True)
+                data = r.raw.read(8_000_000 + 1, decode_content=True) if r.status_code == 200 else None
+                art = data if data and len(data) <= 8_000_000 else None
+            except requests.RequestException as e:
+                self.log.warning("Share card: cover not fetched for '%s': %s", b.title, e)
+        png = sharecard.render(b.title, ", ".join(b.authors or []), b.rating, b.finished_on, b.reading_since,
+                               b.status, b.review, b.review_spoilers, art)
+        return png, sharecard.filename(b.title)
 
     def book_cover(self, ub_id):
         b = self.state.get_book(ub_id)
