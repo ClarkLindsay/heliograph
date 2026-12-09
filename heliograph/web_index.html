@@ -790,12 +790,32 @@ async function books(){const m=$('#main'),tok=tabToken;
  if(tok===tabToken)onClose=()=>load('refresh');
  loop(async()=>{if(!document.querySelector('.modal *'))await load('refresh');return 20000},tok)}
 
+// Share card: on a phone it's shown here, never opened as a download (a Home Screen app has no way back from
+// iOS's download preview), with the share sheet one tap away (Save Image puts it in Photos); a computer downloads it.
+async function shareCard(b,btn){const old=btn.textContent;btn.disabled=true;btn.textContent='Making the card…';
+ try{const r=await fetch(`/api/book/${b.id}/share-card`);if(!r.ok){let j={};try{j=await r.json()}catch(x){}throw new Error(j.error||('HTTP '+r.status))}
+  const blob=await r.blob(),name=((/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition')||'')||[])[1])||'share-card.png';
+  const file=new File([blob],name,{type:'image/png'});
+  if(!ON_PHONE){const a=h('a',{href:'#',download:name});a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);btn.textContent=old;return}
+  const url=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(blob)});
+  const canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  const msg=h('div',{class:'small',style:'color:#ddd;text-align:center;min-height:1.2em'});
+  const box=h('div',{style:'position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))'},
+   h('img',{src:url,alt:b.title,style:'max-width:100%;max-height:calc(100% - 120px);border-radius:10px;-webkit-touch-callout:default'}),
+   msg,
+   h('div',{class:'row',style:'justify-content:center'},
+    canShare?h('button',{class:'btn pri',onclick:async()=>{try{await navigator.share({files:[file]});setText(msg,'')}catch(x){if(x.name!=='AbortError')setText(msg,'Couldn’t open the share sheet: '+x.message)}}},'Save / Share…'):null,
+    h('button',{class:'btn',onclick:()=>box.remove()},'Close')));
+  setText(msg,canShare?'Save / Share → Save Image puts it in Photos; or Instagram straight from there.':'Press and hold the picture → Save to Photos.');
+  document.body.append(box)
+ btn.textContent=old}catch(x){btn.textContent='✗ '+String(x.message).slice(0,60);setTimeout(()=>{btn.textContent=old},5000)}finally{btn.disabled=false}}
+
 async function openBook(id){const md=$('#modal');const flash={};let cover=null,pushAll=null,hcUrl=null;
  if(ON_PHONE)api(`/api/book/${id}/hardcover?json=1`).then(r=>{if(safeUrl(r.url)){hcUrl=r.url;const el=document.querySelector('#hclink');if(el)el.href=r.url}}).catch(()=>{});api(`/api/book/${id}/cover`).then(r=>{if(r.url){cover=r.url;const el=document.querySelector('#hccover');if(el)el.setAttribute('src',r.url)}}).catch(()=>{});
  async function draw(b){md.replaceChildren(h('div',{class:'modal',onclick:e=>{if(e.target.className==='modal'){closeModal()}}},h('div',{class:'sheet'},
   h('div',{class:'row',style:'flex-wrap:nowrap'},h('img',{id:'hccover',class:'cover',alt:'',referrerpolicy:'no-referrer',src:cover||'data:image/gif;base64,R0lGODlhAQABAAAAACw='}),h('div',{class:'grow'},h('h2',{style:'margin:0'},b.title),h('div',{class:'mut'},b.authors.join(', '))),h('button',{class:'btn',onclick:()=>{closeModal()}},'Close')),
   h('p',{class:'small'},h('a',{id:'hclink',href:hcUrl||`/api/book/${b.id}/hardcover`,target:'_blank',rel:'noopener noreferrer'},'Hardcover ↗'),': ',h('b',{},b.status||'—'),b.listened?` · ${hm(b.listened[0])} of ${hm(b.listened[1])} listened (${b.percent}%)`:b.pages!=null?` · page ${b.pages}${b.total_pages?' of '+b.total_pages:''}`:'',b.rating?` · rated ${b.rating}`:'',b.finished_on?` · finished ${b.finished_on}`:''),
-  h('div',{class:'row',style:'margin:6px 0'},h('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/push-all`,{});pushAll=r.results;draw(r.book)}catch(x){pushAll=[{label:'Error',ok:false,error:x.message}];draw(b)}}},'Push to all services'),h('a',{class:'btn',href:`/api/book/${b.id}/share-card`,download:'',title:'A 1080×1920 picture (an Instagram Story) with the cover, your stars and your review'},'Share card'),h('span',{class:'small mut'},'sends this book’s current status, progress and rating everywhere')),
+  h('div',{class:'row',style:'margin:6px 0'},h('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/push-all`,{});pushAll=r.results;draw(r.book)}catch(x){pushAll=[{label:'Error',ok:false,error:x.message}];draw(b)}}},'Push to all services'),h('button',{class:'btn',title:'A 1080×1920 picture (an Instagram Story) with the cover, your stars and your review',onclick:e=>shareCard(b,e.target)},'Share card'),h('span',{class:'small mut'},'sends this book’s current status, progress and rating everywhere')),
   b.back?backBox(b):null,
   pushAll?h('div',{class:'msg small'},pushAll.map(r=>h('div',{},(r.ok?'✓ ':'✗ ')+r.label+': '+(r.ok?(r.pushed?`pushed ${r.pushed} update(s)`:(r.linked?'nothing needed pushing':'no match found yet')):r.error)))):null,
   Object.entries(b.services).map(([k,v])=>svc(b,k,v)))))}

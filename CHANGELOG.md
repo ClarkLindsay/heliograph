@@ -23,7 +23,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Share card.** A *Share card* button on each book downloads a 1080×1920 picture, sized for an Instagram Story:
   the cover, your stars, the title and author, when you finished it (or started, for a book you're reading) and the
   start of your review. A review marked as having spoilers is left off. It's made from Hardcover's data on your
-  own server; nothing is posted anywhere.
+  own server; nothing is posted anywhere. On a phone the card opens inside Heliograph with a *Save / Share* button
+  (the share sheet: *Save Image* puts it in Photos, or post it to Instagram from there); a computer downloads it.
 - **Start dates for books you're reading.** When a book goes on Currently Reading, Goodreads, StoryGraph, Fable and
   Pagebound get the start date of your read in progress on Hardcover, instead of stamping the day it arrived (Fable
   had your two current books starting in late November and December). A start date you change on Hardcover later
