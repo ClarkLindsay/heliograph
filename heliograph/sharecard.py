@@ -102,9 +102,10 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
     img.paste(Image.new("RGBA", (W, H), (0, 0, 0, 255)), (0, 0), shade.resize((W, H)))
     d = ImageDraw.Draw(img)
 
+    text = re.sub(r"\s+", " ", review or "").strip() if not spoilers else ""
     y = 150
     if art:                                              # the cover, as large as fits a 600 x 860 box, with a shadow
-        a = ImageOps.contain(art, (600, 860), Image.LANCZOS)
+        a = ImageOps.contain(art, (520, 720) if text else (600, 860), Image.LANCZOS)   # smaller: room for the review
         x = (W - a.width) // 2
         sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ImageDraw.Draw(sh).rounded_rectangle([x + 10, y + 26, x + a.width + 10, y + a.height + 26], 24, fill=(0, 0, 0, 170))
@@ -131,8 +132,7 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
     label = ("Finished " if status == "read" else "Reading since " if status == "reading" else "") if when else ""
     if when:
         d.text((W / 2, y + 10), label + when, font=font(36, "Regular", mono=True), fill=(220, 220, 228), anchor="ma"); y += 80
-    text = re.sub(r"\s+", " ", review or "").strip()
-    if text and not spoilers and y < H - 240:
+    if text and y < H - 240:
         rf = font(40, "Light")
         room = max(1, min(5, (H - 140 - y - 30) // 56))
         y += 30
