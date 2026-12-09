@@ -4,6 +4,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+## 0.10.0 (2026-12-09)
+
 ### Fixed
 - **Slow page changes on desktop.** Cards no longer blur what's behind them on wide screens. In a browser drawing
   without graphics acceleration, that blur took seconds per page; the cards look the same, as they were already
