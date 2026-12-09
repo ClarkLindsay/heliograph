@@ -851,6 +851,7 @@ function wrSlides(s,year){const now=new Date().getFullYear(),out=[];
   (s.busiest.tied||[]).length>1?`${s.busiest.tied.join(', ').replace(/, ([^,]*)$/,' and $1')} were your biggest months`:`${s.busiest.month} was your biggest month`),
   wrSub(`${wrPlural(s.busiest.books,'book')} ${(s.busiest.tied||[]).length>1?'each':''}`.trim()),wrMonths(s)]);
  if(s.genres&&s.genres.length)out.push([wrK('Your top genre'),wrBig(s.genres[0].name,'clamp(40px,12vw,76px)'),
+  h('div',{style:`font-weight:700;font-size:clamp(20px,5.6vw,26px);color:${WR_GOLD}`},`${wrPlural(s.genres[0].books,'book')} of ${s.books}`),
   h('ol',{start:2,style:'margin:18px 0 0;padding-left:1.4em;font-size:clamp(18px,5vw,24px);line-height:1.6'},s.genres.slice(1).map(g=>h('li',{},g.name,h('span',{style:'opacity:.6'},` · ${g.books}`)))),
   s.moods&&s.moods.length?wrSub(`Your books felt ${s.moods.map(m=>m.toLowerCase()).join(', ').replace(/, ([^,]*)$/,' and $1')}.`):null]);
  if(s.top_author&&s.top_author.books>1)out.push([wrK('Your most-read author'),wrBig(s.top_author.name,'clamp(36px,11vw,68px)'),

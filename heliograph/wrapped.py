@@ -12,6 +12,7 @@ READS_QUERY = """query($u: Int!, $a: date!, $b: date!) {
     user_book { id rating book { id title pages cached_image cached_tags release_year contributions { contribution author { name } } } }
   } }"""
 AUDIO = 2                              # Hardcover's reading_format_id for audiobooks
+SPELLING = {"litrpg": "LitRPG", "gamelit": "GameLit", "ya": "YA", "lgbt": "LGBT", "lgbtq": "LGBTQ", "sci-fi": "Sci-Fi"}
 
 
 def _day(v):
@@ -42,7 +43,7 @@ def _tags(book, kind, top=3):
     for t in (tags.get(kind) or [])[:top]:
         name = (t.get("tag") or "").strip() if isinstance(t, dict) else ""
         if name and name.lower() not in (x.lower() for x in out):
-            out.append(name[:1].upper() + name[1:])
+            out.append(SPELLING.get(name.lower()) or name[:1].upper() + name[1:])
     return out
 
 

@@ -35,6 +35,7 @@ def test_summary_of_a_year():
     assert s["top_author"]["name"] == "Frank Herbert" and s["top_author"]["books"] == 3 and s["authors"] == 3   # narrators aren't authors
     assert s["genres"][0] == {"name": "Science fiction", "books": 3} and s["genres"][1]["name"] == "Classics"
     assert s["moods"][0] == "Adventurous"
+    assert wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg"}, {"tag": "LitRPG"}, {"tag": "space opera"}]}}, "Genre") == ["LitRPG", "Space opera"]
     assert s["average"] == round((5 + 4 + 4.5 + 5) / 4, 2) and s["five_stars"] == 2
     assert [f["title"] for f in s["favorites"]] == ["Dune", "Dune", "Dune Messiah", "Emma"]
     assert s["longest"]["title"] == "Dune" and s["fastest"]["title"] == "Emma" and s["fastest"]["days"] == 3
