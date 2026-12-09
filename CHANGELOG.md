@@ -20,6 +20,11 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   and switching a read book's edition was reported as failed even when it had worked.
 
 ### Added
+- **Your year in books.** A Wrapped-style story of the books you finished in a year, from Hardcover: how many and
+  how many pages (and hours listened), month by month, top genres and moods, your most-read author, favorites,
+  records (longest, quickest, oldest), and the first and last book of the year, ending with a picture to share.
+  It pops up once, in December for the year ending (or January for the year just ended). Close it and it's kept on
+  the Account page, which can also open any other year.
 - **Share card.** A *Share card* button on each book downloads a 1080×1920 picture, sized for an Instagram Story:
   the cover, your stars, the title and author, when you finished it (or started, for a book you're reading) and the
   start of your review. A review marked as having spoilers is left off. It's made from Hardcover's data on your

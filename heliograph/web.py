@@ -912,6 +912,15 @@ def make_handler(hub, cfg, server_log):
                 if m: return api.book(int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/cover", path)
                 if m: return api.cover(int(m.group(1)))
+                if path == "/api/wrapped": return api._guard(api.e.wrapped_status)
+                if path == "/api/wrapped/saved": return {"saved": api.e.wrapped_seen()}
+                m = re.fullmatch(r"/api/wrapped/(\d{4})", path)
+                if m: return api._guard(api.e.wrapped, int(m.group(1)))
+                m = re.fullmatch(r"/api/wrapped/(\d{4})/card", path)
+                if m:
+                    card = api._guard(api.e.wrapped_card, int(m.group(1)))
+                    return self._send(200, card[0], "image/png", extra={
+                        "Content-Disposition": f'attachment; filename="{card[1]}"'})
                 m = re.fullmatch(r"/api/book/(\d+)/share-card", path)
                 if m:                                    # a picture to download, not JSON
                     card = api._guard(api.e.share_card, int(m.group(1)))
@@ -970,6 +979,8 @@ def make_handler(hub, cfg, server_log):
                     except (KeyError, TypeError, ValueError):
                         raise ApiError(400, "Send id and edition_id")
                     return api._guard(api.e.hardcover_set_edition, ub, ed)
+                m = re.fullmatch(r"/api/wrapped/(\d{4})/seen", path)
+                if m: return api._guard(api.e.wrapped_dismiss, int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/push-all", path)
                 if m: return api.push_all(int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/progress-back", path)

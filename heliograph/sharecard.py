@@ -146,3 +146,70 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
 def filename(title):
     slug = re.sub(r"[^A-Za-z0-9]+", "-", title or "book").strip("-")[:60] or "book"
     return f"{slug}-share.png"
+
+
+def render_year(s, covers=()):
+    """Your year in books as one 1080x1920 picture: a wall of covers, then the numbers."""
+    img = Image.new("RGBA", (W, H), (18, 16, 32, 255))
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse([-300, -200, 800, 900], fill=(120, 60, 200, 120))
+    gd.ellipse([400, 1000, 1400, 2100], fill=(255, 140, 60, 90))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
+    d = ImageDraw.Draw(img)
+    d.text((W / 2, 110), f"MY {s['year']} IN BOOKS", font=font(52, "Bold"), fill=WHITE, anchor="ma")
+    arts = []
+    for c in covers:
+        try:
+            arts.append(Image.open(io.BytesIO(c)).convert("RGB"))
+        except Exception:
+            pass
+    y = 230
+    if arts:                                             # up to 12 covers, 4 to a row
+        cols = 4 if len(arts) > 6 else 3 if len(arts) > 2 else max(1, len(arts))
+        rows = min(3, math.ceil(len(arts[:12]) / cols))
+        cw = min(210, (W - 120 - (cols - 1) * 18) // cols); ch = int(cw * 1.5)
+        for i, a in enumerate(arts[:cols * rows]):
+            r, c = divmod(i, cols)
+            n_row = min(cols, len(arts[:cols * rows]) - r * cols)
+            x0 = (W - (n_row * cw + (n_row - 1) * 18)) // 2
+            t = ImageOps.fit(a, (cw, ch), Image.LANCZOS)
+            m = Image.new("L", t.size, 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, ch - 1], 12, fill=255)
+            img.paste(t, (x0 + c * (cw + 18), y + r * (ch + 18)), m)
+        y += rows * (ch + 18) + 50
+    else:
+        y = 480
+    big, small = font(110, "Bold"), font(34, "Medium")
+    stats = [(f"{s.get('books', 0)}", "books")]
+    if s.get("pages"):
+        stats.append((f"{s['pages']:,}", "pages"))
+    if s.get("hours"):
+        stats.append((f"{s['hours']}", "hours listened"))
+    colw = W // len(stats)
+    for i, (n, label) in enumerate(stats):
+        cx = colw * i + colw / 2
+        f = big if d.textlength(n, font=big) < colw - 30 else font(80, "Bold")
+        d.text((cx, y), n, font=f, fill=GOLD + (255,), anchor="ma")
+        d.text((cx, y + 128), label, font=small, fill=(225, 225, 235), anchor="ma")
+    y += 210
+    lines = []
+    if s.get("genres"):
+        lines.append(("Top genre", s["genres"][0]["name"]))
+    if s.get("top_author"):
+        lines.append(("Most read", f"{s['top_author']['name']} ({s['top_author']['books']})"))
+    if s.get("average"):
+        lines.append(("Average rating", f"{s['average']:g} out of 5"))
+    fav = (s.get("favorites") or [None])[0]
+    if fav:
+        lines.append(("Favorite", fav["title"]))
+    lf, vf = font(30, "Regular", mono=True), font(46, "Bold")
+    for label, value in lines:
+        if y > H - 150:
+            break
+        d.text((W / 2, y), label.upper(), font=lf, fill=(190, 185, 210), anchor="ma")
+        d.text((W / 2, y + 42), wrap(d, value, vf, W - 160, 1)[0], font=vf, fill=WHITE, anchor="ma")
+        y += 122
+    d.text((W / 2, H - 80), "heliograph", font=font(28, "Regular", mono=True), fill=(150, 145, 170), anchor="ma")
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "PNG", optimize=True)
+    return out.getvalue()

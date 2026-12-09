@@ -1,0 +1,118 @@
+"""Your year in books: a Wrapped-style summary of the reads you finished in one year, from Hardcover."""
+import json
+from collections import Counter
+from datetime import date
+
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
+READS_QUERY = """query($u: Int!, $a: date!, $b: date!) {
+  user_book_reads(where: {user_book: {user_id: {_eq: $u}}, finished_at: {_gte: $a, _lte: $b}}, order_by: {finished_at: asc}) {
+    id started_at finished_at
+    edition { pages audio_seconds reading_format_id cached_image }
+    user_book { id rating book { id title pages cached_image cached_tags release_year contributions { contribution author { name } } } }
+  } }"""
+AUDIO = 2                              # Hardcover's reading_format_id for audiobooks
+
+
+def _day(v):
+    try:
+        return date.fromisoformat((v or "")[:10])
+    except ValueError:
+        return None
+
+
+def _image(img):
+    if isinstance(img, str):
+        try:
+            img = json.loads(img)
+        except ValueError:
+            return img if img.startswith("https://") else None
+    url = (img or {}).get("url") if isinstance(img, dict) else None
+    return url if isinstance(url, str) and url.startswith("https://") else None
+
+
+def _tags(book, kind, top=3):
+    tags = book.get("cached_tags") or {}
+    if isinstance(tags, str):
+        try:
+            tags = json.loads(tags)
+        except ValueError:
+            tags = {}
+    out = []
+    for t in (tags.get(kind) or [])[:top]:
+        name = (t.get("tag") or "").strip() if isinstance(t, dict) else ""
+        if name and name.lower() not in (x.lower() for x in out):
+            out.append(name[:1].upper() + name[1:])
+    return out
+
+
+def entry(r):
+    """One finished read, flattened: what the summary and the page need."""
+    ub = r.get("user_book") or {}
+    b, ed = ub.get("book") or {}, r.get("edition") or {}
+    authors = [c["author"]["name"] for c in b.get("contributions") or []
+               if (c.get("author") or {}).get("name") and (c.get("contribution") or "").strip().lower() in ("", "author")]
+    audio = ed.get("reading_format_id") == AUDIO
+    start, fin = _day(r.get("started_at")), _day(r.get("finished_at"))
+    return {"title": b.get("title") or "?", "authors": authors[:2], "rating": ub.get("rating"),
+            "finished": fin.isoformat() if fin else None, "started": start.isoformat() if start else None,
+            "days": (fin - start).days + 1 if start and fin and start <= fin else None,
+            "pages": None if audio else (ed.get("pages") or b.get("pages") or None),
+            "seconds": (ed.get("audio_seconds") or None) if audio else None, "audio": audio,
+            "year": b.get("release_year"), "book_id": b.get("id"),
+            "cover": _image(ed.get("cached_image")) or _image(b.get("cached_image")),
+            "genres": _tags(b, "Genre"), "moods": _tags(b, "Mood")}
+
+
+def summarize(year, reads):
+    """The summary of one year from its finished reads (entry() each), oldest first."""
+    reads = [r for r in reads if r["finished"] and r["finished"][:4] == str(year)]
+    reads.sort(key=lambda r: r["finished"])
+    out = {"year": year, "books": len(reads), "made": date.today().isoformat()}
+    if not reads:
+        return out
+    pages = sum(r["pages"] or 0 for r in reads)
+    seconds = sum(r["seconds"] or 0 for r in reads)
+    months = [0] * 12
+    for r in reads:
+        months[int(r["finished"][5:7]) - 1] += 1
+    busiest = max(range(12), key=lambda i: (months[i], -i))
+    authors = Counter(r["authors"][0] for r in reads if r["authors"])
+    top_author = None
+    if authors:
+        name, n = authors.most_common(1)[0]
+        top_author = {"name": name, "books": n, "covers": [r["cover"] for r in reads if r["authors"][:1] == [name] and r["cover"]][:4]}
+    genres = Counter(g for r in reads for g in r["genres"])
+    moods = Counter(m for r in reads for m in r["moods"])
+    rated = [r for r in reads if r["rating"]]
+    by_rating = sorted(rated, key=lambda r: (-r["rating"], r["finished"]))
+    paged = [r for r in reads if r["pages"]]
+    timed = [r for r in reads if r["days"]]
+    dated = [r for r in reads if r["year"]]
+    distinct = {r["book_id"] or r["title"] for r in reads}
+    slim = lambda r: r and {k: r[k] for k in ("title", "authors", "cover", "rating", "finished", "pages", "days", "year", "audio")}
+    out.update({
+        "distinct": len(distinct), "rereads": len(reads) - len(distinct),
+        "pages": pages, "hours": round(seconds / 3600), "audiobooks": sum(r["audio"] for r in reads),
+        "per_month": round(len(reads) / 12, 1),
+        "months": months, "busiest": {"month": MONTHS[busiest], "books": months[busiest],
+                                       "tied": [MONTHS[i] for i in range(12) if months[i] == months[busiest]]},
+        "top_author": top_author, "authors": len(authors),
+        "genres": [{"name": g, "books": n} for g, n in genres.most_common(5)],
+        "moods": [m for m, _ in moods.most_common(3)],
+        "average": round(sum(r["rating"] for r in rated) / len(rated), 2) if rated else None,
+        "five_stars": sum(1 for r in rated if r["rating"] >= 5),
+        "favorites": [slim(r) for r in by_rating[:5]],
+        "longest": slim(max(paged, key=lambda r: r["pages"])) if paged else None,
+        "fastest": slim(min(timed, key=lambda r: (r["days"], -(r["pages"] or 0)))) if timed else None,
+        "oldest": slim(min(dated, key=lambda r: r["year"])) if dated else None,
+        "first": slim(reads[0]), "last": slim(reads[-1]),
+        "covers": [r["cover"] for r in reads if r["cover"]],
+    })
+    return out
+
+
+def season_year(today=None):
+    """The year a summary is offered for: in December the year ending, in January the one just ended."""
+    today = today or date.today()
+    return today.year if today.month == 12 else today.year - 1 if today.month == 1 else None

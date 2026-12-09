@@ -1,4 +1,5 @@
 import base64, json, logging, os, sys, tempfile, threading, time, urllib.request, urllib.error
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph.config import Config
 from heliograph.engine import Engine
@@ -731,8 +732,32 @@ def test_share_card_downloads_a_picture():
             srv.stop()
 
 
+def test_year_in_books_routes():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            from heliograph import wrapped
+            from test_wrapped import ROWS
+            hc.user_id = 7
+            hc._q = lambda q, v: {"user_book_reads": [r for r in ROWS if r["finished_at"][:4] == v["a"][:4]]}
+            eng.hc = lambda: hc
+            with mock.patch.object(wrapped, "season_year", return_value=2026), mock.patch("requests.get", side_effect=OSError("offline")):
+                assert call(srv, "GET", "/api/wrapped")[1] == {"offer": 2026, "saved": []}
+                code, s = call(srv, "GET", "/api/wrapped/2026")
+                assert code == 200 and s["books"] == 5 and s["busiest"]["month"] == "March"
+                code, hdrs = call(srv, "GET", "/api/wrapped/2026/card", raw_resp=True)
+                assert code == 200 and hdrs["Content-Type"] == "image/png" and "2026-in-books.png" in hdrs["Content-Disposition"]
+                assert call(srv, "POST", "/api/wrapped/2026/seen")[1] == {"saved": [2026]}
+                assert call(srv, "GET", "/api/wrapped")[1] == {"offer": None, "saved": [2026]}
+                assert call(srv, "GET", "/api/wrapped/saved")[1] == {"saved": [2026]}
+                assert call(srv, "GET", "/api/wrapped/1990")[0] == 400
+                assert call(srv, "GET", "/api/wrapped/2026", cookie="")[0] in (401, 403)
+        finally:
+            srv.stop()
+
+
 if __name__ == "__main__":
-    for t in (test_share_card_downloads_a_picture, test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
+    for t in (test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons, test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
               test_link_flow, test_push_respects_sync_settings,

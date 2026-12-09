@@ -1,0 +1,79 @@
+import os, sys, tempfile
+from datetime import date
+from unittest import mock
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+sys.path.insert(0, os.path.dirname(__file__))
+from heliograph import wrapped, sharecard
+from test_engine import make
+
+
+def read(title, fin, start=None, rating=None, pages=300, author="A. Writer", audio=False, secs=None, year=2000, bid=None,
+         genres=("Fantasy",), moods=("Adventurous",)):
+    return {"started_at": start, "finished_at": fin,
+            "edition": {"pages": None if audio else pages, "audio_seconds": secs, "reading_format_id": 2 if audio else 1,
+                        "cached_image": {"url": f"https://assets.hardcover.app/{title}.jpg"}},
+            "user_book": {"rating": rating, "book": {"id": bid or hash(title) % 10000, "title": title, "pages": pages, "release_year": year,
+                          "cached_tags": {"Genre": [{"tag": g} for g in genres], "Mood": [{"tag": m} for m in moods]},
+                          "contributions": [{"contribution": None, "author": {"name": author}},
+                                            {"contribution": "Narrator", "author": {"name": "Voice"}}]}}}
+
+
+ROWS = [read("Dune", "2026-03-02", "2026-02-20", 5, 600, "Frank Herbert", year=1965, genres=("Science fiction", "Classics")),
+        read("Emma", "2026-03-20", "2026-03-18", 4, 400, "Jane Austen", year=1815, genres=("Classics",), moods=("Funny",)),
+        read("Dune Messiah", "2026-07-01", None, 4.5, 250, "Frank Herbert", year=1969, genres=("Science fiction",)),
+        read("Audio", "2026-11-05", "2026-11-01", None, author="Someone", audio=True, secs=36000),
+        read("Dune", "2026-12-01", "2026-11-28", 5, 600, "Frank Herbert", year=1965, genres=("Science fiction", "Classics")),
+        read("Old", "2025-12-31", "2025-12-01", 3)]
+
+
+def test_summary_of_a_year():
+    rows = ROWS[:]; rows[4]["user_book"]["book"]["id"] = rows[0]["user_book"]["book"]["id"]
+    s = wrapped.summarize(2026, [wrapped.entry(r) for r in rows])
+    assert s["books"] == 5 and s["distinct"] == 4 and s["rereads"] == 1             # 2025's read left out
+    assert s["pages"] == 600 + 400 + 250 + 600 and s["hours"] == 10 and s["audiobooks"] == 1
+    assert s["months"] == [0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 1] and s["busiest"] == {"month": "March", "books": 2, "tied": ["March"]}
+    assert s["top_author"]["name"] == "Frank Herbert" and s["top_author"]["books"] == 3 and s["authors"] == 3   # narrators aren't authors
+    assert s["genres"][0] == {"name": "Science fiction", "books": 3} and s["genres"][1]["name"] == "Classics"
+    assert s["moods"][0] == "Adventurous"
+    assert s["average"] == round((5 + 4 + 4.5 + 5) / 4, 2) and s["five_stars"] == 2
+    assert [f["title"] for f in s["favorites"]] == ["Dune", "Dune", "Dune Messiah", "Emma"]
+    assert s["longest"]["title"] == "Dune" and s["fastest"]["title"] == "Emma" and s["fastest"]["days"] == 3
+    assert s["oldest"]["title"] == "Emma" and s["first"]["title"] == "Dune" and s["last"]["title"] == "Dune"
+    assert wrapped.summarize(2024, [wrapped.entry(r) for r in rows])["books"] == 0
+    png = sharecard.render_year(s, [])
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 10000
+    assert sharecard.render_year({"year": 2024, "books": 0}, [])[:4] == b"\x89PNG"
+
+
+def test_offered_once_then_kept():
+    assert wrapped.season_year(date(2026, 12, 9)) == 2026 and wrapped.season_year(date(2027, 1, 20)) == 2026
+    assert wrapped.season_year(date(2026, 6, 1)) is None
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        calls = []
+        hc.user_id = 7
+        def q(query, v):
+            calls.append(v)
+            if v.get("fail"): raise RuntimeError("down")
+            return {"user_book_reads": [r for r in ROWS if r["finished_at"][:4] == v["a"][:4]]}
+        hc._q = q
+        eng.hc = lambda: hc
+        with mock.patch.object(wrapped, "season_year", return_value=2026):
+            assert eng.wrapped_status() == {"offer": 2026, "saved": []}
+            assert eng.wrapped_dismiss(2026) == {"saved": [2026]}
+            assert eng.wrapped_status() == {"offer": None, "saved": [2026]}            # seen: not offered again
+        with mock.patch.object(wrapped, "season_year", return_value=2023):
+            assert eng.wrapped_status()["offer"] is None                               # a year with no books isn't offered
+        hc._q = lambda query, v: (_ for _ in ()).throw(RuntimeError("Hardcover down"))
+        assert eng.wrapped(2026)["books"] == 5                                         # the kept copy
+        try: eng.wrapped(2019); assert False
+        except RuntimeError: pass
+        try: eng.wrapped(1990); assert False
+        except ValueError: pass
+
+
+if __name__ == "__main__":
+    for t in (test_summary_of_a_year, test_offered_once_then_kept):
+        try: t()
+        except Exception: print("FAILED", t.__name__); raise
+    print("wrapped tests passed")

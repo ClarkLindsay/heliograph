@@ -698,6 +698,66 @@ class Engine(BookOrbitJobs):
             return False
         return bool(s and s.get("twin"))
 
+    # ---- your year in books (a Wrapped-style summary)
+    def wrapped(self, year):
+        """The summary of one year, fresh from Hardcover (kept, so it still opens when Hardcover can't be reached)."""
+        from . import wrapped
+        year = int(year)
+        if not 2000 <= year <= datetime.now().year:
+            raise ValueError(f"No summary for {year}")
+        try:
+            hc = self.hc()
+            rows = hc._q(wrapped.READS_QUERY, {"u": hc.user_id, "a": f"{year}-01-01", "b": f"{year}-12-31"})["user_book_reads"]
+            s = wrapped.summarize(year, [wrapped.entry(r) for r in rows])
+        except Exception as e:
+            kept = self.state.get(f"wrapped:{year}")
+            if not kept:
+                raise
+            self.log.warning("Year in books: Hardcover not reached (%s); showing the copy kept on %s", e,
+                             json.loads(kept).get("made"))
+            return json.loads(kept)
+        self.state.set(f"wrapped:{year}", json.dumps(s))
+        return s
+
+    def wrapped_seen(self):
+        return sorted({int(y) for y in json.loads(self.state.get("wrapped_seen") or "[]")}, reverse=True)
+
+    def wrapped_status(self):
+        """{"offer": the year to show now (once, in December/January) or None, "saved": the years you've seen}."""
+        from . import wrapped
+        seen, year, offer = self.wrapped_seen(), wrapped.season_year(), None
+        if year and year not in seen:
+            try:
+                offer = year if self.wrapped(year).get("books") else None
+            except Exception as e:
+                self.log.warning("Year in books: not offered (%s)", e)
+        return {"offer": offer, "saved": seen}
+
+    def wrapped_dismiss(self, year):
+        """Seen: it isn't offered again, and it's kept on your profile."""
+        year = int(year)
+        if not self.state.get(f"wrapped:{year}"):
+            self.wrapped(year)
+        self.state.set("wrapped_seen", json.dumps(sorted(set(self.wrapped_seen()) | {year})))
+        return {"saved": self.wrapped_seen()}
+
+    def wrapped_card(self, year):
+        """(PNG bytes, file name): the year as one picture for a Story."""
+        from . import sharecard
+        from concurrent.futures import ThreadPoolExecutor
+        s = self.wrapped(year)
+        def get(url):
+            try:
+                r = requests.get(url, timeout=10, stream=True)
+                data = r.raw.read(4_000_001, decode_content=True) if r.status_code == 200 else None
+                return data if data and len(data) <= 4_000_000 else None
+            except Exception:                             # a cover that won't come is left out, never the picture
+                return None
+        urls = [u for u in (s.get("covers") or []) if web_image(u)][:12]
+        with ThreadPoolExecutor(6) as pool:
+            covers = [c for c in pool.map(get, urls) if c]
+        return sharecard.render_year(s, covers), f"{s['year']}-in-books.png"
+
     def share_card(self, ub_id):
         """(PNG bytes, file name) of a share card for one book, from Hardcover's current data and cover."""
         from . import sharecard
