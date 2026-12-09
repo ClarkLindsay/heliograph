@@ -1069,7 +1069,10 @@ def test_pagebound_rating_taken_off():
             return Resp(200, {})
         b = Book(1, "Bedlam", status="reading")
         with mock.patch("requests.request", side_effect=fake):
+            assert p._ratings() == {5: 0.5}                                     # your ratings, from the reading list
+            n = len(calls); p._ratings(); assert len(calls) == n                  # kept, not read again
             assert p.clear_rating("5:UU", b) is True                           # no text: the review holding the stars goes
+            assert p._ratings() == {5: None}                                    # and the kept copy knows
             assert ("DELETE", "/api/v1/reviews/77") in calls
             calls.clear(); review["review"] = "Loved it"
             assert p.clear_rating("5:UU", b) is False                          # your written review is never deleted

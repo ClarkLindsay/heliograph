@@ -394,9 +394,10 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
 
 /* Hardcover: data corrections. The only place Heliograph writes to Hardcover, and only when you press Apply. */
 /* Tools: occasional jobs, kept out of the way of everyday syncing. Each section mounts into toolMount. */
-let toolSub='cleanup',toolMount=null;
+let toolSub='health',toolMount=null;
 function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'margin-bottom:12px;gap:6px'}),body=h('div');
- const SECT=[['cleanup','Hardcover cleanup','Run once after importing from Goodreads: start dates and editions in your Hardcover library.'],
+ const SECT=[['health','Health check','Compares what each service holds for your books with Hardcover, and puts right what you pick.'],
+             ['cleanup','Hardcover cleanup','Run once after importing from Goodreads: start dates and editions in your Hardcover library.'],
              ['editions','Linked editions','Link every book on your services, and check each is linked to the right edition.'],
              ['bookorbit','BookOrbit','Only if you use BookOrbit: the right Hardcover book and edition for every BookOrbit book.'],
              ['log','Log','What Heliograph has been doing, newest at the bottom. It updates as you watch.']];
@@ -404,7 +405,53 @@ function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'mar
  nav.append(...SECT.map(([k,l])=>h('button',{class:'btn small'+(k===cur[0]?' pri':''),onclick:()=>{toolSub=k;setTab('tools')}},l)));
  fill(m,nav,h('p',{class:'small mut',style:'margin:-4px 0 10px'},cur[2]),body);toolMount=body;
  {const on=nav.querySelector('.pri');if(on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-16}
- ({cleanup:hardcoverTab,editions:editionsTool,bookorbit:bookorbitTool,log:logTool})[cur[0]]()}
+ ({health:healthTool,cleanup:hardcoverTab,editions:editionsTool,bookorbit:bookorbitTool,log:logTool})[cur[0]]()}
+/* Health check: every linked book on each service next to Hardcover; you pick what gets put right. */
+function healthTool(){const m=toolMount||$('#main'),tok=tabToken;
+ const k={msg:h('span',{class:'small'}),bar:h('i'),out:h('div'),list:h('div'),svc:h('span',{class:'row small',style:'gap:10px;flex-wrap:wrap'}),
+   sel:new Set(),off:new Set(),seen:0,picked:0,sig:'',items:[],can:[],running:false};
+ const done=i=>/^✓/.test(i.result||''),fixable=i=>!done(i)&&(i.issues||[]).some(x=>x.fix);
+ const val=(x,v)=>v==null||v===''?'none':x.what==='status'?String(v):x.what==='rating'?`${v} ★`:String(v);
+ const say=(i,x)=>`${x.what}: Hardcover ${val(x,x.hc)}, ${i.label} ${val(x,x.there)}`+(x.fix?'':' (put this right on the service itself)');
+ k.check=h('button',{class:'btn',onclick:async()=>{const services=k.can.map(c=>c.key).filter(c=>!k.off.has(c));
+   try{await api('/api/health/check',{services});setTimeout(()=>tok===tabToken&&poll(),300)}catch(e){note(k.out,e.message,'bad')}}},'Check');
+ k.stop=h('button',{class:'btn',style:'display:none',onclick:async()=>{try{await api('/api/health/stop',{})}catch(e){note(k.out,e.message,'bad')}}},'Stop');
+ k.fix=h('button',{class:'btn pri',style:'display:none',onclick:async()=>{const keys=k.items.filter(i=>k.sel.has(i.key)&&fixable(i)).map(i=>i.key);
+   if(!confirm(`Put ${keys.length} book(s) right on your services, from Hardcover?`))return;
+   try{await api('/api/health/fix',{keys});setTimeout(()=>tok===tabToken&&poll(),300)}catch(e){note(k.out,e.message,'bad')}}},'Fix');
+ const pick=f=>{k.sel.clear();k.items.forEach(i=>{if(fixable(i)&&f(i))k.sel.add(i.key)});k.sig='';render()};
+ const link=(t,f)=>h('a',{href:'#',onclick:e=>{e.preventDefault();pick(f)}},t);
+ k.bulk=h('span',{class:'small',style:'display:none'},'Select ',link('all',()=>true),' · ',link('none',()=>false));
+ function boxes(){const sg=sigOf([k.can,[...k.off],k.running]);if(sg===k.svcSig)return;k.svcSig=sg;
+   fill(k.svc,k.can.length?k.can.map(c=>h('label',{},h('input',{type:'checkbox',checked:!k.off.has(c.key),disabled:k.running,
+     onchange:e=>{e.target.checked?k.off.delete(c.key):k.off.add(c.key)}}),' '+c.label)):h('span',{class:'mut'},'No service that can be read back is enabled.'))}
+ function render(){const items=k.items,sg=sigOf([items.map(i=>[i.key,i.result,i.issues]),[...k.sel],k.running]);
+   const n=items.filter(i=>k.sel.has(i.key)&&fixable(i)).length,show=items.some(fixable)&&!k.running;
+   k.fix.style.display=show?'':'none';k.fix.disabled=!n;setText(k.fix,`Fix ${n}`);k.bulk.style.display=show?'':'none';
+   k.stop.style.display=k.running?'':'none';k.check.disabled=k.running||!k.can.length;
+   if(sg===k.sig)return;k.sig=sg;
+   const books=[];items.forEach(i=>{const last=books[books.length-1];if(last&&last.id===i.id)last.items.push(i);else books.push({id:i.id,title:i.title,authors:i.authors,items:[i]})});
+   fill(k.list,books.length?h('div',{style:'margin-top:8px'},books.map(b=>h('div',{class:'cand',style:'display:block'},
+     h('div',{},h('b',{},b.title),b.authors?h('span',{class:'small mut'},' · '+b.authors):null),
+     b.items.map(i=>{const can=fixable(i);const cb=h('input',{type:'checkbox',checked:k.sel.has(i.key)&&can,disabled:!can||k.running,
+         onchange:e=>{e.target.checked?k.sel.add(i.key):k.sel.delete(i.key);k.sig='';render()}});
+       return h('label',{class:'row small',style:'margin:3px 0 0 4px'},cb,h('span',{class:'grow'},
+         i.url?h('a',{href:i.url,target:'_blank',rel:'noopener noreferrer'},h('b',{},i.label)):h('b',{},i.label),': ',
+         (i.issues||[]).length?(i.issues||[]).map(x=>say(i,x)).join('; '):''),
+         i.result?h('span',{style:`color:var(--${done(i)?'ok':'bad'})`},i.result):null)})))):null)}
+ async function poll(){const j=await api('/api/health');if(tok!==tabToken)return 8000;
+   k.can=j.can||[];k.running=!!j.running;boxes();
+   if(j.started&&j.started!==k.seen){k.seen=j.started;k.sel.clear();k.picked=0}
+   if(j.phase==='check'&&!j.running&&j.started&&k.picked!==j.started){k.picked=j.started;(j.items||[]).forEach(i=>{if(fixable(i))k.sel.add(i.key)})}
+   k.items=j.items||[];k.bar.style.width=(j.total?Math.round(100*j.done/j.total):0)+'%';
+   const left=Object.entries(j.unlinked||{}).map(([s,n])=>`${n} not linked on ${s}`).join(', ');
+   setText(k.msg,j.started?(j.message||'')+(j.running&&j.total?` · ${j.done}/${j.total}`:'')+(!j.running&&left?` · ${left} (not checked: see Tools → Linked editions)`:''):'');
+   render();return j.running?1500:8000}
+ fill(m,h('div',{class:'card'},h('h3',{},'Health check'),
+   h('p',{class:'small mut'},'Reads what each service holds for every book linked there and compares it with Hardcover: shelf, rating, and the start and finish dates of finished books. Each difference is listed with its book. Nothing is changed until you press Fix: the selected books are sent from Hardcover again, then read back to check they now match. A check reads every book, so it takes a while: Goodreads alone about a book a second.'),
+   k.svc,h('div',{class:'row',style:'margin-top:6px'},h('span',{class:'grow'},k.msg),k.bulk,k.stop,k.check,k.fix),
+   h('div',{class:'prog'},h('div',{class:'bar'},k.bar)),k.out,k.list));
+ loop(async()=>{try{return await poll()}catch(e){note(k.out,e.message,'bad');return 8000}},tok)}
 function logTool(){const tok=tabToken;let lines=null,shown=null;
  const pre=h('pre',{style:'max-height:70vh;margin:10px 0 0'},'Loading…');
  const find=h('input',{type:'search',class:'grow',style:'min-width:14em',placeholder:'Filter: a title, a service, a word…',oninput:()=>draw()});

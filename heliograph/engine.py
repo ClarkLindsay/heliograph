@@ -8,7 +8,7 @@ from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
 from .hardcover import HardcoverClient, HardcoverDailyLimit, web_image
-from .providers.base import AuthError, is_audio
+from .providers.base import AuthError, Provider, is_audio
 
 
 def review_norm(text):
@@ -58,6 +58,7 @@ class Engine(BookOrbitJobs):
         self.ed_job = {"running": False}
         self.link_job = {"running": False}
         self.dates_job = {"running": False}
+        self.health_job = {"running": False}
         self._bo_init()
         self.job_entries, self.job_results = [], []
         self.import_dir = (Path(data_dir) if data_dir else APP_DIR) / "imports"      # each user's own import logs
@@ -176,6 +177,45 @@ class Engine(BookOrbitJobs):
             self.state.set("dates_checked", str(time.time()))
         return out
 
+    # ---- a book marked Read waits a few minutes first: a slip put right in that time never reaches your services
+    def _waiting_reads(self):
+        try:
+            return json.loads(self.state.get("read_waits") or "{}")
+        except ValueError:
+            return {}
+
+    def _read_wait(self, b):
+        """True while a book newly marked Read should wait before it's sent (Settings: Wait before sending...)."""
+        mins = int(self.common.get("read_wait_minutes") or 0)
+        if mins <= 0:
+            return False
+        waits, now = self._waiting_reads(), time.time()
+        first = waits.get(str(b.ub_id))
+        if first is None:
+            if not self.dry:
+                waits[str(b.ub_id)] = now
+                self.state.set("read_waits", json.dumps(waits))
+            self.log.info("'%s' marked Read on Hardcover: sending it in %d minute(s), unless it's put back by then",
+                          b.title, mins)
+            return True
+        return now - first < mins * 60
+
+    def _forget_waits(self, books):
+        """Done with a waiting book once its wait is over (it went out this cycle) or it's no longer Read."""
+        waits = self._waiting_reads()
+        if not waits or self.dry:
+            return
+        mins, now, by_id = int(self.common.get("read_wait_minutes") or 0), time.time(), {str(b.ub_id): b for b in books}
+        for ub, first in list(waits.items()):
+            b = by_id.get(ub)
+            if b is None or b.status != "read":
+                if b is not None:
+                    self.log.info("'%s' is no longer Read on Hardcover: not sent", b.title)
+                del waits[ub]
+            elif now - first >= mins * 60:
+                del waits[ub]
+        self.state.set("read_waits", json.dumps(waits))
+
     def _cycle(self):
         active = [p for p in self.providers if p.enabled]
         if not active:
@@ -196,6 +236,11 @@ class Engine(BookOrbitJobs):
                     seen.setdefault(b.ub_id, b)
             for b in self._date_edits(hc, active, seen):
                 seen[b.ub_id] = b
+            for ub in self._waiting_reads():          # marked Read a moment ago: their wait may be over now
+                if int(ub) not in seen:
+                    b = hc.fetch_one(int(ub))
+                    if b:
+                        seen[b.ub_id] = b
             books = list(seen.values())
         base = self.common["initial_sync"] == "baseline"
         self._cycle_books = books
@@ -211,11 +256,12 @@ class Engine(BookOrbitJobs):
                     continue
                 try:
                     with self.busy(p.key, timeout=CYCLE_WAIT, why="the sync cycle"):
-                        n += self._sync(b, p, base and p.key in firsts, failed)
+                        n += self._sync(b, p, base and p.key in firsts, failed, wait=True)
                 except Busy:
                     # e.g. an import is waiting on this service; skip it this cycle (the Hardcover window stays open)
                     self.log.info("%s: busy with %s - skipping it this cycle", p.label, self._doing.get(p.key) or "another task")
                     failed.add(p.key)
+        self._forget_waits(books)
         self.status.update(examined=len(books), pushed=n)
         self.log.info("Cycle done: %d book(s) examined, %d update(s) pushed%s", len(books), n,
                       "" if n or firsts else " (nothing changed since the last sync; see Books in the web UI, or turn on "
@@ -359,7 +405,7 @@ class Engine(BookOrbitJobs):
         self.state.save_link(b.ub_id, p.key, error=msg, error_at=time.time(), suggest=json.dumps(twin))
         return True
 
-    def _sync(self, b, p, baseline, failed, dry=None, st=None, outcome=None, flag=False, twin_ok=False):
+    def _sync(self, b, p, baseline, failed, dry=None, st=None, outcome=None, flag=False, twin_ok=False, wait=False):
         dry = self.dry if dry is None else dry
         now, c = time.time(), self.common
         st = st if st is not None else self.state.link(b.ub_id, p.key)
@@ -372,6 +418,8 @@ class Engine(BookOrbitJobs):
         if st["skip"] or not b.status or not self._allowed(p, b.status):
             return 0
         status_changed = st["status"] != b.status
+        if wait and status_changed and b.status == "read" and st["status"] and self._read_wait(b):
+            return 0                                 # newly Read: everything about it waits (cycle only, never Push or Import)
         progress_changed = p.tracks_progress and self._progress_due(b, st, status_changed, now)
         if progress_changed and not status_changed and self._held_back(b, p, st, dry):
             progress_changed = False
@@ -1077,6 +1125,156 @@ class Engine(BookOrbitJobs):
         except Exception as e:
             self.log.error("Reading dates update failed: %s", e)
             job["message"] = f"Failed: {e}"
+        finally:
+            job.update(running=False, finished=time.time())
+
+    # ---- health check: what each service holds for every linked book, next to Hardcover (then you pick what to fix)
+    def health_services(self):
+        """The enabled services whose shelves can be read back, so they can be checked."""
+        return [p for p in self.providers if p.enabled and (type(p).read_state is not Provider.read_state or "read_state" in vars(p))]
+
+    def start_health_check(self, keys=None):
+        if self.health_job.get("running"):
+            raise ValueError("A health check or fix is already running")
+        provs = [p for p in self.health_services() if not keys or p.key in keys]
+        if not provs:
+            raise ValueError("Pick at least one service to check")
+        self.health_job = {"running": True, "phase": "check", "items": [], "done": 0, "total": 0, "started": time.time(),
+                           "finished": 0, "stop": False, "services": [p.label for p in provs],
+                           "message": "Reading your Hardcover library…"}
+        threading.Thread(target=self._health_worker, args=(provs,), daemon=True, name="health-check").start()
+        return self.health_job
+
+    def stop_health_check(self):
+        self.health_job["stop"] = True
+        return self.health_job
+
+    @staticmethod
+    def health_issues(b, p, remote):
+        """What differs between Hardcover's book and what a service holds (read_state()). Each issue is
+        {"what", "hc", "there", "fix"}: fix is "push" (send the book again: status and dates), "rating", "clear"
+        (take the rating off) or None (nothing Heliograph can send: put it right on the service)."""
+        out, known = [], remote.get("known") or set()
+        if remote["status"] != b.status:
+            out.append({"what": "status", "hc": b.status, "there": remote["status"] or "not on your shelves", "fix": "push"})
+            return out                                            # the rest follows the status
+        if "rating" in known:
+            want = p.normalize_rating(b.rating) if b.rating else None
+            have = remote.get("rating")
+            if want is not None and (have is None or abs(have - want) > 1e-6) and (b.status == "read" or have is not None):
+                out.append({"what": "rating", "hc": b.rating, "there": have, "fix": "rating"})
+            elif want is None and have is not None:
+                out.append({"what": "rating", "hc": None, "there": have, "fix": "clear"})
+        if b.status == "read":
+            fin, start = (b.finished_on or "")[:10], (b.started_on or "")[:10]
+            fins, starts = sorted(remote.get("finished_dates") or ()), sorted(remote.get("started_dates") or ())
+            if "finished_on" in known and fin and fin not in fins:
+                out.append({"what": "finish date", "hc": fin, "there": ", ".join(fins) or None, "fix": "push"})
+            elif "finished_on" in known and not fin and fins:
+                out.append({"what": "finish date", "hc": None, "there": ", ".join(fins), "fix": None})
+            if "started_on" in known and fin and start and start <= fin and start not in starts:
+                out.append({"what": "start date", "hc": start, "there": ", ".join(starts) or None, "fix": "push"})
+        return out
+
+    def _health_worker(self, provs):
+        job = self.health_job
+        try:
+            books = sorted(self.hc().fetch_library(), key=lambda b: (b.title or "").lower())
+            todo, unlinked = [], {}
+            for p in provs:
+                links = dict(self.state.links_for_service(p.key))
+                for b in books:
+                    link = links.get(b.ub_id)
+                    if not b.status or not self._allowed(p, b.status) or (link and link["skip"]):
+                        continue
+                    if not link or not link["remote_id"]:
+                        unlinked[p.label] = unlinked.get(p.label, 0) + 1
+                        continue
+                    todo.append((b, p, link["remote_id"]))
+            job.update(total=len(todo), unlinked=unlinked, errors=0)
+            for b, p, rid in todo:
+                if job.get("stop"):
+                    break
+                job["message"] = f"{p.label}: '{b.title}'…"
+                item = {"key": f"{b.ub_id}:{p.key}", "id": b.ub_id, "title": b.title, "authors": ", ".join(b.authors or []),
+                        "service": p.key, "label": p.label, "url": p.book_url(rid) if hasattr(p, "book_url") else None,
+                        "issues": [], "result": ""}
+                try:
+                    with self.busy(p.key, timeout=CYCLE_WAIT, why="the health check"):
+                        remote = p.read_state(rid)
+                    if remote is not None:
+                        item["issues"] = self.health_issues(b, p, remote)
+                except Exception as x:
+                    item["result"] = f"couldn't be read: {str(x)[:200]}"
+                    job["errors"] += 1
+                if item["issues"] or item["result"]:
+                    job["items"].append(item)
+                job["done"] += 1
+            n = len([i for i in job["items"] if i["issues"]])
+            job["message"] = ("Stopped: " if job.get("stop") else "") + (
+                f"{job['done']} of {job['total']} checked: " + (f"{n} book(s) differ from Hardcover" if n else "everything matches Hardcover")
+                + (f", {job['errors']} couldn't be read" if job["errors"] else ""))
+            self.log.info("Health check: %s", job["message"])
+        except Exception as x:
+            self.log.error("Health check failed: %s", x)
+            job["message"] = f"Failed: {x}"
+        finally:
+            job.update(running=False, finished=time.time())
+
+    def fix_health(self, keys):
+        job = self.health_job
+        if job.get("running"):
+            raise ValueError("A health check or fix is already running")
+        keys = set(keys or ())
+        todo = [i for i in job.get("items") or [] if i["key"] in keys and any(x["fix"] for x in i["issues"])
+                and not i["result"].startswith("✓")]
+        if not todo:
+            raise ValueError("Select at least one book to fix")
+        job.update(running=True, phase="fix", done=0, total=len(todo), stop=False, message="Fixing…")
+        threading.Thread(target=self._health_fix, args=(todo,), daemon=True, name="health-fix").start()
+        return job
+
+    def _health_fix(self, todo):
+        job, ok = self.health_job, 0
+        try:
+            for it in todo:
+                if job.get("stop"):
+                    break
+                p, ub = self.provider(it["service"]), it["id"]
+                job["message"] = f"{it['label']}: '{it['title']}'…"
+                try:
+                    fixes = {x["fix"] for x in it["issues"] if x["fix"]}
+                    if "push" in fixes:
+                        out = self.push_now(ub, p.key)              # status, dates (they go with it), progress and rating
+                        if out.get("error"):
+                            raise ValueError(out["error"])
+                    with self.busy(p.key, timeout=CYCLE_WAIT, why="the health check"):
+                        b, rid = self.hc().fetch_one(ub), self.state.link(ub, p.key)["remote_id"]
+                        if not b or not rid:
+                            raise ValueError("the book is no longer linked, or no longer on Hardcover")
+                        if "rating" in fixes and "push" not in fixes and b.rating:
+                            p.set_rating(rid, b.rating, b)
+                            self.state.save_link(ub, p.key, rating=b.rating)
+                        if "clear" in fixes and not b.rating:
+                            if not p.clear_rating(rid, b):
+                                raise ValueError(f"{p.label} can't take a rating off from here: remove it there yourself")
+                            self.state.save_link(ub, p.key, rating=None)
+                        left = self.health_issues(b, p, p.read_state(rid) or {"status": b.status})
+                    fixable = [x for x in left if x["fix"]]
+                    it["issues"] = left
+                    if fixable:
+                        it["result"] = "still differs: " + ", ".join(x["what"] for x in fixable)
+                    else:
+                        it["result"] = "✓ fixed" + (" (one thing left to do by hand)" if left else ""); ok += 1
+                        self.log.info("Health check: '%s' put right on %s", it["title"], it["label"])
+                except Exception as x:
+                    it["result"] = f"error: {str(x)[:200]}"
+                job["done"] += 1
+            bad = len(todo) - ok
+            job["message"] = f"Done: {ok} fixed" + (f", {bad} not" if bad else "")
+        except Exception as x:
+            self.log.error("Health check fix failed: %s", x)
+            job["message"] = f"Failed: {x}"
         finally:
             job.update(running=False, finished=time.time())
 

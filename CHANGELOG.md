@@ -20,6 +20,19 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   and switching a read book's edition was reported as failed even when it had worked.
 
 ### Added
+- **Health check** (Tools → Health check, the first section). Reads what Goodreads, StoryGraph, Fable, Pagebound and
+  LibraryThing hold for every book linked there and compares it with Hardcover: shelf, rating, and the start and
+  finish dates of finished books. Each difference is listed under its book; tick the ones to put right and press
+  **Fix**: they're sent from Hardcover again and read back to confirm. A difference Heliograph can't send (a finish
+  date on a service for a book Hardcover has none for) is listed for you to fix there. Nothing changes until you
+  press Fix.
+- **A book marked Read waits 10 minutes before it goes out** (Settings → Sync behaviour → *Wait before sending a book
+  marked Read*; 0 sends it at once). Put back to Reading in that time, a slip never reaches your services: no read
+  added on StoryGraph, no rating sent. Its rating and dates wait with it. **Push to all services** and Import
+  don't wait.
+- **Pagebound: your rating is read back**, so an import with **Skip books that are already up to date** and the
+  health check both see a wrong or leftover rating there. Your ratings come from one pass over your reading list,
+  kept for 10 minutes.
 - **Read dates changed later on Hardcover are sent.** Until now a book's dates went out only when it was marked Read,
   so a start or finish date corrected afterwards needed an import. Heliograph now remembers the dates it sent, checks
   your finished books once an hour, and re-sends the dates of a book whose dates on Hardcover have changed. Dates that

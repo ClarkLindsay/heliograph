@@ -185,6 +185,8 @@ SPEC = {
         ("sync_want_to_read", "Sync Want to Read", "bool"),
         ("sync_paused_dnf", "Sync Paused / Did Not Finish", "bool"),
         ("sync_ratings", "Sync ratings when marked Read", "bool"),
+        ("read_wait_minutes", "Wait before sending a book marked Read (minutes, 0 = at once). Put back in that time "
+                              "(a slip), it never reaches your services", "int"),
         ("sync_reviews", "Sync reviews: your Hardcover review goes to Goodreads, StoryGraph, Fable and Pagebound", "bool"),
         ("sync_owned", "Sync owned books: books on your Hardcover Owned list are marked as owned on Goodreads, StoryGraph and Pagebound (taking one off the list unmarks it where Heliograph marked it)", "bool"),
         ("sync_favorites", "Sync favorites: books on your Hardcover Favorites list go to StoryGraph's favorites, your Fable Favorites list, and a favorites shelf on Goodreads and Pagebound (taking one off takes it off where Heliograph added it)", "bool"),
@@ -559,7 +561,7 @@ class Api:
                         val = int(val)
                     except (TypeError, ValueError):
                         raise ApiError(400, f"{SPEC[sec][1][[k for k, _, _ in SPEC[sec][1]].index(key)][1]} must be a number")
-                    if val < (0 if key in ("read_collection_id", "min_update_interval_seconds", "request_delay_seconds",
+                    if val < (0 if key in ("read_collection_id", "min_update_interval_seconds", "request_delay_seconds", "read_wait_minutes",
                                            "waf_cooldown_minutes") else 1):
                         raise ApiError(400, f"{key} is out of range")
                 elif kind.startswith("choice:"):
@@ -900,6 +902,7 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/hardcover/cleanup": return api._guard(api.e.hardcover_cleanup)
                 if path == "/api/removals": return api.e.pending_removals()
                 if path == "/api/hardcover/dates": return dict(api.e.dates_job)
+                if path == "/api/health": return dict(api.e.health_job, can=[{"key": p.key, "label": p.label} for p in api.e.health_services()])
                 if path == "/api/matching": return api.e.matching_status()
                 if path == "/api/bookorbit/owned": return dict(api.e.own_job)
                 if path == "/api/bookorbit/covers": return dict(api.e.cover_job)
@@ -938,6 +941,17 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.bookorbit_set_aside, str(body.get("key") or ""), body.get("aside") is not False)
                 if path == "/api/bookorbit/link":
                     return api._guard(api.e.bookorbit_link, str(body.get("key") or ""), str(body.get("ref") or ""))
+                if path == "/api/health/check":
+                    keys = body.get("services")
+                    if keys is not None and (not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)):
+                        raise ApiError(400, "Send services: a list of service keys")
+                    return dict(api._guard(api.e.start_health_check, keys))
+                if path == "/api/health/stop": return dict(api.e.stop_health_check())
+                if path == "/api/health/fix":
+                    keys = body.get("keys")
+                    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                        raise ApiError(400, "Send keys: a list of book keys")
+                    return dict(api._guard(api.e.fix_health, keys))
                 if path == "/api/hardcover/dates/apply":
                     keys = body.get("keys")
                     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):

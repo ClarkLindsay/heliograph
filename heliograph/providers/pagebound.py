@@ -261,6 +261,10 @@ class Pagebound(Provider):
             d = iso_date(r.get("finished_reading_at_date"))
             if d:
                 state["finished_dates"].add(d)
+        if existing:
+            rated = self._ratings().get(int(self._split(remote_id)[0]), "?")
+            if rated != "?":                                   # read from your reading list (a book missing there: unknown)
+                state["rating"], state["known"] = rated, state["known"] | {"rating"}
         if state["status"] == "read":
             state["known"].add("finished_on")
             if reads:                                          # a start date lives on a read, so there has to be one
@@ -432,16 +436,50 @@ class Pagebound(Provider):
                 "book_id": int(bid), "user_book_id": int(existing["user_book_id"]), "is_dnf": False}})
         if not (code and 200 <= code < 300):
             raise ProviderError(f"Pagebound rating -> HTTP {code}")
+        self._rated(remote_id, stars)
+
+    RATINGS_TTL = 600
+
+    def _ratings(self):
+        """{book id: your star rating or None} for every book on your reading list. Your ratings live in reviews, which
+        only the reading list includes: it's read once (a page per 20-odd books) and kept for 10 minutes."""
+        cache = self.__dict__.get("_rating_cache")
+        if cache and time.time() - cache[0] < self.RATINGS_TTL:
+            return cache[1]
+        out = {}
+        for page in range(1, 500):
+            code, d = self._req(f"/api/v1/user_books?page={page}")
+            if code != 200 or not isinstance(d, dict):
+                return {}                                       # couldn't read it: every rating unknown
+            for ub in d.get("user_books") or []:
+                rv = ub.get("review") or {}
+                try:
+                    out[ub.get("book_id")] = float(rv["overall_rating"]) if rv.get("overall_rating") is not None else None
+                except (TypeError, ValueError):
+                    out[ub.get("book_id")] = None
+            if page >= (d.get("total_pages") or 1):
+                break
+        self._rating_cache = (time.time(), out)
+        return out
+
+    def _rated(self, remote_id, stars):
+        cache = self.__dict__.get("_rating_cache")
+        if cache:
+            cache[1][int(self._split(remote_id)[0])] = stars
 
     def clear_rating(self, remote_id, book):
         """Take your rating off. It lives in a review: a review with no text is deleted, one with text is left alone."""
         rv = self._review(int(self._split(remote_id)[0]), getattr(book, "title", None))
         if not rv or rv.get("overall_rating") is None:
+            self._rated(remote_id, None)
             return True
         if (rv.get("review") or "").strip():
             return False
         code, _d = self._req(f"/api/v1/reviews/{rv['id']}", "DELETE")
-        return bool(code and 200 <= code < 300)
+        if code and 200 <= code < 300:
+            self._rated(remote_id, None)
+            return True
+        return False
 
     supports_reviews = True
 
