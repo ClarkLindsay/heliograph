@@ -113,12 +113,15 @@ def _email(cfg, title, message, level, html=None):
 SENDERS = {"ntfy": _ntfy, "webhook": _webhook, "email": _email}
 
 
-def send(cfg, title, message, fixed=False, level=None, html=None, state=None, tag=None, badge=None):
+def send(cfg, title, message, fixed=False, level=None, html=None, state=None, tag=None, badge=None,
+         only=None):
     """Send to every channel set up. {channel: None if sent, else the error}. level: problem, fixed, test or digest.
     html: the email's HTML version (built from title and message when not given). state, tag and badge are for
-    notifications on your devices (push.send)."""
+    notifications on your devices (push.send). only: just this channel, if it's on (its test button)."""
     out, level = {}, level or ("fixed" if fixed else "problem")
     for name in channels(cfg, USES.get(level), state):
+        if only and name != only:
+            continue
         try:
             if name == "push":
                 push.send(state, title, message, "/?tab=reading" if level == "digest" else "/", tag or level, badge)

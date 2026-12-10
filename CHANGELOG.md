@@ -19,8 +19,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   password that provider needs. **Other** lets you type them yourself.
 - **Choose what each channel is for.** ntfy, the webhook and email each have a **Use … for** setting in Settings →
   Alerts: alerts and the weekly digest (as before), alerts only, or the digest only. For example, problems to your
-  phone by ntfy and the weekly digest by email. **Nothing (off)** stops a channel but keeps its address and password, so you
-  can turn it back on later. **Send a test alert** tries every channel that isn't off.
+  phone by ntfy and the weekly digest by email. **Nothing (off)** stops a channel but keeps its address and
+  password, so you can turn it back on later. Each channel folds away on its own, like the services: open when it's
+  on, with a badge saying what it's for and its own **Send a test alert**.
 - **Better-looking emails.** Alert and weekly-digest emails are now designed in Heliograph's look instead of plain
   text: the gradient header with the app icon, a coloured badge (needs you, fixed, test, digest), and for the digest
   number tiles, book covers, progress bars for what you're reading and your goal, and a chip per service. They follow

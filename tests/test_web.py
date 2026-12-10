@@ -1133,6 +1133,14 @@ def test_the_installed_app():
             assert call(srv, "POST", "/api/settings", off)[1]["saved"] == 2
             with mock.patch("requests.post") as post:
                 assert not call(srv, "POST", "/api/test/alerts")[1]["ok"] and not post.called
+                assert "off" in call(srv, "POST", "/api/test/alerts_ntfy")[1]["message"] and not post.called
+                assert "Not set up" in call(srv, "POST", "/api/test/alerts_email")[1]["message"]
+            assert call(srv, "POST", "/api/settings", {"alerts": {"ntfy_for": "digest"}})[0] == 200
+            ok = mock.Mock(status_code=200, text="", ok=True)
+            with mock.patch("requests.post", return_value=ok) as post:         # one channel's own test: only that one
+                assert call(srv, "POST", "/api/test/alerts_ntfy")[1] == {"ok": True, "message": "sent by ntfy"}
+                assert post.call_count == 1
+            assert call(srv, "POST", "/api/settings", {"alerts": {"ntfy_for": "off"}})[0] == 200
             assert call(srv, "GET", "/api/status")[1]["alert_channels"] == []
             assert cfg["alerts"]["ntfy_url"] == on["ntfy_url"] and cfg["alerts"]["ntfy_token"] == "tk"
             assert len(call(srv, "GET", "/api/push")[1]["devices"]) == 1

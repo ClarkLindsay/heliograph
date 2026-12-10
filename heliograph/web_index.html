@@ -128,7 +128,7 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .field.check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.field.check>input{margin-top:3px;flex:none}.field .hint{display:block;margin-top:2px}
 #offline{margin:10px auto 0;width:min(1068px,calc(100% - 32px));box-sizing:border-box;padding:8px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px}
 .savebar{position:sticky;bottom:12px;z-index:5;flex-wrap:wrap;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 8px 24px -12px #0008}
-details.card>summary{flex-wrap:wrap}details.card>summary::-webkit-details-marker,details.more>summary::-webkit-details-marker{display:none}
+details.card>summary{flex-wrap:wrap}details.way:not([open])>summary>.btn,details.way:not([open])>summary>.btn~*{display:none}details.card>summary::-webkit-details-marker,details.more>summary::-webkit-details-marker{display:none}
 details.card>summary::before,details.more>summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s;color:var(--mut)}
 details[open].card>summary::before,details[open].more>summary::before{transform:rotate(90deg)}details.more>summary{list-style:none;color:var(--mut)}
 @media(max-width:700px){
@@ -1175,7 +1175,7 @@ const SMTP_PRESETS=[
  ['proton','Proton Mail','smtp.protonmail.ch',587,'starttls','Needs a paid plan and an SMTP token (Settings → IMAP/SMTP → SMTP tokens). Username is the address the token is for.'],
  ['zoho','Zoho Mail','smtp.zoho.com',465,'ssl','Use an app-specific password if two-factor sign-in is on. Accounts in the EU or India use smtp.zoho.eu or smtp.zoho.in: pick Other.']];
 async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading…'));
- try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));
+ try{const [s,stt,pd]=await Promise.all([api('/api/settings'),api('/api/status').catch(()=>({})),api('/api/push').catch(()=>null)]);
   const res=h('div'),inputs=[],bySec={};s.sections.forEach(S=>bySec[S.section]=S);
   const dirty=h('span',{class:'small mut'});const touched=()=>setText(dirty,'Unsaved changes');
   const field=(S,f)=>{let inp;
@@ -1195,7 +1195,7 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
   const pick=(S,keys)=>keys.map(k=>S.fields.find(f=>f.key===k)).filter(Boolean);
   const more=(S,keys,title)=>{const fs=pick(S,keys);return fs.length?h('details',{class:'more',style:'margin-top:8px'},h('summary',{class:'small',style:'cursor:pointer;display:block;text-align:left'},title||'More options'),fs.map(f=>field(S,f))):null};
   const plain=(S,skip)=>S.fields.filter(f=>!(MORE[S.section]||[]).includes(f.key)&&!(skip||[]).includes(f.key)).map(f=>field(S,f));
-  const tester=(sec,label,path)=>{const o=h('span',{class:'small mut'});return [h('button',{class:'btn small',type:'button',onclick:async e=>{e.preventDefault();e.stopPropagation();o.textContent=(sec==='alerts'?'Sending…':'Testing…')+' (save first if you changed something)';try{const r=await api('/api/test/'+(path||sec),{});o.textContent=(r.ok?'✓ ':'✗ ')+r.message}catch(x){o.textContent='✗ '+x.message}}},label),o]};
+  const tester=(sec,label,path)=>{const o=h('span',{class:'small mut'});return [h('button',{class:'btn small',type:'button',onclick:async e=>{e.preventDefault();e.stopPropagation();o.textContent=(/^(alerts|digest)/.test(path||sec)?'Sending…':'Testing…')+' (save first if you changed something)';try{const r=await api('/api/test/'+(path||sec),{});o.textContent=(r.ok?'✓ ':'✗ ')+r.message}catch(x){o.textContent='✗ '+x.message}}},label),o]};
   const card=(...kids)=>h('div',{class:'card',style:'margin-bottom:12px'},...kids);
   /* The email server: pick your provider and its server, port and security fill themselves in (hidden, since they're
      right); "Other" shows them to type. Username and password appear once a provider is chosen. */
@@ -1236,13 +1236,25 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
     card(h('h3',{style:'margin-top:0'},'Smart matching'),
      h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
      h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned')))]}
-  if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'push_for','email_to','email_for','weekly_digest','digest_day'];
-   views.alerts=[intro('Hear when something needs you (a login failing, books that keep failing, syncing stopped): one message when a problem has lasted a while, one when it’s fixed. Set up any of these, save, then send a test.'),
-    devicesCard(pick(S,['push_for']).map(f=>field(S,f))),
-    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Other ways to hear'),...tester('alerts','Send a test alert')),plain(S,skip),
-     h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to','email_for']).map(f=>field(S,f)),smtpBox(S),more(S,MORE.alerts)),
-    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Weekly digest'),...tester('alerts','Send the digest now','digest')),
-     pick(S,['weekly_digest','digest_day']).map(f=>field(S,f)))]}
+  /* Each way to be told folds away on its own, open when it's on, like the services. */
+  if(bySec.alerts){const S=bySec.alerts;
+   const val=k=>{const x=inputs.find(y=>y.S==='alerts'&&y.f.key===k);if(!x)return '';const v=x.f.kind==='bool'?x.inp.checked:x.inp.value.trim();return x.f.kind==='secret'?(v==='__clear__'?'':v||x.f.set):v};
+   let nDev=pd?pd.devices.length:0;
+   const fold=(title,state,test,...body)=>{const pill=h('span',{class:'small',style:'padding:2px 9px;border-radius:999px;border:1px solid var(--line)'});
+    const draw=()=>setText(pill,state());draw();
+    const d=h('details',{class:'card way',style:'margin-bottom:10px',open:state().startsWith('On')},
+     h('summary',{class:'row',style:'cursor:pointer;list-style:none'},h('b',{class:'grow'},title),pill,...test),h('div',{style:'margin-top:8px'},...body));
+    ['input','change','click'].forEach(e=>d.addEventListener(e,draw));d.redraw=draw;return d};
+   const way=(key,title,ready,...body)=>fold(title,()=>!ready()?'Not set up':({off:'Off',alerts:'On · alerts',digest:'On · digest'})[val(key+'_for')]||'On',
+     tester('alerts','Send a test alert','alerts_'+key),pick(S,[key+'_for']).map(f=>field(S,f)),...body);
+   const dev=way('push','Device notifications',()=>nDev>0,devicesBox(pd,n=>{nDev=n;if(dev)dev.redraw()}));
+   views.alerts=[intro('Hear when something needs you (a login failing, books that keep failing, syncing stopped): one message when a problem has lasted a while, one when it’s fixed. Open any of these to set it up, save, then send a test.'),
+    dev,
+    way('ntfy','ntfy',()=>val('ntfy_url'),pick(S,['ntfy_url','ntfy_token']).map(f=>field(S,f))),
+    way('email','Email',()=>val('email_to')&&val('smtp_host'),pick(S,['email_to']).map(f=>field(S,f)),smtpBox(S)),
+    way('webhook','Webhook',()=>val('webhook_url'),pick(S,['webhook_url']).map(f=>field(S,f))),
+    fold('Weekly digest',()=>val('weekly_digest')?'On':'Off',tester('alerts','Send the digest now','digest'),pick(S,['weekly_digest','digest_day']).map(f=>field(S,f))),
+    more(S,MORE.alerts)]}
   if(bySec.bookorbit){const S=bySec.bookorbit;
    views.bookorbit=[intro('Only if you use BookOrbit, the self-hosted library: Heliograph keeps it and Hardcover in step. Leave it blank otherwise.'),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'BookOrbit'),...tester('bookorbit','Test login')),plain(S),more(S,MORE.bookorbit))]}
@@ -1335,12 +1347,12 @@ let hiddenAt=0;
 document.addEventListener('visibilitychange',async()=>{if(document.hidden){hiddenAt=Date.now();return}
  if(Date.now()-hiddenAt<60000||!me.page)return;
  try{const r=await api('/api/me');if(r.page!==me.page&&tab!=='settings'&&!document.querySelector('#modal *')&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))location.replace('/?tab='+tab)}catch(e){}});
-/* Settings → Alerts → Notifications on your devices. */
-function devicesCard(...extra){const box=h('div'),list=h('div'),out=h('div');let key=null,devices=[],mine=null;
+/* Settings → Alerts → Notifications on your devices: first is /api/push's answer, count is told how many are on. */
+function devicesBox(first,count){const box=h('div'),list=h('div'),out=h('div');let key=null,devices=[],mine=null;
  const say=t=>h('p',{class:'small mut',style:'margin:0 0 8px'},t);
  const draw=async()=>{const s=await subscription().catch(()=>null);mine=null;
   if(s){const d=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.endpoint)));mine=[...d.slice(0,8)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-  const on=mine&&devices.some(d=>d.id===mine);
+  const on=mine&&devices.some(d=>d.id===mine);count(devices.length);
   fill(list,devices.map(d=>h('div',{class:'row',style:'gap:8px;margin:6px 0'},h('span',{class:'grow'},h('b',{},d.name),d.id===mine?' (this one)':''),h('span',{class:'small mut'},'since '+new Date(d.added*1000).toLocaleDateString()),
    h('button',{class:'btn small',type:'button',onclick:async()=>{try{if(d.id===mine&&s)await s.unsubscribe();devices=(await api('/api/push/remove',{id:d.id})).devices;draw()}catch(e){note(out,e.message,'bad')}}},'Turn off'))));
   if(on)return box.replaceChildren();
@@ -1353,11 +1365,11 @@ function devicesCard(...extra){const box=h('div'),list=h('div'),out=h('div');let
     const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
     const raw=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
     const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
-    devices=(await api('/api/push',{subscription:sub.toJSON(),name:deviceName()})).devices;await draw();note(out,'On. Press “Send a test alert” below to try it.','good')}
+    devices=(await api('/api/push',{subscription:sub.toJSON(),name:deviceName()})).devices;await draw();note(out,'On. Press “Send a test alert” above to try it.','good')}
    catch(x){b.disabled=false;note(out,x.message,'bad')}}},'Turn on for this device'))};
- api('/api/push').then(r=>{key=r.key;devices=r.devices;return draw()}).catch(e=>note(out,e.message,'bad'));
- return h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{style:'margin-top:0'},'Notifications on your devices'),
-  say('From Heliograph itself, with the number of open problems on its icon. Turn them on in Heliograph on each device you want them on.'),list,box,out,...extra)}
+ if(first){key=first.key;devices=first.devices;draw()}else note(out,'Couldn’t load your devices. Reload the page to try again.','bad');
+ return h('div',{},
+  say('From Heliograph itself, with the number of open problems on its icon. Turn them on in Heliograph on each device you want them on.'),list,box,out)}
 /* Links from emails: ?tab=reading, ?tab=settings&sec=alerts, ?tab=tools&sub=log, ?book=<id>. */
 function openLink(from){const q=new URLSearchParams(from===undefined?location.search:from),t=q.get('tab'),b=q.get('book');
  if(q.get('sec'))settingsSec=q.get('sec');if(q.get('sub'))toolSub=q.get('sub');

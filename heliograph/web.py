@@ -560,8 +560,14 @@ class Api:
         self.e.cancel_import()
         return self.import_status()
 
-    def test_alert(self):
+    def test_alert(self, only=None):
+        """Send a test by every channel that's on, or by just one."""
         cfg = self.cfg["alerts"]
+        if only and only not in alerts.channels(cfg, state=self.e.state):
+            off = cfg.get(f"{only}_for") == "off"
+            return {"ok": False, "message": "It's off, so nothing was sent: pick what to use it for, save, then test"
+                    if off else "Not set up yet: fill it in, save, then test" if only != "push" else
+                    "No device has notifications on yet"}
         if not alerts.channels(cfg, state=self.e.state):
             return {"ok": False, "message": "Nothing set up yet: turn on notifications on a device, or fill in an "
                                             "ntfy URL, a webhook or an email address (with an SMTP server), save, "
@@ -570,7 +576,7 @@ class Api:
                                               "needs you, and again when it's fixed.", level="test",
                            html=emailhtml.alert("Test alert", "Heliograph alerts work. You'll hear from it here when "
                                                 "something needs you, and again when it's fixed.", "test",
-                                                alerts.app_url(self.e)), state=self.e.state)
+                                                alerts.app_url(self.e)), state=self.e.state, only=only)
         ok = [k for k, v in res.items() if v is None]
         bad = [f"{k}: {v}" for k, v in res.items() if v]
         return {"ok": not bad, "message": "; ".join(([f"sent by {', '.join(ok)}"] if ok else []) + bad)}
@@ -583,6 +589,8 @@ class Api:
                 return {"ok": True, "message": "Hardcover token OK"}
             if key == "alerts":
                 return self.test_alert()
+            if key in ("alerts_push", "alerts_ntfy", "alerts_webhook", "alerts_email"):
+                return self.test_alert(key.partition("_")[2])
             if key == "digest":
                 if not alerts.channels(self.cfg["alerts"], "digest", self.e.state):
                     return {"ok": False, "message": "No channel sends the digest: set up ntfy, a webhook or email "
