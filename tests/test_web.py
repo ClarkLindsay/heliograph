@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from urllib.parse import quote
 import urllib.error
 from unittest import mock
 
@@ -1040,6 +1041,66 @@ def test_page_remembers_its_address_for_email_links():
             srv.stop()
 
 
+def test_app_tokens_and_the_app_routes():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            st, r = call(srv, "POST", "/api/apps", {"name": "  My   iPhone "})
+            token = r["token"]
+            assert st == 200 and token.startswith("hga_") and [a["name"] for a in r["apps"]] == ["My iPhone"]
+            assert token not in open(os.path.join(tmp, "users.json")).read()        # only its hash is kept
+            app = {"Authorization": f"Bearer {token}"}
+            post = dict(app, **H)
+            eng.state.upsert_book(Book(1, "Dune", authors=["Frank Herbert"], status="reading", pages=50,
+                                       total_pages=400), time.time())
+            # the token works on the API without a session...
+            st, s = call(srv, "GET", "/api/app/summary", headers=app, cookie="")
+            assert st == 200 and [b["title"] for b in s["reading"]] == ["Dune"] and s["reading"][0]["percent"] == 13
+            assert {"needs", "services", "goal", "running"} <= set(s)
+            # ...but never on your account, the admin pages or the tokens themselves
+            for method, path in (("POST", "/api/account/password"), ("GET", "/api/admin/users"), ("GET", "/api/apps"),
+                                 ("POST", "/api/apps"), ("POST", "/api/apps/revoke")):
+                assert call(srv, method, path, headers=post if method == "POST" else app, cookie="")[0] == 403, path
+            nope = {"Authorization": "Bearer hga_nope"}
+            assert call(srv, "GET", "/api/app/summary", headers=nope, cookie="")[0] == 401
+            assert call(srv, "GET", "/api/app/summary", headers={"Authorization": "Bearer " + srv.cookie},
+                        cookie="")[0] == 401                                   # a session isn't an app token
+            # the share sheet: a Hardcover link finds that book; text is searched; Want to Read adds it once
+            hc.user_id = 7
+            asked = []
+
+            def q(query, v):
+                asked.append(v)
+                if "s" in v:
+                    return {"books": [{"id": 9, "title": "Piranesi", "slug": v["s"], "release_year": 2020,
+                                       "contributions": [{"contribution": None, "author": {"name": "S. Clarke"}}]}]}
+                if "q" in v:
+                    return {"search": {"results": {"hits": [{"document": {"id": "5", "title": "Emma",
+                                                                         "author_names": ["Jane Austen"]}}]}}}
+                return {"user_books": [{"book_id": 5}]}
+            hc._q = q
+            hc.add_want_to_read = mock.Mock()
+            eng.hc = lambda: hc
+            r = call(srv, "GET", "/api/app/search?q=" + quote("Look: https://hardcover.app/books/piranesi ok"),
+                     headers=app, cookie="")[1]
+            assert r["books"][0]["book_id"] == 9 and r["books"][0]["authors"] == ["S. Clarke"]
+            assert not r["books"][0]["yours"] and asked[0] == {"s": "piranesi"}
+            r = call(srv, "GET", "/api/app/search?q=emma", headers=app, cookie="")[1]
+            assert r["books"][0]["title"] == "Emma" and r["books"][0]["yours"]
+            assert call(srv, "POST", "/api/app/want", {"book_id": 5}, headers=post, cookie="")[1]["added"] is False
+            assert call(srv, "POST", "/api/app/want", {"book_id": 9}, headers=post, cookie="")[1]["added"] is True
+            hc.add_want_to_read.assert_called_once_with(9)
+            assert call(srv, "POST", "/api/app/want", {"book_id": 9}, headers=post, cookie="")[1]["added"] is False
+            assert call(srv, "POST", "/api/app/want", {}, headers=post, cookie="")[0] == 400
+            # Account → Apps: it shows when it was used; disconnecting stops it at once
+            apps = call(srv, "GET", "/api/apps")[1]["apps"]
+            assert apps[0]["used"]
+            call(srv, "POST", "/api/apps/revoke", {"id": apps[0]["id"]})
+            assert call(srv, "GET", "/api/app/summary", headers=app, cookie="")[0] == 401
+        finally:
+            srv.stop()
+
+
 def test_similar_routes():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1103,6 +1164,7 @@ def test_year_in_books_routes():
 if __name__ == "__main__":
     for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
               test_series_routes, test_similar_routes, test_page_remembers_its_address_for_email_links,
+              test_app_tokens_and_the_app_routes,
               test_stats_route,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,

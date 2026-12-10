@@ -921,6 +921,60 @@ class Engine(BookOrbitJobs):
         self.wake.set()
         return self.similar_books(ub_id)
 
+    SEARCH_QUERY = """query($q: String!) { search(query: $q, query_type: "Book", per_page: 12, page: 1) { results } }"""
+    SLUG_QUERY = """query($s: String!) { books(where: {slug: {_eq: $s}}, limit: 1) { id title slug release_year
+      cached_image contributions { contribution author { name } } } }"""
+    HC_BOOK = re.compile(r"hardcover\.app/books/([a-z0-9][a-z0-9-]*)", re.I)
+
+    def find_on_hardcover(self, text):
+        """Books on Hardcover for the share sheet: a hardcover.app/books/... link finds that book; anything else
+        (a page title, "Title by Author") is searched for. [{book_id, title, authors, cover, year, slug, yours}]."""
+        from .hardcover import image_url
+        text = " ".join(str(text or "").split())[:200]
+        if not text:
+            return []
+        hc, out = self.hc(), []
+        m = self.HC_BOOK.search(text)
+        if m:
+            for b in hc._q(self.SLUG_QUERY, {"s": m.group(1).lower()})["books"]:
+                authors = [c["author"]["name"] for c in b.get("contributions") or []
+                           if (c.get("author") or {}).get("name")
+                           and (c.get("contribution") or "").strip().lower() in ("", "author")]
+                out.append({"book_id": b["id"], "title": b.get("title") or "?", "authors": authors[:2],
+                            "cover": image_url(b.get("cached_image")), "year": b.get("release_year"),
+                            "slug": b.get("slug")})
+        else:
+            res = hc._q(self.SEARCH_QUERY, {"q": text})["search"]["results"] or {}
+            if isinstance(res, str):
+                res = json.loads(res)
+            for hit in res.get("hits") or []:
+                d = hit.get("document") or {}
+                if not str(d.get("id") or "").isdigit():
+                    continue
+                img = d.get("image") or {}
+                out.append({"book_id": int(d["id"]), "title": d.get("title") or "?",
+                            "authors": (d.get("author_names") or [])[:2],
+                            "cover": img.get("url") if isinstance(img, dict) else None,
+                            "year": d.get("release_year"), "slug": d.get("slug"),
+                            "readers": d.get("users_count") or 0})
+            out.sort(key=lambda b: -b.pop("readers"))      # the book people read before a guide to it
+        own = self._own_book_ids()
+        for b in out:
+            b["yours"] = b["book_id"] in own
+        return out
+
+    def want_to_read(self, book_id):
+        """Add a book to your Hardcover Want to Read (the share sheet); it then syncs to your services like any
+        other. A book already on one of your shelves is left as it is."""
+        book_id = int(book_id)
+        if book_id in self._own_book_ids():
+            return {"added": False, "message": "Already on your Hardcover shelves"}
+        self.hc().add_want_to_read(book_id)
+        self._own_ids[1].add(book_id)
+        self.log.info("Added Hardcover book %s to your Want to Read (from the app)", book_id)
+        self.wake.set()
+        return {"added": True, "message": "Added to Want to Read"}
+
     def reading_goal(self):
         """Your Hardcover reading goal running now (else the latest), with its pace. None if you have none."""
         from . import wrapped

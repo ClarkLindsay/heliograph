@@ -140,6 +140,8 @@ PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png
                      "/manifest.webmanifest")
 ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
               "jpeg": "image/jpeg", "gif": "image/gif"}
+# what an app token can't reach: your account itself (password, picture, users, invites, the tokens themselves)
+APP_REFUSED = ("/api/account/", "/api/admin/", "/api/apps")
 HEADER = "X-Requested-With"
 HEADER_VALUE = "heliograph-ui"
 STATUS_ORDER = {"reading": 0, "paused": 1, "want": 2, "read": 3, "dnf": 4}
@@ -434,6 +436,29 @@ class Api:
 
     def cover(self, ub_id):
         return {"url": self._guard(self.e.book_cover, ub_id)}
+
+    def app_summary(self):
+        """Everything the iPhone app's Home screen and widgets show, in one request."""
+        st = self.status()
+        reading = sorted(self.e.state.books(status="reading"), key=lambda b: -(b.percent or 0))
+        try:
+            self.e.fill_covers(reading)
+        except Exception:
+            pass
+        try:
+            goal = self.e.reading_goal()
+        except Exception:
+            goal = None
+        keep = ("running", "last_start", "last_end", "examined", "pushed", "result", "next_run", "now",
+                "poll_minutes", "books", "hardcover_token", "hardcover_home")
+        return dict({k: st.get(k) for k in keep},
+                    needs=[{"title": a["title"], "since": a["since"]} for a in st.get("alerts") or []],
+                    services=[{"key": s["key"], "label": s["label"], "enabled": s["enabled"],
+                               "counts": s.get("counts") or {}, "home": s.get("home")} for s in st["services"]],
+                    reading=[{"id": b.ub_id, "book_id": b.book_id, "title": b.title, "authors": b.authors[:2],
+                              "percent": b.percent, "pages": b.pages, "total_pages": b.total_pages,
+                              "cover": b.cover or None} for b in reading],
+                    goal=goal)
 
     def import_status(self):
         j = dict(self.e.job)
@@ -739,6 +764,11 @@ def make_handler(hub, cfg, server_log):
         def _user(self):
             return hub.accounts.session_user(self._token())
 
+        def _app_user(self):
+            """The user of an app token (Authorization: Bearer hga_...), or None."""
+            auth = self.headers.get("Authorization") or ""
+            return hub.accounts.app_user(auth[7:].strip()) if auth[:7].lower() == "bearer " else None
+
         def _remember_address(self, user):
             """Where you open Heliograph, kept so emails can link back to it (Settings → Alerts can say otherwise)."""
             host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
@@ -890,7 +920,12 @@ def make_handler(hub, cfg, server_log):
                 if path.startswith("/auth/"):
                     code, res, extra = self._auth(method, path, body)
                     return self._send(code, res, extra=extra)
-                user = self._user()
+                user, by_app = self._user(), False
+                if not user and path.startswith("/api/"):
+                    user = self._app_user()
+                    by_app = bool(user)
+                    if by_app and path.startswith(APP_REFUSED):
+                        return self._send(403, {"error": "An app can't do this: use Heliograph in a browser"})
                 if method == "GET" and path in ("/", "/index.html"):
                     if user:
                         self._remember_address(user)
@@ -939,6 +974,14 @@ def make_handler(hub, cfg, server_log):
                     return self._send(200, {"ok": True}, extra=self._cookie(token, SESSION_DAYS * 86400))
                 if path.startswith("/api/admin/"):
                     return self._send(200, self._admin(user, method, path, body))
+                if path == "/api/apps":                      # Account → Apps: tokens for the iPhone app
+                    if method == "POST":
+                        token = hub.accounts.new_app_token(user, body.get("name"))
+                        return self._send(200, {"token": token, "apps": hub.accounts.app_tokens(user)})
+                    return self._send(200, {"apps": hub.accounts.app_tokens(user)})
+                if method == "POST" and path == "/api/apps/revoke":
+                    hub.accounts.revoke_app_token(user, str(body.get("id") or ""))
+                    return self._send(200, {"apps": hub.accounts.app_tokens(user)})
                 api = api_for(user)
                 if api is None:
                     return self._send(503, {"error": "Your settings couldn't be loaded; see the server log"})
@@ -1060,6 +1103,10 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
                 if path == "/api/goal":
                     return {"goal": api._guard(api.e.reading_goal)}
+                if path == "/api/app/summary":                   # the iPhone app's Home and widgets
+                    return api.app_summary()
+                if path == "/api/app/search":                    # the share sheet: find a book on Hardcover
+                    return {"books": api._guard(api.e.find_on_hardcover, (q.get("q") or [""])[0])}
                 m = re.fullmatch(r"/api/wrapped/(\d{4})", path)
                 if m:
                     return api._guard(api.e.wrapped, int(m.group(1)))
@@ -1152,6 +1199,12 @@ def make_handler(hub, cfg, server_log):
                     except (KeyError, TypeError, ValueError):
                         raise ApiError(400, "Send book_id")
                     return api._guard(api.e.similar_want, int(m.group(1)), n)
+                if path == "/api/app/want":                      # the share sheet: add to Want to Read
+                    try:
+                        book_id = int(body.get("book_id"))
+                    except (TypeError, ValueError):
+                        raise ApiError(400, "book_id is needed")
+                    return api._guard(api.e.want_to_read, book_id)
                 if path in ("/api/series/want", "/api/series/hide", "/api/series/unhide-all"):
                     if path == "/api/series/unhide-all":
                         return api._guard(api.e.series_unhide_all)

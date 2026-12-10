@@ -320,7 +320,8 @@ function account(){const m=$('#main'),tok=tabToken;
  const avCard=h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Profile picture'),
   h('div',{class:'avrow',style:'margin-top:8px'},avBox,h('div',{class:'grow'},h('p',{class:'small mut',style:'margin:0 0 10px'},'Shown on your account button and menu. Cropped to a square from the middle.'),
    h('div',{class:'row'},file,h('button',{class:'btn pri',onclick:()=>file.click()},'Choose picture…'),rmBtn))),avOut);
- if(!me.admin){fill(m,avCard,pwCard);return}
+ const apCard=appsCard();
+ if(!me.admin){fill(m,avCard,pwCard,apCard);return}
  const users=h('div'),invs=h('div'),out=h('div'),code=h('div');
  const render=r=>{if(tok!==tabToken)return;
   const rf=r.refresher||{};
@@ -343,7 +344,7 @@ function account(){const m=$('#main'),tok=tabToken;
    fill(code,h('div',{class:'msg good'},h('div',{},'New invite code (shown once; works once; expires in 7 days):'),h('div',{class:'row',style:'margin-top:6px'},c,
     h('button',{class:'btn small',onclick:async()=>{try{await navigator.clipboard.writeText(r.code);note(out,'Copied.','good')}catch(e){getSelection().selectAllChildren(c)}}},'Copy'))))}
   catch(e){note(out,e.message,'bad')}}},'Create invite code');
- fill(m,avCard,pwCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
+ fill(m,avCard,pwCard,apCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
   h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Invite codes'),h('div',{class:'row'},h('span',{class:'grow small mut'},'Give a code to someone you want to let in.'),mk),code,invs));
  api('/api/admin/users').then(render).catch(e=>note(out,e.message,'bad'))}
 function note(el,text,cls){el.replaceChildren(h('div',{class:'msg '+(cls||'')},text))}
@@ -959,6 +960,28 @@ function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;di
    h('div',{class:'small'},(g.reached?'🎉 ':'')+g.pace,h('span',{class:'mut'},` · ${g.percent}%`+(g.days_left&&!g.reached?` · ${g.days_left} day${g.days_left===1?'':'s'} left`:''))),
    h('div',{class:'small mut',style:'margin-top:4px'},'From your goal on Hardcover.'+(g.reached||g.days_left===0?'':' The line marks where an even pace would have you today.')))}).catch(()=>{});
  return box}
+/* Account → Apps: a token per device for the iPhone app. On the phone itself, "Open in the iPhone app" hands the
+   address and token straight to the app (heliograph://connect?...), so nothing has to be copied. */
+function appsCard(){const list=h('div'),out=h('div');
+ const when=t=>t?new Date(t*1000).toLocaleDateString():'never';
+ const draw=apps=>fill(list,apps.length?apps.map(a=>h('div',{class:'row',style:'gap:8px;margin:6px 0'},h('b',{class:'grow'},a.name),
+   h('span',{class:'small mut'},`added ${when(a.created)} · last used ${when(a.used)}`),
+   h('button',{class:'btn small danger',onclick:async()=>{if(!confirm(`Disconnect “${a.name}”? It stops working at once.`))return;
+     try{draw((await api('/api/apps/revoke',{id:a.id})).apps)}catch(e){note(out,e.message,'bad')}}},'Disconnect'))):h('p',{class:'small mut'},'No apps connected.'));
+ const name=h('input',{type:'text',placeholder:'e.g. iPhone',maxlength:40,style:'max-width:220px'});
+ api('/api/apps').then(r=>draw(r.apps)).catch(e=>note(out,e.message,'bad'));
+ return h('div',{class:'card',style:'margin-top:14px'},h('h3',{style:'margin-top:0'},'Apps'),
+  h('p',{class:'small mut'},'Connect the Heliograph iPhone app to your account. Each device gets its own key; disconnect one here and it stops working at once. Apps can see and sync your books, but can’t change your password, picture or users.'),
+  list,h('div',{class:'row',style:'gap:8px;margin-top:8px'},name,h('button',{class:'btn pri small',onclick:async()=>{
+   try{const r=await api('/api/apps',{name:name.value.trim()||'iPhone'});draw(r.apps);name.value='';
+    const link=`heliograph://connect?server=${encodeURIComponent(location.origin)}&token=${encodeURIComponent(r.token)}`;
+    fill(out,h('div',{class:'msg good small',style:'margin-top:10px'},
+     h('div',{},'Connected. This key is shown only once:'),
+     h('code',{style:'display:block;word-break:break-all;margin:6px 0'},r.token),
+     h('div',{class:'row',style:'gap:8px'},h('a',{class:'btn pri small',href:link},'Open in the iPhone app'),
+      h('button',{class:'btn small',onclick:async e=>{try{await navigator.clipboard.writeText(r.token);e.target.textContent='Copied'}catch(x){}}},'Copy key')),
+     h('div',{class:'small mut',style:'margin-top:6px'},`On your phone, tap Open in the iPhone app. Or in the app, enter the address ${location.origin} and paste the key.`)))}
+   catch(e){note(out,e.message,'bad')}}},'Connect an app')),out)}
 /* Reading: your goal, statistics for any stretch of time, and your year in books. */
 function readingTab(){fill($('#main'),goalCard(),statsCard(),wrappedCard())}
 /* Reading statistics for any stretch of time. The idea of a stats screen you can narrow to a period is borrowed

@@ -31,6 +31,11 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Settings → Alerts → More options. The app now also opens links like `?tab=reading` or `?book=12` directly.
 
 ### Added
+- **Apps (for the coming iPhone app).** Account → Apps connects an app to your account with its own key per device,
+  shows when each was last used, and disconnects one at once. On the phone, **Open in the iPhone app** hands the key
+  over without copying. App keys can see and sync your books but can't change your password, picture, users or
+  keys. New API for apps: `/api/app/summary` (Home and widgets in one call), `/api/app/search` (find a book on
+  Hardcover by text or a hardcover.app link) and `/api/app/want` (add it to Want to Read).
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook
   (Slack, Discord and others) when a service's login fails, books keep failing, BookOrbit progress isn't reaching
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15

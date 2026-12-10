@@ -1,7 +1,10 @@
 """Web UI accounts: users, one-time invite codes and login sessions, in <data>/users.json.
 
-Passwords are PBKDF2 hashes (crypto.hash_password). Session tokens and invite codes are only stored as SHA-256
-hashes, so a copy of users.json can't be used to log in or to sign up."""
+Passwords are PBKDF2 hashes (crypto.hash_password). Session tokens, app tokens and invite codes are only stored as
+SHA-256 hashes, so a copy of users.json can't be used to log in or to sign up.
+
+App tokens let an app (the iPhone app) use your account's API without your password: one per device, made and revoked
+under Account, never expiring on their own. They can't change your account (password, picture, users, tokens)."""
 import hashlib
 import json
 import os
@@ -15,6 +18,8 @@ from .crypto import hash_password, verify_password
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,31}$")
 MIN_PASSWORD = 8
 SESSION_DAYS = 30
+APP_PREFIX = "hga_"                          # app tokens start with this, so they're easy to spot (and to grep for)
+APP_SEEN_EVERY = 3600                        # "last used" is saved at most hourly, not on every request
 INVITE_DAYS = 7
 # same cost as a real hash: an unknown username takes as long as a wrong password
 _DUMMY = hash_password("not a real password")
@@ -39,7 +44,7 @@ class Accounts:
     def __init__(self, path):
         self.path = Path(path)
         self.lock = threading.RLock()
-        self.data = {"users": {}, "invites": {}, "sessions": {}}
+        self.data = {"users": {}, "invites": {}, "sessions": {}, "apps": {}}
         if self.path.exists():
             self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
 
@@ -115,12 +120,14 @@ class Accounts:
         with self.lock:
             self.data["users"][name]["password"] = hash_password(password)
             self.data["sessions"] = {k: s for k, s in self.data["sessions"].items() if s["user"] != name}
+            self.data["apps"] = {k: a for k, a in self.data["apps"].items() if a["user"] != name}
             self._save()
 
     def delete_user(self, name):
         with self.lock:
             self.data["users"].pop(name, None)
             self.data["sessions"] = {k: s for k, s in self.data["sessions"].items() if s["user"] != name}
+            self.data["apps"] = {k: a for k, a in self.data["apps"].items() if a["user"] != name}
             self._save()
 
     # ---- invites (one use each)
@@ -172,6 +179,42 @@ class Accounts:
         with self.lock:
             if self.data["sessions"].pop(_h(token or ""), None) is not None:
                 self._save()
+
+    # ---- app tokens (an app on one of your devices)
+    def new_app_token(self, name, label):
+        label = " ".join(str(label or "").split())[:40] or "App"
+        token = APP_PREFIX + secrets.token_urlsafe(32)
+        with self.lock:
+            self.data["apps"][_h(token)] = {"user": name, "name": label, "created": time.time(), "used": None}
+            self._save()
+        return token
+
+    def app_tokens(self, name):
+        return [{"id": k[:12], "name": a["name"], "created": a["created"], "used": a["used"]}
+                for k, a in sorted(self.data["apps"].items(), key=lambda kv: kv[1]["created"]) if a["user"] == name]
+
+    def revoke_app_token(self, name, token_id):
+        with self.lock:
+            gone = [k for k, a in self.data["apps"].items()
+                    if a["user"] == name and len(token_id or "") >= 8 and k.startswith(token_id)]
+            for k in gone:
+                del self.data["apps"][k]
+            if gone:
+                self._save()
+        return bool(gone)
+
+    def app_user(self, token):
+        """The user an app token belongs to, or None."""
+        if not (token or "").startswith(APP_PREFIX):
+            return None
+        a = self.data["apps"].get(_h(token))
+        if not a or a["user"] not in self.data["users"]:
+            return None
+        if not a["used"] or time.time() - a["used"] > APP_SEEN_EVERY:
+            with self.lock:
+                a["used"] = time.time()
+                self._save()
+        return a["user"]
 
     def _prune(self):
         now = time.time()
