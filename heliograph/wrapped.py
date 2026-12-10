@@ -121,6 +121,27 @@ def summarize(year, reads):
     return out
 
 
+def so_far(year, today=None):
+    """{"so_far": True, "through": "2026-12-10"} for the year still going on, else {"so_far": False}."""
+    today = today or date.today()
+    if year == today.year and today < date(year, 12, 31):
+        return {"so_far": True, "through": today.isoformat()}
+    return {"so_far": False}
+
+
+def compare(year, reads, today=None):
+    """The year before, to compare with: its books and pages, only up to today's date while `year` is still going
+    (so a year in progress isn't measured against a whole one). None if nothing was finished then."""
+    today = today or date.today()
+    cut = f"{year - 1}-{today:%m-%d}" if year == today.year else None
+    prev = [r for r in reads if r["finished"] and r["finished"][:4] == str(year - 1)
+            and (cut is None or r["finished"][:10] <= cut)]
+    if not prev:
+        return None
+    return {"year": year - 1, "books": len(prev), "pages": sum(r["pages"] or 0 for r in prev),
+            "same_date": cut is not None}
+
+
 def season_year(today=None):
     """The year a summary is offered for: in December the year ending, in January the one just ended."""
     today = today or date.today()

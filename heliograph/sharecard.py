@@ -181,7 +181,8 @@ def render_year(s, covers=()):
     gd.ellipse([400, 1000, 1400, 2100], fill=(255, 140, 60, 90))
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
     d = ImageDraw.Draw(img)
-    d.text((W / 2, 110), f"MY {s['year']} IN BOOKS", font=font(52, "Bold"), fill=WHITE, anchor="ma")
+    title = f"MY {s['year']} IN BOOKS" + (" SO FAR" if s.get("so_far") else "")
+    d.text((W / 2, 110), title, font=font(52 if not s.get("so_far") else 46, "Bold"), fill=WHITE, anchor="ma")
     arts = []
     for c in covers:
         try:

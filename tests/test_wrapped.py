@@ -81,7 +81,7 @@ def test_offered_once_then_kept():
             calls.append(v)
             if v.get("fail"):
                 raise RuntimeError("down")
-            return {"user_book_reads": [r for r in ROWS if r["finished_at"][:4] == v["a"][:4]]}
+            return {"user_book_reads": [r for r in ROWS if v["a"] <= r["finished_at"][:10] <= v["b"]]}
         hc._q = q
         eng.hc = lambda: hc
         with mock.patch.object(wrapped, "season_year", return_value=2026):
@@ -103,6 +103,22 @@ def test_offered_once_then_kept():
             assert False
         except ValueError:
             pass
+
+
+def test_this_year_so_far_and_last_year():
+    def read(day, pages=300):
+        return {"finished": day, "pages": pages}
+    reads = [read("2025-02-01"), read("2025-06-30", 100), read("2025-11-20"), read("2026-03-01")]
+    # a year still going on is measured against last year up to the same date
+    assert wrapped.compare(2026, reads, date(2026, 7, 1)) == {"year": 2025, "books": 2, "pages": 400,
+                                                              "same_date": True}
+    assert wrapped.so_far(2026, date(2026, 7, 1)) == {"so_far": True, "through": "2026-07-01"}
+    # a finished year against the whole year before
+    assert wrapped.compare(2026, reads, date(2027, 1, 3)) == {"year": 2025, "books": 3, "pages": 700,
+                                                              "same_date": False}
+    assert wrapped.so_far(2026, date(2027, 1, 3)) == {"so_far": False}
+    assert wrapped.so_far(2026, date(2026, 12, 31)) == {"so_far": False}      # the last day counts as the whole year
+    assert wrapped.compare(2025, reads, date(2026, 7, 1)) is None              # nothing finished in 2024
 
 
 def test_reading_goal_and_pace():
@@ -129,7 +145,8 @@ def test_reading_goal_and_pace():
 
 
 if __name__ == "__main__":
-    for t in (test_reading_goal_and_pace, test_summary_of_a_year, test_offered_once_then_kept):
+    for t in (test_this_year_so_far_and_last_year, test_reading_goal_and_pace, test_summary_of_a_year,
+              test_offered_once_then_kept):
         try:
             t()
         except Exception:

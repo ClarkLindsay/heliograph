@@ -1001,7 +1001,7 @@ def test_year_in_books_routes():
             from heliograph import wrapped
             from test_wrapped import ROWS
             hc.user_id = 7
-            hc._q = lambda q, v: {"user_book_reads": [r for r in ROWS if r["finished_at"][:4] == v["a"][:4]]}
+            hc._q = lambda q, v: {"user_book_reads": [r for r in ROWS if v["a"] <= r["finished_at"][:10] <= v["b"]]}
             eng.hc = lambda: hc
             offline = mock.patch("requests.get", side_effect=OSError("offline"))
             with mock.patch.object(wrapped, "season_year", return_value=2026), offline:

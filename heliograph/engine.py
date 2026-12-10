@@ -781,9 +781,11 @@ class Engine(BookOrbitJobs):
             raise ValueError(f"No summary for {year}")
         try:
             hc = self.hc()
-            rows = hc._q(wrapped.READS_QUERY,
-                         {"u": hc.user_id, "a": f"{year}-01-01", "b": f"{year}-12-31"})["user_book_reads"]
-            s = wrapped.summarize(year, [wrapped.entry(r) for r in rows])
+            rows = hc._q(wrapped.READS_QUERY,                  # this year and the one before, to compare
+                         {"u": hc.user_id, "a": f"{year - 1}-01-01", "b": f"{year}-12-31"})["user_book_reads"]
+            reads = [wrapped.entry(r) for r in rows]
+            s = wrapped.summarize(year, reads)
+            s.update(wrapped.so_far(year), last_year=wrapped.compare(year, reads))
         except Exception as e:
             kept = self.state.get(f"wrapped:{year}")
             if not kept:
