@@ -398,8 +398,9 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
   const when=x=>x.release_date?new Date(x.release_date+'T12:00').toLocaleDateString([],{year:'numeric',month:'short'}):x.release_year||'no date yet';
   const act=async(path,body,e)=>{e.target.disabled=true;try{const n=await api(path,body);r=n;draw()}catch(x){e.target.disabled=false;note(msg,x.message,'bad')}};
   const msg=h('div');
-  const card=x=>h('div',{class:'rb',style:'cursor:default;display:flex;flex-direction:column;align-self:stretch'},coverEl(coversOn()?x.cover:null,x.title,'rcover'),h('b',{},x.title),
-   h('div',{class:'a'},`${x.series} #${x.position}`),h('div',{class:'pc'},x.authors.join(', ')),
+  const clamp='white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden';
+  const card=x=>h('div',{class:'rb',style:'cursor:default;display:flex;flex-direction:column;align-self:stretch;min-width:0;max-width:124px'},coverEl(coversOn()?x.cover:null,x.title,'rcover'),h('b',{},x.title),
+   h('div',{class:'a',style:clamp,title:`${x.series} #${x.position}`},`${x.series} #${x.position}`),h('div',{class:'pc',style:clamp},x.authors.join(', ')),
    h('div',{style:'display:grid;gap:4px;margin-top:auto;padding-top:6px'},
     h('button',{class:'btn small pri',title:'Adds it to Want to Read on Hardcover; it then syncs to your services',onclick:e=>act('/api/series/want',{book_id:x.book_id},e).then(()=>note(msg,`“${x.title}” is on your Hardcover Want to Read now.`,'good'))},'Want to read'),
     h('button',{class:'btn small',title:'Stop suggesting books from this series',onclick:e=>act('/api/series/hide',{series_id:x.series_id},e)},'Hide series')));
