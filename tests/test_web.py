@@ -1008,6 +1008,22 @@ def test_series_routes():
             srv.stop()
 
 
+def test_stats_route():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            hc.user_id = 7
+            hc._q = lambda q, v: {"user_book_reads": []}
+            eng.hc = lambda: hc
+            r = call(srv, "GET", "/api/stats?range=last-year")[1]
+            assert r["books"] == 0 and r["label"] == str(time.localtime().tm_year - 1)
+            assert call(srv, "GET", "/api/stats?from=2026-01-01&to=2026-02-01")[1]["end"] == "2026-02-01"
+            assert call(srv, "GET", "/api/stats?range=forever")[0] == 400
+            assert call(srv, "GET", "/api/stats?from=2026-03-01&to=2026-02-01")[0] == 400
+        finally:
+            srv.stop()
+
+
 def test_similar_routes():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1070,7 +1086,7 @@ def test_year_in_books_routes():
 
 if __name__ == "__main__":
     for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
-              test_series_routes, test_similar_routes,
+              test_series_routes, test_similar_routes, test_stats_route,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,

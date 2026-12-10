@@ -10,6 +10,12 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15
   minutes (you can change this), so a blip never does. Set it up in **Settings → Alerts** and press **Send a test
   alert**. The Dashboard also shows current problems under **⚠ Needs you**.
+- **Reading stats**, on the Account page, for any stretch of time (30 days, 12 months, this year, last year, all
+  time or your own dates): books and rereads, pages and pages a day, hours listened, average rating, the median days
+  a book took, most-read authors, genres, and a books-finished chart by month or year (with a table view). Idea
+  borrowed, with thanks, from the Stats screen and its month filter in CaptainCamin's
+  [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin) (the idea only: no code is
+  shared).
 - **Similar books**, on each book's page: Hardcover's similar books for it that aren't on your shelves or in the
   same series, with **Want to read**. Idea borrowed, with thanks, from the "similar to this book" carousel in
   CaptainCamin's [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin), a KOReader plugin

@@ -1032,6 +1032,9 @@ def make_handler(hub, cfg, server_log):
                 if m:
                     return api._guard(api.e.similar_books, int(m.group(1)),
                                       force=(q.get("force") or [""])[0] == "1")
+                if path == "/api/stats":
+                    rng, a, b = ((q.get(k) or [""])[0].strip() or None for k in ("range", "from", "to"))
+                    return api._guard(api.e.reading_stats, rng or "year", a, b)
                 if path == "/api/series":
                     return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
                 if path == "/api/goal":

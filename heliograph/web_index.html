@@ -314,7 +314,7 @@ function account(){const m=$('#main'),tok=tabToken;
  const avCard=h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Profile picture'),
   h('div',{class:'avrow',style:'margin-top:8px'},avBox,h('div',{class:'grow'},h('p',{class:'small mut',style:'margin:0 0 10px'},'Shown on your account button and menu. Cropped to a square from the middle.'),
    h('div',{class:'row'},file,h('button',{class:'btn pri',onclick:()=>file.click()},'Choose picture…'),rmBtn))),avOut);
- const yrCard=h('div',{},goalCard(),wrappedCard());
+ const yrCard=h('div',{},goalCard(),statsCard(),wrappedCard());
  if(!me.admin){fill(m,yrCard,avCard,pwCard);return}
  const users=h('div'),invs=h('div'),out=h('div'),code=h('div');
  const render=r=>{if(tok!==tabToken)return;
@@ -946,6 +946,44 @@ function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;di
    h('div',{class:'small'},(g.reached?'🎉 ':'')+g.pace,h('span',{class:'mut'},` · ${g.percent}%`+(g.days_left&&!g.reached?` · ${g.days_left} day${g.days_left===1?'':'s'} left`:''))),
    h('div',{class:'small mut',style:'margin-top:4px'},'From your goal on Hardcover.'+(g.reached||g.days_left===0?'':' The line marks where an even pace would have you today.')))}).catch(()=>{});
  return box}
+/* Reading statistics for any stretch of time. The idea of a stats screen you can narrow to a period is borrowed
+   from CaptainCamin's HardcoverSync.koplugin for KOReader (its Stats screen has a month filter). */
+function statsCard(){const box=h('div',{class:'card',style:'margin-bottom:12px'}),body=h('div',{class:'small mut'},'Loading…');
+ const ranges=[['30d','30 days'],['12m','12 months'],['year','This year'],['last-year','Last year'],['all','All time']];
+ let cur='year';const btns={};
+ const from=h('input',{type:'date','aria-label':'From'}),to=h('input',{type:'date','aria-label':'To'});
+ const n=x=>x==null?'—':Number(x).toLocaleString();
+ const load=async(q,key)=>{cur=key;Object.entries(btns).forEach(([k,b])=>b.classList.toggle('pri',k===key));fill(body,h('span',{class:'small mut'},'Loading…'));
+  try{draw(await api('/api/stats?'+new URLSearchParams(q)))}catch(e){fill(body,h('div',{class:'msg bad small'},e.message))}};
+ const tile=(v,l)=>h('div',{style:'min-width:88px'},h('div',{style:'font:600 22px/1.2 var(--mono);font-variant-numeric:tabular-nums'},v),h('div',{class:'small mut'},l));
+ const chart=s=>{const ps=s.periods||[];if(ps.length<2)return null;const max=Math.max(1,...ps.map(p=>p.books));
+  const top=ps.reduce((a,p)=>p.books>a.books?p:a,ps[0]);const read=h('div',{class:'small',style:'min-height:1.4em;font-variant-numeric:tabular-nums'},'\u00a0');
+  const say=p=>read.textContent=`${p.label}: ${p.books} book${p.books===1?'':'s'}`+(p.pages?` · ${p.pages.toLocaleString()} pages`:'');
+  const every=Math.ceil(ps.length/12);
+  return h('div',{style:'margin-top:12px'},h('div',{class:'small mut'},`Books finished by ${s.by}`),
+   h('div',{role:'img','aria-label':`Books finished by ${s.by}: `+ps.map(p=>`${p.label} ${p.books}`).join(', '),
+     style:'display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:18px;border-bottom:1px solid var(--track)',onmouseleave:()=>read.textContent='\u00a0'},
+    ps.map(p=>h('div',{tabindex:0,title:`${p.label}: ${p.books}`,onmouseenter:()=>say(p),onfocus:()=>say(p),
+      style:'flex:1;min-width:0;max-width:28px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:default;outline-offset:2px'},
+     h('div',{style:`position:relative;width:100%;height:${p.books/max*100}%;min-height:${p.books?2:0}px;background:var(--acc);border-radius:4px 4px 0 0`},
+      p===top&&p.books?h('div',{style:'position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font:500 11px var(--mono);color:var(--fg,currentColor)'},String(p.books)):null)))),
+   h('div',{style:'display:flex;gap:2px;margin-top:3px'},ps.map((p,i)=>h('div',{class:'mut',style:'flex:1;min-width:0;max-width:28px;font-size:10px;text-align:center;overflow:visible;white-space:nowrap'},i%every?'':p.label))),
+   read,
+   h('details',{class:'small'},h('summary',{},'As a table'),h('table',{class:'small'},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{},'Books'),h('th',{},'Pages')),
+    ps.map(p=>h('tr',{},h('td',{},p.label),h('td',{},String(p.books)),h('td',{},p.pages.toLocaleString()))))))};
+ const list=(t,xs)=>xs&&xs.length?h('div',{style:'margin-top:10px'},h('div',{class:'small mut'},t),h('div',{class:'small'},xs.map((x,i)=>h('span',{},i?' · ':'',`${x.name} (${x.books})`)))):null;
+ const draw=s=>{if(!s.books){fill(body,h('p',{class:'small mut'},`${s.label}: no finished books on Hardcover.`));return}
+  fill(body,h('div',{class:'row',style:'gap:18px;flex-wrap:wrap;align-items:flex-start;margin-top:4px'},
+    tile(n(s.books),s.rereads?`books (${s.rereads} reread${s.rereads===1?'':'s'})`:'books'),tile(n(s.pages),s.pages_a_day?`pages · ${s.pages_a_day}/day`:'pages'),
+    s.hours?tile(n(s.hours),`hours listened · ${s.audiobooks} audiobook${s.audiobooks===1?'':'s'}`):null,
+    s.average!=null?tile('★'+s.average,`average of ${s.rated} rated`):null,s.median_days!=null?tile(n(s.median_days),'days a book (median)'):null),
+   chart(s),list('Most-read authors',s.authors),list('Genres',s.genres),
+   h('div',{class:'small mut',style:'margin-top:10px'},`${s.label}${s.start?` (${s.start} to ${s.end})`:''}. From your finished reads on Hardcover, by finish date; a reread counts again.`))};
+ fill(box,h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Reading stats')),
+  h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:8px 0'},ranges.map(([k,l])=>btns[k]=h('button',{class:'btn small',onclick:()=>load({range:k},k)},l))),
+  h('details',{class:'small',style:'margin-bottom:6px'},h('summary',{},'Your own dates'),h('div',{class:'row',style:'gap:6px;margin-top:6px'},from,h('span',{class:'mut'},'to'),to,
+   h('button',{class:'btn small',onclick:()=>{if(!from.value&&!to.value)return;const q={};if(from.value)q.from=from.value;if(to.value)q.to=to.value;load(q,'custom')}},'Show'))),body);
+ load({range:cur},cur);return box}
 function wrappedCard(){const list=h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'}),now=new Date().getFullYear();
  const pick=h('select',{'aria-label':'Year'},Array.from({length:10},(_,i)=>h('option',{value:now-i},String(now-i))));
  api('/api/wrapped/saved').then(r=>fill(list,r.saved.length?r.saved.map(y=>h('button',{class:'btn',onclick:()=>openWrapped(y,false)},`${y} in books`)):

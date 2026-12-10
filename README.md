@@ -273,6 +273,11 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
   isn't on any of your Hardcover shelves (reading book 6 of a series suggests book 7), with books not out yet listed
   as coming. **Want to read** adds it to your Hardcover Want to Read (it then syncs to your services like any other
   book); **Hide series** stops suggesting a series. It's worked out at most every 6 hours (**Check again** to redo it).
+- **Reading stats** (Account page): books, pages, hours listened, average rating, days a book, most-read authors
+  and genres, and books finished by month (or by year over longer stretches), for the last 30 days, 12 months, this
+  year, last year, all time or your own dates. From your finished reads on Hardcover. (The idea of a stats screen you
+  can narrow to a period comes from CaptainCamin's
+  [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin).)
 - **Reading goal** (Account page): your Hardcover reading goal for this year, how far along you are, and whether
   you're ahead of or behind an even pace (with what it takes to finish). Set the goal itself on Hardcover.
 - **Your year in books** (pops up once each December; kept on the Account page afterwards): a Wrapped-style story of the year's finished books, with a picture to share. Open the year so

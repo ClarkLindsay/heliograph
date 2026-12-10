@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 import requests
 from pathlib import Path
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from . import alerts, dates, digest, smartmatch
 from .matching import isbn_forms
 from .smartmatch import shelf_match
@@ -846,6 +846,32 @@ class Engine(BookOrbitJobs):
     def series_unhide_all(self):
         self.state.set("series_hidden", "[]")
         return self.series_next()
+
+    # ---- reading statistics for any range (the idea is HardcoverSync.koplugin's: see stats.py)
+    def reading_stats(self, name="year", start=None, end=None):
+        """Statistics for a named range (stats.RANGES) or your own start and end dates (YYYY-MM-DD)."""
+        from . import stats, wrapped
+        if start or end:
+            try:
+                a = date.fromisoformat(start) if start else stats.EARLIEST
+                b = date.fromisoformat(end) if end else date.today()
+            except ValueError:
+                raise ValueError("Dates are YYYY-MM-DD")
+            if a > b:
+                raise ValueError("The start date is after the end date")
+            label = f"{start or 'the start'} to {end or 'today'}"
+        else:
+            a, b, label = stats.span(name)
+        key = (a, b)
+        kept = getattr(self, "_stats_kept", {})
+        if key in kept and time.time() - kept[key][0] < 600:       # ten minutes, so switching ranges is quick
+            return kept[key][1]
+        hc = self.hc()
+        rows = hc._q(wrapped.READS_QUERY, {"u": hc.user_id, "a": a.isoformat(), "b": b.isoformat()})["user_book_reads"]
+        out = stats.stats([wrapped.entry(r) for r in rows], a, b, label)
+        self._stats_kept = {k: v for k, v in kept.items() if time.time() - v[0] < 600}
+        self._stats_kept[key] = (time.time(), out)
+        return out
 
     # ---- similar books, on a book's page (the idea is HardcoverSync.koplugin's: see similar.py)
     SIMILAR_TTL = 24 * 3600
