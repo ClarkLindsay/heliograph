@@ -4,13 +4,24 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Changed
+- **Easier to find your way around.** The tabs are now Home, Books, Reading, Tools and Settings. **Reading** is new
+  and holds your goal, reading stats and year in books (they were on the Account page). Import, a one-time job, moved
+  into **Tools → Import**. Home puts syncing first, with what you're reading and what's next in your series below,
+  and a short **Getting started** list until Hardcover and a service are set up.
+- **Settings in sections.** Pick Hardcover, Services, Sync, Alerts, BookOrbit, Appearance or About along the top
+  instead of scrolling one long page. Services are folded away when off and open when on, each with its own on/off
+  badge and **Test login**. Options most people never change are under **More options**. Long labels are now a
+  short name with a hint below. One **Save settings** bar stays in view and saves every section, and it tells you
+  when you have unsaved changes.
+
 ### Added
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook
   (Slack, Discord and others) when a service's login fails, books keep failing, BookOrbit progress isn't reaching
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15
   minutes (you can change this), so a blip never does. Set it up in **Settings → Alerts** and press **Send a test
-  alert**. The Dashboard also shows current problems under **⚠ Needs you**.
-- **Reading stats**, on the Account page, for any stretch of time (30 days, 12 months, this year, last year, all
+  alert**. Home also shows current problems under **⚠ Needs you**.
+- **Reading stats**, on the Reading tab, for any stretch of time (30 days, 12 months, this year, last year, all
   time or your own dates): books and rereads, pages and pages a day, hours listened, average rating, the median days
   a book took, most-read authors, genres, and a books-finished chart by month or year (with a table view). Idea
   borrowed, with thanks, from the Stats screen and its month filter in CaptainCamin's
@@ -23,14 +34,14 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Weekly digest**, by the alert channels (Settings → Alerts): once a week, after 6 pm on the day you pick, what
   you finished, what you're reading, your goal's pace, what synced to each service and anything that needs you.
   **Send the digest now** sends one on demand.
-- **Next in your series**, on the Dashboard: for each series you've finished a book of, the next book that's out and
+- **Next in your series**, on Home: for each series you've finished a book of, the next book that's out and
   isn't on any of your shelves (novellas like #2.5 skipped, translations not suggested), plus books still to come.
   **Want to read** puts it on your Hardcover Want to Read, from where it syncs to your services; **Hide series**
   drops a series you don't want suggestions from (box sets, publisher lines, a second reading order).
-- **Your year in books, any time, compared with last year.** **2026 so far** on the Account page opens the year
+- **Your year in books, any time, compared with last year.** **2026 so far** on the Reading tab opens the year
   up to today. The story and picture now say how many more (or fewer) books and pages than the year before, and a
   year still going on is compared with last year up to the same date.
-- **Your reading goal on the Account page.** The goal you set on Hardcover, with a progress bar, how far ahead or
+- **Your reading goal on the Reading tab.** The goal you set on Hardcover, with a progress bar, how far ahead or
   behind an even pace you are, and what it takes to finish (books a month, or pages a day for a page goal).
 - **A history for each book.** The bottom of a book's page lists what Heliograph sent for it to each service and
   when (status, progress, rating, review, dates, linking and edition moves), and anything that failed. A failure

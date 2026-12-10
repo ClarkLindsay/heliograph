@@ -125,7 +125,13 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .logos button.on{color:var(--fg);border-color:var(--sun);box-shadow:0 0 0 1px var(--sun),0 0 14px var(--sunglow)}
 .logos img{width:44px;height:44px;border-radius:10px;display:block}
 .prog{margin:8px 0}.more{text-align:center}
-@media(max-width:700px){.field{grid-template-columns:1fr}}
+.field.check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.field.check>input{margin-top:3px;flex:none}.field .hint{display:block;margin-top:2px}
+.savebar{position:sticky;bottom:12px;z-index:5;flex-wrap:wrap;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 8px 24px -12px #0008}
+details.card>summary{flex-wrap:wrap}details.card>summary::-webkit-details-marker,details.more>summary::-webkit-details-marker{display:none}
+details.card>summary::before,details.more>summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s;color:var(--mut)}
+details[open].card>summary::before,details[open].more>summary::before{transform:rotate(90deg)}details.more>summary{list-style:none;color:var(--mut)}
+@media(max-width:700px){
+ .savebar{bottom:calc(88px + env(safe-area-inset-bottom,0px))}.field{grid-template-columns:1fr}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 18px;margin:12px 0}
 .stats>div{min-width:0}.stats b{display:block;font:600 30px/1.1 var(--mono);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .stats b small{font-size:15px;font-weight:500;color:var(--sun);margin-left:2px}.stats span{font:500 11px/1.5 var(--mono);color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
@@ -292,8 +298,8 @@ if(ON_PHONE)document.addEventListener('click',e=>{const a=e.target.closest&&e.ta
  if(m)a.setAttribute('href','https://fable.sng.link/Ali7l/3i0m?_dl='+encodeURIComponent('/app/book/'+m[1]))},true);
 function homeIcon(x,px){const i=icon(x.key,px||22);return safeUrl(x.home)?h('a',{href:x.home,target:'_blank',rel:'noopener noreferrer',title:'Open '+x.label},i):i}
 function icon(key,px){const i=h('img',{src:'/icons/'+key,width:px,height:px,alt:'',class:'ico'});let done=false;i.addEventListener('error',()=>{if(!done){done=true;i.setAttribute('src',mono(key))}});return i}
-function setTab(t){if(t==='hardcover'||t==='bookorbit'){toolSub=t==='hardcover'?'cleanup':'bookorbit';t='tools'}tab=t;tabToken++;clearTimeout(timer);timer=null;onClose=null;toolMount=null;$('#nav').replaceChildren(...[['dash','Dashboard','home'],['books','Books','books'],['import','Import','import'],['tools','Tools','tools'],['settings','Settings','settings'],['account',me.admin?'Users':'Account','account']].map(([k,l,i])=>h('button',{class:tab===k?'on':'',onclick:()=>setTab(k)},svgI(i,17),l)));
- drawMobile(t);({dash:dash,books:books,import:importTab,tools:toolsTab,settings:settings,account:account})[t]()}
+function setTab(t){if(t==='hardcover'||t==='bookorbit'||t==='import'){toolSub=t==='hardcover'?'cleanup':t;t='tools'}tab=t;tabToken++;clearTimeout(timer);timer=null;onClose=null;toolMount=null;$('#nav').replaceChildren(...[['dash','Home','home'],['books','Books','books'],['reading','Reading','chart'],['tools','Tools','tools'],['settings','Settings','settings'],['account',me.admin?'Users':'Account','account']].map(([k,l,i])=>h('button',{class:tab===k?'on':'',onclick:()=>setTab(k)},svgI(i,17),l)));
+ drawMobile(t);({dash:dash,books:books,reading:readingTab,tools:toolsTab,settings:settings,account:account})[t]()}
 
 /* Account: your password; the admin also manages users and invite codes. */
 function account(){const m=$('#main'),tok=tabToken;
@@ -314,8 +320,7 @@ function account(){const m=$('#main'),tok=tabToken;
  const avCard=h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Profile picture'),
   h('div',{class:'avrow',style:'margin-top:8px'},avBox,h('div',{class:'grow'},h('p',{class:'small mut',style:'margin:0 0 10px'},'Shown on your account button and menu. Cropped to a square from the middle.'),
    h('div',{class:'row'},file,h('button',{class:'btn pri',onclick:()=>file.click()},'Choose picture…'),rmBtn))),avOut);
- const yrCard=h('div',{},goalCard(),statsCard(),wrappedCard());
- if(!me.admin){fill(m,yrCard,avCard,pwCard);return}
+ if(!me.admin){fill(m,avCard,pwCard);return}
  const users=h('div'),invs=h('div'),out=h('div'),code=h('div');
  const render=r=>{if(tok!==tabToken)return;
   const rf=r.refresher||{};
@@ -338,7 +343,7 @@ function account(){const m=$('#main'),tok=tabToken;
    fill(code,h('div',{class:'msg good'},h('div',{},'New invite code (shown once; works once; expires in 7 days):'),h('div',{class:'row',style:'margin-top:6px'},c,
     h('button',{class:'btn small',onclick:async()=>{try{await navigator.clipboard.writeText(r.code);note(out,'Copied.','good')}catch(e){getSelection().selectAllChildren(c)}}},'Copy'))))}
   catch(e){note(out,e.message,'bad')}}},'Create invite code');
- fill(m,yrCard,avCard,pwCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
+ fill(m,avCard,pwCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
   h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Invite codes'),h('div',{class:'row'},h('span',{class:'grow small mut'},'Give a code to someone you want to let in.'),mk),code,invs));
  api('/api/admin/users').then(render).catch(e=>note(out,e.message,'bad'))}
 function note(el,text,cls){el.replaceChildren(h('div',{class:'msg '+(cls||'')},text))}
@@ -353,13 +358,13 @@ function closeModal(){$('#modal').replaceChildren();if(onClose)onClose()}
 function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
  function build(){
   const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),reading:h('div'),series:h('div'),readKey:null,readAt:0,
-   imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),alerts:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
+   imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),start:h('div'),startSig:null,alerts:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
   u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',offset:0};setTab('books')}},'Review them on the Books tab'));
-  u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open the Import tab'));
+  u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open Tools → Import'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
      h('button',{class:'btn',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/refresh-library',{});note(u.res,`Library refreshed: ${r.books} books.`,'good')}catch(x){note(u.res,x.message,'bad')}e.target.disabled=false}},'Refresh library')),
-   u.alerts,u.sec,u.back,u.stuck,u.imp,u.res,u.cnt,u.reading,u.series,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
+   u.start,u.alerts,u.sec,u.back,u.stuck,u.imp,u.res,u.cnt,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'),u.reading,u.series);return u}
  function cards(s){const list=[{key:'hardcover',label:'Hardcover (source)',enabled:true,counts:null,home:s.hardcover_home},...s.services];
   const keys=list.map(x=>x.key+'|'+x.home).join();
   if(keys!==ui.keys){ui.keys=keys;ui.refs={};fill(ui.cards,list.map(x=>{const r={state:h('div',{class:'small'}),counts:h('div',{class:'small mut'})};ui.refs[x.key]=r;const out=h('div',{class:'small mut'});
@@ -375,8 +380,15 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
   setText(ui.sum,s.last_end?`${s.examined} book(s) examined, ${s.pushed} update(s) pushed — ${s.result}`:s.result);
   setText(ui.nxt,next>0?`next in ~${Math.ceil(next/60)} min (every ${s.poll_minutes} min)`:'');
   const pl=s.secrets&&s.secrets.plaintext;ui.sec.style.display=pl?'':'none';setText(ui.sec,pl?`${pl} secret(s) are stored unencrypted in config.json. See README → Protecting secrets.`:'');
+  {const steps=[[!!s.hardcover_token,'Add your Hardcover API token','hardcover'],[s.services.some(x=>x.enabled),'Turn on a service to sync to (Goodreads, StoryGraph, Fable, …)','services']];
+   const sig=steps.map(x=>x[0]).join();if(sig!==ui.startSig){ui.startSig=sig;
+    if(steps.every(x=>x[0]))ui.start.replaceChildren();
+    else fill(ui.start,h('div',{class:'card',style:'margin:12px 0'},h('h3',{style:'margin-top:0'},'Getting started'),
+     h('ol',{style:'margin:6px 0 6px 1.2em;padding:0;line-height:1.9'},steps.map(([done,t,sec])=>h('li',{},done?h('span',{class:'mut'},'✓ '+t):h('a',{href:'#',onclick:e=>{e.preventDefault();openSettings(sec)}},t))),
+      h('li',{},h('span',{class:'mut'},'Optional, once: '),h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import');scrollTo(0,0)}},'send your whole library over'),h('span',{class:'mut'},' (Tools → Import, with a preview first)'))),
+     h('p',{class:'small mut',style:'margin:0'},`After that, Heliograph syncs on its own every ${s.poll_minutes||'few'} minutes: change a book on Hardcover and your services follow.`)))}}
   {const al=s.alerts||[];ui.alerts.style.display=al.length?'':'none';
-   if(al.length)fill(ui.alerts,'⚠ Needs you: '+al.map(a=>`${a.title} (since ${ago(a.since)})`).join(' · ')+((s.alert_channels||[]).length?' — alert sent.':'. '),(s.alert_channels||[]).length?null:h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('settings')}},'Get these on your phone or by email'))}
+   if(al.length)fill(ui.alerts,'⚠ Needs you: '+al.map(a=>`${a.title} (since ${ago(a.since)})`).join(' · ')+((s.alert_channels||[]).length?' — alert sent.':'. '),(s.alert_channels||[]).length?null:h('a',{href:'#',onclick:e=>{e.preventDefault();openSettings('alerts')}},'Get these on your phone or by email'))}
   {const st=s.bookorbit_stuck||[];ui.stuck.style.display=st.length?'':'none';
    if(st.length)fill(ui.stuck,`BookOrbit isn't getting your progress to Hardcover: `+st.map(x=>`“${x.title}” (${x.bookorbit}% in BookOrbit, ${x.hardcover}% on Hardcover)`).join(', ')+`. BookOrbit says it synced, but it's writing to a Hardcover read that was deleted (a BookOrbit bug). `,h('a',{href:'https://github.com/ClarkLindsay/heliograph/wiki/BookOrbit#progress-stuck-on-hardcover',target:'_blank',rel:'noopener noreferrer'},'How to fix it'))}
   const nb=s.progress_back||0;ui.back.style.display=nb?'':'none';setText(ui.backText,nb?`↩ ${nb} book(s): Hardcover says your progress went backwards. It wasn't sent, so your services keep the further position until you confirm it.`:'');
@@ -421,7 +433,8 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
 /* Tools: occasional jobs, kept out of the way of everyday syncing. Each section mounts into toolMount. */
 let toolSub='health',toolMount=null;
 function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'margin-bottom:12px;gap:6px'}),body=h('div');
- const SECT=[['health','Health check','Compares what each service holds for your books with Hardcover, and puts right what you pick.'],
+ const SECT=[['import','Import library','Run once when you start: sends your whole Hardcover library to the services you pick. Preview first.'],
+             ['health','Health check','Compares what each service holds for your books with Hardcover, and puts right what you pick.'],
              ['cleanup','Hardcover cleanup','Run once after importing from Goodreads: start dates and editions in your Hardcover library.'],
              ['editions','Linked editions','Link every book on your services, and check each is linked to the right edition.'],
              ['bookorbit','BookOrbit','Only if you use BookOrbit: the right Hardcover book and edition for every BookOrbit book.'],
@@ -430,7 +443,7 @@ function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'mar
  nav.append(...SECT.map(([k,l])=>h('button',{class:'btn small'+(k===cur[0]?' pri':''),onclick:()=>{toolSub=k;setTab('tools')}},l)));
  fill(m,nav,h('p',{class:'small mut',style:'margin:-4px 0 10px'},cur[2]),body);toolMount=body;
  {const on=nav.querySelector('.pri');if(on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-16}
- ({health:healthTool,cleanup:hardcoverTab,editions:editionsTool,bookorbit:bookorbitTool,log:logTool})[cur[0]]()}
+ ({import:importTab,health:healthTool,cleanup:hardcoverTab,editions:editionsTool,bookorbit:bookorbitTool,log:logTool})[cur[0]]()}
 /* Health check: every linked book on each service next to Hardcover; you pick what gets put right. */
 function healthTool(){const m=toolMount||$('#main'),tok=tabToken;
  const k={msg:h('span',{class:'small'}),bar:h('i'),out:h('div'),list:h('div'),svc:h('span',{class:'row small',style:'gap:10px;flex-wrap:wrap'}),
@@ -727,7 +740,7 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   coversCard(tok));
  loop(async()=>{try{return await poll()}catch(e){note(d.out,e.message,'bad');return 8000}},tok)}
 
-function importTab(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
+function importTab(){const m=toolMount||$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
  const LBL={reading:'Reading',read:'Read',want:'Want to read',paused:'Paused',dnf:'Did not finish'};
  function build(s){
   const en=s.services.filter(x=>x.enabled);if(!imp.services)imp.services=new Set(en.map(x=>x.key));
@@ -946,6 +959,8 @@ function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;di
    h('div',{class:'small'},(g.reached?'🎉 ':'')+g.pace,h('span',{class:'mut'},` · ${g.percent}%`+(g.days_left&&!g.reached?` · ${g.days_left} day${g.days_left===1?'':'s'} left`:''))),
    h('div',{class:'small mut',style:'margin-top:4px'},'From your goal on Hardcover.'+(g.reached||g.days_left===0?'':' The line marks where an even pace would have you today.')))}).catch(()=>{});
  return box}
+/* Reading: your goal, statistics for any stretch of time, and your year in books. */
+function readingTab(){fill($('#main'),goalCard(),statsCard(),wrappedCard())}
 /* Reading statistics for any stretch of time. The idea of a stats screen you can narrow to a period is borrowed
    from CaptainCamin's HardcoverSync.koplugin for KOReader (its Stats screen has a month filter). */
 function statsCard(){const box=h('div',{class:'card',style:'margin-bottom:12px'}),body=h('div',{class:'small mut'},'Loading…');
@@ -1102,50 +1117,111 @@ function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-labe
  return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},'Appearance'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg),
   h('div',{class:'row',style:'margin-top:12px'},h('div',{class:'grow'},h('b',{},'Book covers'),h('div',{class:'small mut'},'On the Books tab and in Tools → BookOrbit.')),cov),
   h('div',{style:'margin-top:14px'},h('b',{},'App icon'),h('div',{class:'small mut'},'The logo in the header and the browser tab, saved with your account so all your devices match. A phone keeps the home-screen icon it had when you added Heliograph there: to change that, remove it and add it again.'),pick,logoOut))}
-async function settings(){const m=$('#main');m.replaceChildren(appearanceCard(),h('p',{class:'mut'},'Loading…'));
- try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));const res=h('div');const inputs=[];
-  const sec=s.sections.map(S=>h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('h3',{class:'grow'},S.label),
-    S.section==='hardcover'||['goodreads','storygraph','fable','pagebound','librarything','bookorbit','alerts'].includes(S.section)?h('button',{class:'btn small',onclick:async e=>{const o=e.target.parentNode.lastChild;o.textContent=(S.section==='alerts'?'Sending…':'Testing…')+' (save first if you changed something)';try{const r=await api('/api/test/'+S.section,{});o.textContent=(r.ok?'✓ ':'✗ ')+r.message}catch(x){o.textContent='✗ '+x.message}}},S.section==='alerts'?'Send a test alert':'Test login'):null,S.section==='alerts'?h('button',{class:'btn small',onclick:async e=>{const o=e.target.parentNode.lastChild;o.textContent='Sending… (save first if you changed something)';try{const r=await api('/api/test/digest',{});o.textContent=(r.ok?'✓ ':'✗ ')+r.message}catch(x){o.textContent='✗ '+x.message}}},'Send the digest now'):null,h('span',{class:'small mut'})),
-   S.fields.map(f=>{let inp;const name=S.section+'.'+f.key;
-     if(f.kind==='bool')inp=h('input',{type:'checkbox',checked:!!f.value,disabled:f.locked});
-     else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},o)));
-     else if(f.kind==='int')inp=h('input',{type:'number',min:0,value:f.value,disabled:f.locked});
-     else if(f.kind==='secret')inp=h('input',{type:'password',autocomplete:'new-password',placeholder:f.set?'•••••• (saved — leave blank to keep)':'not set',disabled:f.locked});
-     else inp=h('input',{type:'text',value:f.value||f.auto||'',disabled:f.locked});
-     let autoTag=null;if(f.auto&&!f.value){autoTag=h('span',{class:'small mut'},'automatic');inp.addEventListener('input',()=>{autoTag.textContent=inp.value===f.auto||!inp.value?'automatic':'your own link'})}
-     inputs.push({S:S.section,f,inp});
-     return h('div',{class:'field'},h('label',{},f.label),h('div',{class:'row'},inp,autoTag,f.kind==='secret'&&f.set&&!f.locked?h('button',{class:'btn small danger',onclick:()=>{inp.value='__clear__';inp.type='text'}},'Clear'):null,f.locked?h('span',{class:'small mut'},'set by environment variable'):null))})));
-  {const bi=s.sections.findIndex(S=>S.section==='bookorbit');     // an optional integration: last, and folded away until it's set up
-   if(bi>=0){const card=sec.splice(bi,1)[0],url=(s.sections[bi].fields.find(f=>f.key==='url')||{}).value;
-    if(!url){const d=h('details',{class:'card',style:'margin-bottom:12px'},h('summary',{style:'cursor:pointer'},h('b',{},'BookOrbit'),h('span',{class:'small mut'},' · optional: only if you use BookOrbit')));
-     d.append(...[...card.childNodes].slice(1));sec.push(d)}else sec.push(card)}}
-  if(savedMsg){note(res,savedMsg.t,savedMsg.c);savedMsg=null}
-  fill(m,appearanceCard(),stt.secrets?h('div',{class:'msg small '+(stt.secrets.encrypted?'good':'warn')},stt.secrets.encrypted?'Secrets are stored encrypted in config.json.':'Secrets saved here are stored unencrypted in config.json — '+(stt.secrets.detail||'no key configured')+'. See README → Protecting secrets.'):null,h('p',{class:'mut small'},'Changes apply on the next sync cycle. A newly enabled service first records your current library (nothing is pushed) unless “First run” is set to import_all. Secrets are never shown here.'),...sec,
-   h('div',{class:'row'},h('button',{class:'btn pri',onclick:async()=>{const body={};for(const{S,f,inp}of inputs){if(f.locked)continue;let v=f.kind==='bool'?inp.checked:inp.value;if(f.auto&&!f.value&&v===f.auto)v='';body[S]=body[S]||{};body[S][f.key]=v}
-     try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):'No changes.'+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings')),res)
-  const mt=h('div',{class:'small'}),showM=s=>{const n=Object.keys(s.adjusted).length;setText(mt,s.learned_from?`Learned from ${s.learned_from} edition(s) you picked by hand; ${n} of its weights have moved from the defaults.`:'Using its built-in judgement; it hasn’t learned from your picks yet.')};
-  put(m,h('div',{class:'card',style:'margin-top:16px'},h('h3',{},'Smart matching'),
-   h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
-   h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned'))));
-  api('/api/matching').then(showM).catch(()=>{});
-  {const ab=h('div',{class:'small mut'},'Loading…');put(m,h('div',{class:'card',style:'margin-top:16px'},h('h3',{},'About'),ab));
+/* Settings, in sections you pick (the buttons along the top), so nobody has to scroll past what they don't use.
+   Every field is built once: switching section only hides the others, so unsaved changes survive it, and one
+   Save sends them all. Options most people never touch fold away under "More options". */
+let settingsSec=null;
+/* "Sync reviews: your review goes to ..." -> ["Sync reviews", "Your review goes to ..."]: a short name, the rest as a hint. */
+function splitLabel(l){const at=[l.indexOf(': '),l.indexOf(' (')].filter(i=>i>=6);if(!at.length)return [l,null];
+ const i=Math.min(...at),rest=l[i]===':'?l.slice(i+2):l.slice(i+1);return [l.slice(0,i),rest.charAt(0).toUpperCase()+rest.slice(1)]}
+function openSettings(sec){settingsSec=sec;setTab('settings');scrollTo(0,0)}
+const SERVICES=['goodreads','storygraph','fable','pagebound','librarything'];
+const MORE={hardcover:['home_url'],goodreads:['cookie_refresh_account','favorites_shelf','user_agent','request_delay_seconds','waf_cooldown_minutes','home_url'],
+ storygraph:['home_url'],fable:['home_url'],pagebound:['home_url'],librarything:['session_cookie','read_collection_id','user_agent','home_url'],
+ bookorbit:['web_url'],alerts:['after_minutes','failing_books'],
+ common:['poll_interval_minutes','min_update_interval_seconds','progress_mode','progress_step_percent','progress_step_pages','initial_sync','verbose_logging']};
+const SYNC_GROUPS=[['What to sync',['sync_want_to_read','sync_paused_dnf','sync_ratings','read_wait_minutes','sync_reviews','overwrite_reviews','sync_owned','sync_favorites','remove_from_services']],
+ ['Finding your books on each service',['link_by_isbn','link_by_title','preferred_language','avoid_audiobooks']]];
+const SMTP=['smtp_host','smtp_port','smtp_security','smtp_user','smtp_password','smtp_from'];
+async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading…'));
+ try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));
+  const res=h('div'),inputs=[],bySec={};s.sections.forEach(S=>bySec[S.section]=S);
+  const dirty=h('span',{class:'small mut'});const touched=()=>setText(dirty,'Unsaved changes');
+  const field=(S,f)=>{let inp;
+   if(f.kind==='bool')inp=h('input',{type:'checkbox',checked:!!f.value,disabled:f.locked});
+   else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},o)));
+   else if(f.kind==='int')inp=h('input',{type:'number',min:0,value:f.value,disabled:f.locked});
+   else if(f.kind==='secret')inp=h('input',{type:'password',autocomplete:'new-password',placeholder:f.set?'•••••• (saved — leave blank to keep)':'not set',disabled:f.locked});
+   else inp=h('input',{type:'text',value:f.value||f.auto||'',disabled:f.locked});
+   inp.addEventListener('input',touched);inp.addEventListener('change',touched);
+   let autoTag=null;if(f.auto&&!f.value){autoTag=h('span',{class:'small mut'},'automatic');inp.addEventListener('input',()=>{autoTag.textContent=inp.value===f.auto||!inp.value?'automatic':'your own link'})}
+   inputs.push({S:S.section,f,inp});
+   const [name,hint]=splitLabel(f.label);inp.setAttribute('aria-label',name);
+   const lock=f.locked?h('span',{class:'small mut'},'set by environment variable'):null;
+   if(f.kind==='bool')return h('label',{class:'field check'},inp,h('span',{},name,hint?h('span',{class:'small mut hint'},hint):null,lock));
+   return h('div',{class:'field'},h('label',{},name),h('div',{},h('div',{class:'row'},inp,autoTag,f.kind==='secret'&&f.set&&!f.locked?h('button',{class:'btn small danger',onclick:()=>{inp.value='__clear__';inp.type='text';touched()}},'Clear'):null,lock),
+    hint?h('div',{class:'small mut hint'},hint):null))};
+  const pick=(S,keys)=>keys.map(k=>S.fields.find(f=>f.key===k)).filter(Boolean);
+  const more=(S,keys,title)=>{const fs=pick(S,keys);return fs.length?h('details',{class:'more',style:'margin-top:8px'},h('summary',{class:'small',style:'cursor:pointer;display:block;text-align:left'},title||'More options'),fs.map(f=>field(S,f))):null};
+  const plain=(S,skip)=>S.fields.filter(f=>!(MORE[S.section]||[]).includes(f.key)&&!(skip||[]).includes(f.key)).map(f=>field(S,f));
+  const tester=(sec,label,path)=>{const o=h('span',{class:'small mut'});return [h('button',{class:'btn small',type:'button',onclick:async e=>{e.preventDefault();e.stopPropagation();o.textContent=(sec==='alerts'?'Sending…':'Testing…')+' (save first if you changed something)';try{const r=await api('/api/test/'+(path||sec),{});o.textContent=(r.ok?'✓ ':'✗ ')+r.message}catch(x){o.textContent='✗ '+x.message}}},label),o]};
+  const card=(...kids)=>h('div',{class:'card',style:'margin-bottom:12px'},...kids);
+  const intro=t=>h('p',{class:'small mut',style:'margin:0 0 10px'},t);
+  const views={};
+  if(bySec.hardcover){const S=bySec.hardcover;views.hardcover=[intro('Hardcover is where your reading lives: Heliograph reads your library there and sends every change on to your services.'),
+   card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Hardcover'),...tester('hardcover','Test login')),
+    h('p',{class:'small mut'},'Your API token is on Hardcover under Settings → Hardcover API (hardcover.app/account/api). Paste it without the word “Bearer”.'),plain(S),more(S,MORE.hardcover))]}
+  {const svc=SERVICES.filter(k=>bySec[k]).map(k=>{const S=bySec[k],en=S.fields.find(f=>f.key==='enabled');
+    const pill=h('span',{class:'small',style:'padding:2px 9px;border-radius:999px;border:1px solid var(--line)'},en&&en.value?'On':'Off');
+    const d=h('details',{class:'card',style:'margin-bottom:10px',open:!!(en&&en.value)},
+     h('summary',{class:'row',style:'cursor:pointer;list-style:none'},h('b',{class:'grow'},S.label),pill,...tester(k,'Test login')),
+     h('div',{style:'margin-top:8px'},plain(S),more(S,MORE[k])));
+    const box=inputs.find(x=>x.S===k&&x.f.key==='enabled');if(box)box.inp.addEventListener('change',()=>{pill.textContent=box.inp.checked?'On':'Off'});
+    return d});
+   views.services=[intro('Turn on the services you want your Hardcover reading copied to. A service you turn on first records your current library and sends nothing until something changes (unless “First run” under Sync → More options says import_all). Changes apply on the next sync.'),...svc]}
+  if(bySec.common){const S=bySec.common,mt=h('div',{class:'small'});
+   const showM=r=>{const n=Object.keys(r.adjusted).length;setText(mt,r.learned_from?`Learned from ${r.learned_from} edition(s) you picked by hand; ${n} of its weights have moved from the defaults.`:'Using its built-in judgement; it hasn’t learned from your picks yet.')};
+   api('/api/matching').then(showM).catch(()=>{});
+   views.sync=[intro('How Heliograph syncs. The defaults suit most people.'),
+    ...SYNC_GROUPS.map(([t,keys])=>card(h('h3',{style:'margin-top:0'},t),pick(S,keys).map(f=>field(S,f)))),
+    card(h('h3',{style:'margin-top:0'},'Timing and progress'),h('p',{class:'small mut',style:'margin:0'},'How often Heliograph checks Hardcover, and how progress is sent.'),more(S,MORE.common,'Show these options')),
+    card(h('h3',{style:'margin-top:0'},'Smart matching'),
+     h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
+     h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned')))]}
+  if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'email_to','weekly_digest','digest_day'];
+   views.alerts=[intro('Hear when something needs you (a login failing, books that keep failing, syncing stopped): one message when a problem has lasted a while, one when it’s fixed. Set up any of these, save, then send a test.'),
+    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Where alerts go'),...tester('alerts','Send a test alert')),plain(S,skip),
+     h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to']).map(f=>field(S,f)),more(S,SMTP,'Email server (SMTP)'),more(S,MORE.alerts)),
+    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Weekly digest'),...tester('alerts','Send the digest now','digest')),
+     pick(S,['weekly_digest','digest_day']).map(f=>field(S,f)))]}
+  if(bySec.bookorbit){const S=bySec.bookorbit;
+   views.bookorbit=[intro('Only if you use BookOrbit, the self-hosted library: Heliograph keeps it and Hardcover in step. Leave it blank otherwise.'),
+    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'BookOrbit'),...tester('bookorbit','Test login')),plain(S),more(S,MORE.bookorbit))]}
+  views.appearance=[appearanceCard()];
+  {const ab=h('div',{class:'small mut'},'Loading…');
    const row=(name,v,latest,url,extra,newer)=>h('div',{class:'row',style:'gap:8px;margin:4px 0'},h('b',{style:'min-width:13em'},name),
      h('span',{},v?'v'+v:'version not reported'),
      latest?h('span',{class:'small '+(newer?'':'mut')},newer?'· v'+latest+' is out':v?'· up to date':'· latest is v'+latest):null,
      extra?h('span',{class:'small mut'},extra):null,h('span',{class:'grow'}),h('a',{href:url,target:'_blank',rel:'noopener',class:'small'},'GitHub'));
    api('/api/about').then(a=>{const r=a.refresher;fill(ab,row('Heliograph',a.heliograph.version,a.heliograph.latest,a.heliograph.url,null,a.heliograph.newer),
-     r?row('Goodreads cookie refresher',r.version,r.latest,r.url,r.problem?'· '+r.problem:(!r.version?'(it doesn’t report its version)':null),r.newer):null)}).catch(e=>setText(ab,e.message))}
- }catch(e){m.replaceChildren(appearanceCard(),h('div',{class:'msg bad'},e.message))}}
+     r?row('Goodreads cookie refresher',r.version,r.latest,r.url,r.problem?'· '+r.problem:(!r.version?'(it doesn’t report its version)':null),r.newer):null)}).catch(e=>setText(ab,e.message));
+   views.about=[card(h('h3',{style:'margin-top:0'},'About'),ab),
+    stt.secrets?card(h('h3',{style:'margin-top:0'},'Your secrets'),h('div',{class:'small'},stt.secrets.encrypted?'Passwords, tokens and cookies are stored encrypted in config.json, and are never shown here.':'Passwords, tokens and cookies are stored unencrypted in config.json — '+(stt.secrets.detail||'no key configured')+'. See README → Protecting secrets.')):null]}
+  const NAV=[['hardcover','Hardcover'],['services','Services'],['sync','Sync'],['alerts','Alerts'],['bookorbit','BookOrbit'],['appearance','Appearance'],['about','About']].filter(([k])=>views[k]);
+  const panes={};NAV.forEach(([k])=>panes[k]=h('div',{style:'display:none'},...views[k].filter(Boolean)));
+  if(!settingsSec||!panes[settingsSec])settingsSec=stt.hardcover_token===false?'hardcover':'services';
+  const nav=h('div',{class:'row pills',style:'margin-bottom:12px;gap:6px'});
+  const show=k=>{settingsSec=k;NAV.forEach(([x])=>panes[x].style.display=x===k?'':'none');[...nav.children].forEach(b=>b.classList.toggle('pri',b.dataset.k===k));
+   saveBar.style.display=['appearance','about'].includes(k)?'none':''};
+  nav.append(...NAV.map(([k,l])=>{const b=h('button',{class:'btn small',type:'button',onclick:()=>show(k)},l);b.dataset.k=k;return b}));
+  const saveBar=h('div',{class:'savebar row'},h('button',{class:'btn pri',onclick:async()=>{const body={};for(const{S,f,inp}of inputs){if(f.locked)continue;let v=f.kind==='bool'?inp.checked:inp.value;if(f.auto&&!f.value&&v===f.auto)v='';body[S]=body[S]||{};body[S][f.key]=v}
+     try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):'No changes.'+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings'),dirty,h('span',{class:'grow'}),res);
+  if(savedMsg){note(res,savedMsg.t,savedMsg.c);savedMsg=null}
+  const warn=stt.secrets&&!stt.secrets.encrypted?h('div',{class:'msg warn small'},'Secrets are stored unencrypted. ',h('a',{href:'#',onclick:e=>{e.preventDefault();show('about')}},'Why, and how to fix it')):null;
+  fill(m,warn,nav,...NAV.map(([k])=>panes[k]),saveBar);show(settingsSec);
+  {const on=nav.querySelector('.pri');if(on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-16}
+ }catch(e){fill(m,appearanceCard(),h('div',{class:'msg bad'},e.message))}}
 const IC={home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  books:'<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
  import:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
  tools:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
  settings:'<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+ chart:'<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
  account:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'};
 function svgI(n,px){const s=h('span',{class:'i','aria-hidden':'true'});s.innerHTML=`<svg viewBox="0 0 24 24" width="${px||22}" height="${px||22}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]||IC.home}</svg>`;return s}
-const MTABS=[['dash','Home','home'],['books','Books','books'],['import','Import','import'],['tools','Tools','tools'],['settings','Settings','settings']];
-const TITLES={dash:'Dashboard',books:'Books',import:'Import',tools:'Tools',settings:'Settings'};
+const MTABS=[['dash','Home','home'],['books','Books','books'],['reading','Reading','chart'],['tools','Tools','tools'],['settings','Settings','settings']];
+const TITLES={dash:'Home',books:'Books',reading:'Reading',tools:'Tools',settings:'Settings'};
 function greeting(){const hr=new Date().getHours();return (hr<5?'Good evening':hr<12?'Good morning':hr<18?'Good afternoon':'Good evening')+(me.user?', '+me.user:'')}
 function drawMobile(t){const cur=MTABS.find(x=>x[0]===t);
  fill($('#tbfull'),MTABS.map(([k,l,i])=>h('button',{type:'button',class:'tb'+(k===t?' on':''),'aria-current':k===t?'page':false,onclick:()=>{setTab(k);scrollTo(0,0)}},svgI(i),h('span',{},l))));

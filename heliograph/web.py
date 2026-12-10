@@ -386,6 +386,7 @@ class Api:
                              "home": p.home_url()})
         st = dict(self.e.status)
         st["hardcover_home"] = self.hardcover_home()
+        st["hardcover_token"] = bool((self.cfg["hardcover"].get("token") or "").strip())
         st.update(books=self.e.state.book_count(), services=services, now=time.time(),
                   progress_back=len(self.e.held_back()),
                   bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],

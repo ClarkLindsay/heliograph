@@ -172,7 +172,7 @@ your reading data.
 6. **Open the web UI** at <http://localhost:8080> (or your chosen port) and **create your account**. The first account
    is the admin ([Accounts and sign-in](#accounts-and-sign-in)). Then go to **Settings**, paste your
    **Hardcover API token**, enable the services you use and fill in their credentials
-   ([how to get them](#getting-credentials-for-each-service)). Use **Test** next to each service on the Dashboard.
+   ([how to get them](#getting-credentials-for-each-service)). Use **Test login** next to each service in **Settings → Services**.
 
    You can set everything as `HELIOGRAPH__<section>__<key>` environment variables in `docker-compose.yml` instead. Those
    win over the web UI settings and show as locked there.
@@ -253,7 +253,7 @@ Every service starts **off**. Nothing is sent anywhere until you turn a service 
 
 Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
 
-- **Dashboard:** last cycle result, next run, **Sync now**, the books you're **currently reading** (cover and
+- **Home:** a short **Getting started** list until Hardcover and a service are set up; last cycle result, next run, **Sync now**, the books you're **currently reading** (cover and
   progress; click one to open it), a login test for each service, and linked / no-match / error counts.
 - **Books:** every Hardcover book with its cover, status, progress and a chip per service (linked, recorded, no match, error,
   skipped). Click a book to fix a service:
@@ -269,19 +269,19 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
   your shelves and the rest of this book's series. **Want to read** adds one to your Hardcover Want to Read. (The
   idea comes from CaptainCamin's [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin)
   for KOReader.)
-- **Next in your series** (Dashboard): for each series you've finished a book of, the next book that's out and
+- **Next in your series** (Home): for each series you've finished a book of, the next book that's out and
   isn't on any of your Hardcover shelves (reading book 6 of a series suggests book 7), with books not out yet listed
   as coming. **Want to read** adds it to your Hardcover Want to Read (it then syncs to your services like any other
   book); **Hide series** stops suggesting a series. It's worked out at most every 6 hours (**Check again** to redo it).
-- **Reading stats** (Account page): books, pages, hours listened, average rating, days a book, most-read authors
+- **Reading stats** (Reading tab): books, pages, hours listened, average rating, days a book, most-read authors
   and genres, and books finished by month (or by year over longer stretches), for the last 30 days, 12 months, this
   year, last year, all time or your own dates. From your finished reads on Hardcover. (The idea of a stats screen you
   can narrow to a period comes from CaptainCamin's
   [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin).)
-- **Reading goal** (Account page): your Hardcover reading goal for this year, how far along you are, and whether
+- **Reading goal** (Reading tab): your Hardcover reading goal for this year, how far along you are, and whether
   you're ahead of or behind an even pace (with what it takes to finish). Set the goal itself on Hardcover.
-- **Your year in books** (pops up once each December; kept on the Account page afterwards): a Wrapped-style story of the year's finished books, with a picture to share. Open the year so
-  far any time with **<year> so far** on the Account page. It compares the year with the one before: for a year still
+- **Your year in books** (pops up once each December; kept on the Reading tab afterwards): a Wrapped-style story of the year's finished books, with a picture to share. Open the year so
+  far any time with **<year> so far** on the Reading tab. It compares the year with the one before: for a year still
   going on, with last year up to the same date.
 - **Share card** (top of a book): downloads a 1080×1920 picture for an Instagram Story with the cover, your stars, the dates and the start of your review (not one marked as having spoilers). On a phone it opens in the page with *Save / Share* (Save Image → Photos).
 - **Hardcover ↗** (top of a book, 0.6.0+): opens the book on Hardcover at the edition your library uses.
@@ -498,7 +498,7 @@ its container.
 **Several people (multi-account refresher).** The refresher can keep several Goodreads logins: set
 `ACCOUNTS=default,sam,alex` in its `.env`, then log each one in to Goodreads in its own Chrome window on the noVNC page.
 The window titles show `[ShelfSync: <name>]`; switch with Alt+Tab.
-- **Your own refresher:** set **Cookie refresher account** (Settings → Goodreads) to your name from that list. Leave it
+- **Your own refresher:** set **Cookie refresher account** (Settings → Services → Goodreads → More options) to your name from that list. Leave it
   blank for `default`. Heliograph then uses `/accounts/<name>/cookie` and `/accounts/<name>/refresh`.
 - **Sharing the admin's refresher:** users with no refresher of their own get cookies from the admin's. The admin gives
   each of them their account name in **Users → Refresher account**. Each user gets a different one, never the admin's.
@@ -528,7 +528,7 @@ Heliograph can tell you when something needs you: a service's login failing (e.g
 that keep failing, BookOrbit progress not reaching Hardcover, or syncing stopped altogether. It sends one message when
 a problem has lasted 15 minutes (so a blip never alerts) and one when it's fixed, by **ntfy** (a notification on your
 phone), **email** or a **webhook** (Slack, Discord and others). Set it up in **Settings → Alerts**, then press **Send a
-test alert**. The Dashboard also lists current problems under **⚠ Needs you**. Details and email settings for common
+test alert**. Home also lists current problems under **⚠ Needs you**. Details and email settings for common
 providers: [wiki → Alerts](https://github.com/ClarkLindsay/heliograph/wiki/Alerts).
 
 **Weekly digest:** turn on **Weekly digest** in the same section and pick a day. After 6 pm that day, the same
@@ -570,7 +570,7 @@ Hardcover sync: when you read a book in BookOrbit, it sends your status, progres
 there Heliograph sends them on to your other services. For that to land on the right book, each BookOrbit book needs
 the right Hardcover book and edition. **Tools → BookOrbit** (0.6.0+) does that.
 
-**Setup:** in **Settings → BookOrbit** (folded away until you open it), set:
+**Setup:** in **Settings → BookOrbit**, set:
 - **BookOrbit URL:** how Heliograph reaches it. From Docker that's usually `http://host.docker.internal:3000`.
 - **API key:** BookOrbit → Settings → API keys. It's stored encrypted, like every other secret.
 - **BookOrbit address in your browser:** where you open BookOrbit (for example `https://bookorbit.example.com`), so
@@ -656,7 +656,7 @@ that off in BookOrbit.
 - **Progress that goes backwards (0.6.4+)** isn't sent until you confirm it. If Hardcover says you're further back in
   a book you're still reading (by at least your progress step), for instance because an app reset its position:
   - the services keep the further position, and the book's status and rating still sync as usual;
-  - the Dashboard shows a banner, the Books filter has **↩ Progress went back**, and the book itself asks: **Yes, send
+  - Home shows a banner, the Books filter has **↩ Progress went back**, and the book itself asks: **Yes, send
     it** or **No, keep my services' progress**. Keeping holds until Hardcover's progress changes again.
   - Starting a re-read (Read back to Currently Reading) isn't counted as going back.
   - Switching between the audiobook and the ebook compares percentages, so a format change isn't mistaken for a jump.
@@ -693,10 +693,10 @@ that off in BookOrbit.
     - A service title that only adds a subtitle (*"Green"* vs *"Green: The Beginning and the End"*) links on its own
       when the ISBN or page count agrees; otherwise it becomes a suggestion.
     - Unconfident matches are never guessed. The best near miss is shown as a **suggestion** with how sure it is and
-      why, on the book and in the Import tab's *Not matched* list, with a one-click **Use this**. Matching is retried
+      why, on the book and in Tools → Import's *Not matched* list, with a one-click **Use this**. Matching is retried
       every 6 hours.
     - **Find edition…** shows its verdict on every result. The editions you pick there teach it what you prefer: a
-      small model (a handful of weights, kept close to its defaults) is stored per account. **Settings → Smart
+      small model (a handful of weights, kept close to its defaults) is stored per account. **Settings → Sync → Smart
       matching** shows what it has learned and can reset it.
   - **Editions:** StoryGraph, Goodreads and Fable say which language and format each edition is. Heliograph only links
     editions in your **Preferred edition language** (default English; blank = any). The format follows your Hardcover
@@ -717,7 +717,7 @@ that off in BookOrbit.
 
   Safety:
   - An entry another book in your library still uses is never removed.
-  - More than 5 books gone at once are held for you to confirm on the Import tab.
+  - More than 5 books gone at once are held for you to confirm in Tools → Import.
   - An empty library from Hardcover is never treated as "everything removed".
 - **Progress:** audiobooks you track by time in Hardcover are sent as a percentage (0.4.2+); everything else follows
   the progress mode setting.
