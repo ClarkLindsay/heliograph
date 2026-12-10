@@ -14,6 +14,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   badge and **Test login**. Options most people never change are under **More options**. Long labels are now a
   short name with a hint below. One **Save settings** bar stays in view and saves every section, and it tells you
   when you have unsaved changes.
+- **Email alerts: pick your provider.** Settings → Alerts has an **Email provider** list (Gmail, Outlook.com,
+  Microsoft 365, iCloud, Yahoo, Fastmail, Proton, Zoho) that fills in the server, port and security and says what
+  password that provider needs. **Other** lets you type them yourself.
 
 ### Added
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook

@@ -1133,6 +1133,16 @@ const MORE={hardcover:['home_url'],goodreads:['cookie_refresh_account','favorite
 const SYNC_GROUPS=[['What to sync',['sync_want_to_read','sync_paused_dnf','sync_ratings','read_wait_minutes','sync_reviews','overwrite_reviews','sync_owned','sync_favorites','remove_from_services']],
  ['Finding your books on each service',['link_by_isbn','link_by_title','preferred_language','avoid_audiobooks']]];
 const SMTP=['smtp_host','smtp_port','smtp_security','smtp_user','smtp_password','smtp_from'];
+/* Common mail providers: [key, name, server, port, security, what to know]. Picking one fills the first three. */
+const SMTP_PRESETS=[
+ ['gmail','Gmail','smtp.gmail.com',587,'starttls','Needs an app password, not your Gmail password: turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords.'],
+ ['outlook','Outlook.com / Hotmail','smtp-mail.outlook.com',587,'starttls','Username is your full address. Microsoft may refuse password sign-in for sending mail; if the test says authentication failed, try another provider.'],
+ ['office365','Microsoft 365 (work or school)','smtp.office365.com',587,'starttls','Your admin has to allow SMTP sign-in (SMTP AUTH) for your mailbox.'],
+ ['icloud','iCloud Mail','smtp.mail.me.com',587,'starttls','Needs an app-specific password from account.apple.com → Sign-In and Security. Username is your full iCloud address.'],
+ ['yahoo','Yahoo Mail','smtp.mail.yahoo.com',465,'ssl','Needs an app password: Yahoo Account security → Generate app password.'],
+ ['fastmail','Fastmail','smtp.fastmail.com',465,'ssl','Needs an app password: Settings → Privacy & Security → Manage app passwords.'],
+ ['proton','Proton Mail','smtp.protonmail.ch',587,'starttls','Needs a paid plan and an SMTP token (Settings → IMAP/SMTP → SMTP tokens). Username is the address the token is for.'],
+ ['zoho','Zoho Mail','smtp.zoho.com',465,'ssl','Use an app-specific password if two-factor sign-in is on. Accounts in the EU or India use smtp.zoho.eu or smtp.zoho.in: pick Other.']];
 async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading…'));
  try{const s=await api('/api/settings');const stt=await api('/api/status').catch(()=>({}));
   const res=h('div'),inputs=[],bySec={};s.sections.forEach(S=>bySec[S.section]=S);
@@ -1156,6 +1166,23 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
   const plain=(S,skip)=>S.fields.filter(f=>!(MORE[S.section]||[]).includes(f.key)&&!(skip||[]).includes(f.key)).map(f=>field(S,f));
   const tester=(sec,label,path)=>{const o=h('span',{class:'small mut'});return [h('button',{class:'btn small',type:'button',onclick:async e=>{e.preventDefault();e.stopPropagation();o.textContent=(sec==='alerts'?'Sending…':'Testing…')+' (save first if you changed something)';try{const r=await api('/api/test/'+(path||sec),{});o.textContent=(r.ok?'✓ ':'✗ ')+r.message}catch(x){o.textContent='✗ '+x.message}}},label),o]};
   const card=(...kids)=>h('div',{class:'card',style:'margin-bottom:12px'},...kids);
+  /* The email server: pick your provider and its server, port and security fill themselves in (hidden, since they're
+     right); "Other" shows them to type. Username and password appear once a provider is chosen. */
+  const smtpBox=S=>{const els={};pick(S,SMTP).forEach(f=>els[f.key]=field(S,f));
+   const inp=k=>(inputs.find(x=>x.S===S.section&&x.f.key===k)||{}).inp;
+   const sel=h('select',{'aria-label':'Email provider'},h('option',{value:''},'Choose your email provider…'),
+     ...SMTP_PRESETS.map(p=>h('option',{value:p[0]},p[1])),h('option',{value:'other'},'Other (type the server yourself)'));
+   const tip=h('div',{class:'small mut hint'});
+   const host=(inp('smtp_host')?.value||'').trim().toLowerCase(),port=+(inp('smtp_port')?.value||0),sec=inp('smtp_security')?.value;
+   const known=SMTP_PRESETS.find(p=>p[2]===host&&p[3]===port&&p[4]===sec);
+   sel.value=known?known[0]:host?'other':'';
+   const show=fillIn=>{const p=SMTP_PRESETS.find(x=>x[0]===sel.value),manual=sel.value==='other';
+    if(p&&fillIn){[['smtp_host',p[2]],['smtp_port',p[3]],['smtp_security',p[4]]].forEach(([k,v])=>{const i=inp(k);if(i&&!i.disabled)i.value=v});touched()}
+    ['smtp_host','smtp_port','smtp_security'].forEach(k=>{if(els[k])els[k].style.display=manual?'':'none'});
+    ['smtp_user','smtp_password','smtp_from'].forEach(k=>{if(els[k])els[k].style.display=sel.value?'':'none'});
+    setText(tip,p?p[5]:manual?'Your provider’s help pages list its SMTP server, port and security, usually under “SMTP settings” or “use another mail app”.':'')};
+   sel.addEventListener('change',()=>show(true));show(false);
+   return h('div',{},h('div',{class:'field'},h('label',{},'Email provider'),h('div',{},sel,tip)),...SMTP.map(k=>els[k]).filter(Boolean))};
   const intro=t=>h('p',{class:'small mut',style:'margin:0 0 10px'},t);
   const views={};
   if(bySec.hardcover){const S=bySec.hardcover;views.hardcover=[intro('Hardcover is where your reading lives: Heliograph reads your library there and sends every change on to your services.'),
@@ -1181,7 +1208,7 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
   if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'email_to','weekly_digest','digest_day'];
    views.alerts=[intro('Hear when something needs you (a login failing, books that keep failing, syncing stopped): one message when a problem has lasted a while, one when it’s fixed. Set up any of these, save, then send a test.'),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Where alerts go'),...tester('alerts','Send a test alert')),plain(S,skip),
-     h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to']).map(f=>field(S,f)),more(S,SMTP,'Email server (SMTP)'),more(S,MORE.alerts)),
+     h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to']).map(f=>field(S,f)),smtpBox(S),more(S,MORE.alerts)),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Weekly digest'),...tester('alerts','Send the digest now','digest')),
      pick(S,['weekly_digest','digest_day']).map(f=>field(S,f)))]}
   if(bySec.bookorbit){const S=bySec.bookorbit;
