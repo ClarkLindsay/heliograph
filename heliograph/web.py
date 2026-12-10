@@ -8,6 +8,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
+from . import alerts
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -225,7 +226,22 @@ SPEC = {
          "choice:off,want,all"),
         ("initial_sync", "First run for a newly enabled service", "choice:baseline,import_all"),
         ("verbose_logging", "Verbose logging", "bool")]),
+    "alerts": ("Alerts", [
+        ("ntfy_url", "ntfy topic URL, for phone notifications (e.g. https://ntfy.sh/a-topic-only-you-know)", "str"),
+        ("ntfy_token", "ntfy access token (only if your topic needs one)", "secret"),
+        ("webhook_url", "Webhook URL (Slack, Discord or anything that takes JSON)", "secret"),
+        ("email_to", "Email alerts to", "str"),
+        ("smtp_host", "SMTP server", "str"),
+        ("smtp_port", "SMTP port", "int"),
+        ("smtp_security", "SMTP security", "choice:starttls,ssl,none"),
+        ("smtp_user", "SMTP username", "str"),
+        ("smtp_password", "SMTP password", "secret"),
+        ("smtp_from", "Send from (blank: the SMTP username)", "str"),
+        ("after_minutes", "Alert once a problem has lasted this many minutes", "int"),
+        ("failing_books", "Alert when books keep failing on a service (not only when a login fails)", "bool")]),
 }
+ZERO_OK = {"read_collection_id", "min_update_interval_seconds", "request_delay_seconds", "read_wait_minutes",
+           "waf_cooldown_minutes", "after_minutes"}            # number settings where 0 makes sense
 CREDENTIAL_KEYS = {"email", "password", "username"}      # changing these invalidates stored login tokens
 TOKEN_KEYS = ("id_token", "refresh_token", "token_expires_at", "api_token", "user_id")
 
@@ -369,6 +385,9 @@ class Api:
         st.update(books=self.e.state.book_count(), services=services, now=time.time(),
                   progress_back=len(self.e.held_back()),
                   bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],
+                  alerts=[a for a in alerts.active(self.e)
+                          if time.time() - (a["since"] or 0) >= 60 * int(self.cfg["alerts"]["after_minutes"] or 0)],
+                  alert_channels=alerts.channels(self.cfg["alerts"]),
                   poll_minutes=self.cfg["common"]["poll_interval_minutes"], job=self.import_status(),
                   secrets={"encrypted": self.cfg.encryption_enabled, "plaintext": self.cfg._plaintext_on_disk,
                          "detail": self.cfg.crypto.describe()})
@@ -494,12 +513,25 @@ class Api:
         self.e.cancel_import()
         return self.import_status()
 
+    def test_alert(self):
+        cfg = self.cfg["alerts"]
+        if not alerts.channels(cfg):
+            return {"ok": False, "message": "Nothing set up yet: fill in an ntfy URL, a webhook or an email "
+                                            "address (with an SMTP server), save, then test"}
+        res = alerts.send(cfg, "Test alert", "Heliograph alerts work. You'll hear from it here when something "
+                                              "needs you, and again when it's fixed.")
+        ok = [k for k, v in res.items() if v is None]
+        bad = [f"{k}: {v}" for k, v in res.items() if v]
+        return {"ok": not bad, "message": "; ".join(([f"sent by {', '.join(ok)}"] if ok else []) + bad)}
+
     def test(self, key):
         try:
             if key == "hardcover":
                 from .hardcover import HardcoverClient
                 HardcoverClient(self.cfg["hardcover"]["token"]).user_id
                 return {"ok": True, "message": "Hardcover token OK"}
+            if key == "alerts":
+                return self.test_alert()
             if key == "bookorbit":
                 me = self.e.bookorbit().me() or {}
                 return {"ok": True, "message": f"BookOrbit OK: signed in as {me.get('username') or '?'}"}
@@ -509,6 +541,7 @@ class Api:
             with self.e.busy(key, why="a connection test"):
                 msg = p.check_auth()
             self.e.refresh_profile_links(keys=[key], force=True)   # signed in: the icon can link to your profile now
+            alerts.note_auth(self.e.state, key, None)
             return {"ok": True, "message": msg}
         except Busy as e:
             raise ApiError(409, str(e))
@@ -603,10 +636,7 @@ class Api:
                     except (TypeError, ValueError):
                         field_label = SPEC[sec][1][[k for k, _, _ in SPEC[sec][1]].index(key)][1]
                         raise ApiError(400, f"{field_label} must be a number")
-                    if val < (0
-                              if key in ("read_collection_id", "min_update_interval_seconds", "request_delay_seconds",
-                                         "read_wait_minutes",
-                                           "waf_cooldown_minutes") else 1):
+                    if val < (0 if key in ZERO_OK else 1):
                         raise ApiError(400, f"{key} is out of range")
                 elif kind.startswith("choice:"):
                     if val not in kind[7:].split(","):

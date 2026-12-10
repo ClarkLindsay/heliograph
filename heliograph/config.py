@@ -49,6 +49,16 @@ DEFAULTS = {
         "reviews_to_hardcover": False,   # BookOrbit Personal Reviews -> Hardcover (and on to the services)
         "mark_owned": False,         # your BookOrbit books -> your Hardcover Owned list, and owned on the services
     },
+    "alerts": {                      # a message when something needs you (alerts.py)
+        "ntfy_url": "",              # e.g. https://ntfy.sh/your-secret-topic (or your own ntfy server)
+        "ntfy_token": "",            # an ntfy access token, if the topic needs one
+        "webhook_url": "",           # gets JSON {title, message, level, text, content}: Slack and Discord take it as-is
+        "email_to": "",              # email needs smtp_host too
+        "smtp_host": "", "smtp_port": 587, "smtp_security": "starttls",     # starttls | ssl | none
+        "smtp_user": "", "smtp_password": "", "smtp_from": "",
+        "after_minutes": 15,         # a problem alerts once it has lasted this long (a blip never does)
+        "failing_books": True,       # alert when books keep failing on a service, not only for logins
+    },
     "web": {
         "enabled": True,
         "port": 8080,
@@ -87,7 +97,7 @@ SECRET_FIELDS = {
     ("fable", "password"), ("fable", "id_token"), ("fable", "refresh_token"),
     ("pagebound", "password"), ("pagebound", "id_token"), ("pagebound", "refresh_token"), ("pagebound", "api_token"),
     ("librarything", "password"), ("librarything", "session_cookie"), ("web", "password"),
-    ("bookorbit", "api_key"),
+    ("bookorbit", "api_key"), ("alerts", "ntfy_token"), ("alerts", "webhook_url"), ("alerts", "smtp_password"),
 }
 
 

@@ -26,6 +26,7 @@ other services. All credit for working out how to talk to each service goes to t
 - [Changing the web UI port](#changing-the-web-ui-port)
 - [Getting credentials for each service](#getting-credentials-for-each-service)
 - [Web UI](#web-ui)
+- [Alerts](#alerts)
 - [Optional tools and integrations](#optional-tools-and-integrations)
 - [Accounts and sign-in](#accounts-and-sign-in)
 - [Protecting secrets](#protecting-secrets)
@@ -501,6 +502,14 @@ LibraryThing has no reading status or progress: a "status" is which collection a
 - Books not yet in your library are added.
 - Sign in with `username` + `password` (renewed automatically), or paste the three session cookies.
 - If Cloudflare challenges the requests, you'll see an error. Retry later, or set `user_agent`.
+
+## Alerts
+Heliograph can tell you when something needs you: a service's login failing (e.g. an expired Goodreads cookie), books
+that keep failing, BookOrbit progress not reaching Hardcover, or syncing stopped altogether. It sends one message when
+a problem has lasted 15 minutes (so a blip never alerts) and one when it's fixed, by **ntfy** (a notification on your
+phone), **email** or a **webhook** (Slack, Discord and others). Set it up in **Settings → Alerts**, then press **Send a
+test alert**. The Dashboard also lists current problems under **⚠ Needs you**. Details and email settings for common
+providers: [wiki → Alerts](https://github.com/ClarkLindsay/heliograph/wiki/Alerts).
 
 ## Optional tools and integrations
 

@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import requests
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from . import dates, smartmatch
+from . import alerts, dates, smartmatch
 from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
@@ -162,6 +162,11 @@ class Engine(BookOrbitJobs):
             raise
         finally:
             self.status.update(running=False, last_end=time.time())
+            if not self.dry:
+                try:
+                    alerts.check(self)
+                except Exception as e:
+                    self.log.warning("Alerts: couldn't check for problems: %s", e)
             self._cycle_lock.release()
 
     def _date_edits(self, hc, active, seen):
@@ -279,6 +284,10 @@ class Engine(BookOrbitJobs):
                                   self._doing.get(p.key) or "another task")
                     failed.add(p.key)
         self._forget_waits(books)
+        if books and not self.dry:
+            for p in active:
+                if p.key not in failed:                  # it took this cycle's updates: its login works
+                    alerts.note_auth(self.state, p.key, None)
         self.status.update(examined=len(books), pushed=n)
         self.log.info("Cycle done: %d book(s) examined, %d update(s) pushed%s", len(books), n,
                       ""
@@ -528,6 +537,8 @@ class Engine(BookOrbitJobs):
         except AuthError as e:
             self.log.error("%s: %s - skipping this service until next cycle", p.label, e)
             self._note(b, p, e, now, dry)
+            if not (self.dry if dry is None else dry):
+                alerts.note_auth(self.state, p.key, e)
             failed.add(p.key)
             if outcome is not None:
                 outcome.update(error=str(e)[:300], auth=True)

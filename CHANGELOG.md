@@ -4,6 +4,13 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Added
+- **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook
+  (Slack, Discord and others) when a service's login fails, books keep failing, BookOrbit progress isn't reaching
+  Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15
+  minutes (you can change this), so a blip never does. Set it up in **Settings → Alerts** and press **Send a test
+  alert**. The Dashboard also shows current problems under **⚠ Needs you**.
+
 ## 0.10.0 (2026-12-09)
 
 ### Fixed

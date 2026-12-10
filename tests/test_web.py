@@ -935,6 +935,35 @@ def test_share_card_downloads_a_picture():
             srv.stop()
 
 
+def test_alerts_test_button_and_dashboard():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            from heliograph import alerts
+            r = call(srv, "POST", "/api/test/alerts", {})[1]
+            assert r["ok"] is False and "Nothing set up" in r["message"]
+            code, r = call(srv, "POST", "/api/settings", {"alerts": {"ntfy_url": "https://ntfy.example/t0p1c",
+                                                                     "after_minutes": 0}})
+            assert code == 200, r
+            with mock.patch("requests.post", return_value=mock.Mock(status_code=200, text="")) as post:
+                r = call(srv, "POST", "/api/test/alerts", {})[1]
+            assert r == {"ok": True, "message": "sent by ntfy"} and post.call_args[1]["json"]["topic"] == "t0p1c"
+            sec = next(x for x in call(srv, "GET", "/api/settings")[1]["sections"] if x["section"] == "alerts")
+            assert {f["key"]: f["kind"] for f in sec["fields"]}["webhook_url"] == "secret"
+            alerts.note_auth(eng.state, "goodreads", "cookie expired")
+            eng.bo_stuck = []
+            with mock.patch("requests.post", return_value=mock.Mock(status_code=200, text="")):
+                alerts.check(eng)
+            st = call(srv, "GET", "/api/status")[1]
+            assert [a["title"] for a in st["alerts"]] == ["Goodreads: login failing"]
+            assert st["alert_channels"] == ["ntfy"]
+            # a working "Test login" clears it
+            call(srv, "POST", "/api/test/goodreads", {})
+            assert alerts.auth_failures(eng.state) == {}
+        finally:
+            srv.stop()
+
+
 def test_year_in_books_routes():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -962,7 +991,8 @@ def test_year_in_books_routes():
 
 
 if __name__ == "__main__":
-    for t in (test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
+    for t in (test_alerts_test_button_and_dashboard,
+              test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
               test_sharing_the_admins_cookie_refresher,
