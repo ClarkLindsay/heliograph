@@ -303,8 +303,8 @@ def chunk_paths(html):
         path = mm.group(1) if mm else src
         unrelated = ("/polyfills-" in path or "/webpack-" in path or "/app/not-found-" in path
                      or ("/app/review/edit/" in path and "/error-" in path))
-        if path.startswith("/_next/static/chunks/") and path.endswith(".js") and ".." not in path \
-                and not unrelated and path not in seen:
+        if (path.startswith("/_next/static/chunks/") and path.endswith(".js") and ".." not in path
+                and not unrelated and path not in seen):
             paths.append(path)
             seen.add(path)
     return paths

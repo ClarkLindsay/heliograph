@@ -612,9 +612,10 @@ def test_storygraph_read_dates():
             p.set_status("x", "read", lost)                   # already Read: only the dates go, on the read's own form
             (url, sent), = posts()
             assert url == "/read_instances/77" and sent["_method"] == "patch" and sent["authenticity_token"] == "RT"
-            assert [sent[f"read_instance[{k}]"]
-                    for k in ("start_year", "start_month", "start_day", "year", "month", "day")] \
-                == ["2026", "4", "10", "2026", "4", "20"] and sent["read_instance_id"] == "77" and "commit" not in sent
+            assert ([sent[f"read_instance[{k}]"]
+                     for k in ("start_year", "start_month", "start_day", "year", "month", "day")]
+                    == ["2026", "4", "10", "2026", "4", "20"])
+            assert sent["read_instance_id"] == "77" and "commit" not in sent
             assert p.read_state("x")["started_dates"] == {"2026-04-10"}
             calls.clear()
             p.set_status("x", "read", lost)  # dates already right: left alone

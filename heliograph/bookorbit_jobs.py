@@ -250,10 +250,12 @@ class BookOrbitJobs:
             aside_n = sum(1 for p in work if p["fix"] == "aside")
             look_n = len(work) - fixable - aside_n
             right_n = counts.get("right", 0)
-            job["message"] = (f"{len(books)} books: {fixable} to fix" + (f", {look_n} to look at" if look_n else "")
-                              + (f", {aside_n} set aside" if aside_n else "")
-                              + (f", {right_n} already right" if right_n else "")) if work else \
-                f"All {len(books)} books have the right Hardcover book, edition and language"
+            if work:
+                job["message"] = (f"{len(books)} books: {fixable} to fix" + (f", {look_n} to look at" if look_n else "")
+                                  + (f", {aside_n} set aside" if aside_n else "")
+                                  + (f", {right_n} already right" if right_n else ""))
+            else:
+                job["message"] = f"All {len(books)} books have the right Hardcover book, edition and language"
             self.log.info("BookOrbit: %s", job["message"])
         except HardcoverDailyLimit as e:
             # stop cleanly: what's checked is kept (and skipped next time), the rest waits for the reset
@@ -349,8 +351,8 @@ class BookOrbitJobs:
         hid = str(bo.get("hardcoverId") or "")
         mine = library.get(hid) if hid else None
         if mine:
-            return str(mine) != str(bo.get("hardcoverEditionId") or "") and \
-                "hardcoverEditionId" not in (bo.get("lockedFields") or [])
+            return (str(mine) != str(bo.get("hardcoverEditionId") or "")
+                    and "hardcoverEditionId" not in (bo.get("lockedFields") or []))
         if not hid or "hardcoverId" in (bo.get("lockedFields") or []):
             return False
         found, _ = bookorbit.owned_match(library, bo.get("title") or "", list(bo.get("authors") or []), self.matcher,
@@ -504,8 +506,8 @@ class BookOrbitJobs:
         sent = self._bo_sent()
         first = books is None or self.state.get("bookorbit_from_hc_done") != "1"
         # ratings held back (BookOrbit out of step with Hardcover) are retried hourly: you may have fixed BookOrbit
-        retry = any(v.get("rating_skip") for v in sent.values()) and \
-            time.time() - float(self.state.get("bookorbit_retry_at") or 0) > 3600
+        retry = (any(v.get("rating_skip") for v in sent.values())
+                 and time.time() - float(self.state.get("bookorbit_retry_at") or 0) > 3600)
         if first or retry:
             books = self.hc().fetch_library()
             self.state.set("bookorbit_retry_at", str(time.time()))
@@ -593,8 +595,8 @@ class BookOrbitJobs:
             note = (client.book(bo["id"]) or {}).get("personalNote") or ""
             if note and review_norm(note) == review_norm(b.review):
                 mine["review"] = sig
-            elif note and not (mine.get("review") and not str(mine["review"]).startswith("kept:")) \
-                    and not self.common.get("overwrite_reviews"):
+            elif (note and not (mine.get("review") and not str(mine["review"]).startswith("kept:"))
+                  and not self.common.get("overwrite_reviews")):
                 self.log.info("BookOrbit: '%s' has a different Personal Review that Heliograph didn't write: "
                               "left alone (Settings → overwrite reviews to replace it)", title)
                 mine["review"] = "kept:" + sig
@@ -674,8 +676,8 @@ class BookOrbitJobs:
         if not (c.get("url") and c.get("api_key")):
             self.bo_stuck = []
             return []
-        if not force and getattr(self, "bo_stuck", None) is not None and \
-                time.time() - float(self.state.get("bookorbit_stuck_at") or 0) < STUCK_EVERY:
+        if (not force and getattr(self, "bo_stuck", None) is not None
+                and time.time() - float(self.state.get("bookorbit_stuck_at") or 0) < STUCK_EVERY):
             return self.bo_stuck
         self.state.set("bookorbit_stuck_at", str(time.time()))
         client = self.bookorbit()

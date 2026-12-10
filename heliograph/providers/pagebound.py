@@ -185,8 +185,8 @@ class Pagebound(Provider):
         t = (text or "").strip()
         if re.fullmatch(r"\d+:[0-9a-fA-F-]{8,}", t):
             return t
-        m = re.search(r"/books/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b", t) \
-            or re.fullmatch(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", t)
+        m = (re.search(r"/books/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\b", t)
+             or re.fullmatch(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", t))
         return ":" + m.group(1).lower() if m else None
 
     def finalize(self, cand):
@@ -351,8 +351,8 @@ class Pagebound(Provider):
         if not reads:
             return
         fin = book.finished_on[:10]
-        r = next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None) \
-            or max(reads, key=lambda x: x["id"])
+        r = (next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None)
+             or max(reads, key=lambda x: x["id"]))
         start = book.started_on and book.started_on[:10] <= fin and book.started_on[:10]
         want = {"started_reading_at": form_date(start)
                 if start else form_date(iso_date(r.get("started_reading_at_date"))),

@@ -76,6 +76,14 @@ def check_tokens(path, src, out):
     toks = list(tokenize.generate_tokens(io.StringIO(src).readline))
     in_string = {r for t in toks if t.type == tokenize.STRING and t.start[0] != t.end[0]
                  for r in range(t.start[0] + 1, t.end[0] + 1)}
+    # the style guide continues lines inside parentheses, never with a backslash (pycodestyle has no code for
+    # one outside brackets: X101 is this project's)
+    strings = {r for t in toks if t.type in (tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", -1))
+               for r in range(t.start[0], t.end[0])}
+    comments = {t.start[0] for t in toks if t.type == tokenize.COMMENT}
+    for n, text in enumerate(lines, 1):
+        if text.endswith("\\") and n not in strings and n not in comments:
+            out.append((n, "X101", "backslash line continuation: wrap the expression in parentheses"))
     for line in logical_lines(toks):
         c = header_colon(line)
         if c is not None and c + 1 < len(line):
@@ -108,8 +116,8 @@ def check_tokens(path, src, out):
         if prev_code is not None and defn and not prev_decorator:
             if indent == 0 and blank < 2 and not _same_block_comment(lines, n):
                 out.append((n, "E302", f"expected 2 blank lines, found {blank}"))
-        if prev_code is not None and indent == 0 and not defn and prev_code[0] > 0 and blank < 2 \
-                and not s.startswith(("else", "elif", "except", "finally", ")", "]", "}")) and _in_def(lines, n):
+        if (prev_code is not None and indent == 0 and not defn and prev_code[0] > 0 and blank < 2
+                and not s.startswith(("else", "elif", "except", "finally", ")", "]", "}")) and _in_def(lines, n)):
             out.append((n, "E305", f"expected 2 blank lines after function or class, found {blank}"))
         prev_decorator = s.startswith("@")
         prev_code = (indent, s)
@@ -212,16 +220,16 @@ def check_names(path, src, tree, out):
         for s in t.get_symbols():
             if s.is_referenced():
                 used.add(s.get_name())
-            if t is not top and s.is_referenced() and s.is_global() and not s.is_declared_global() \
-                    and s.get_name() not in defined and not star:
+            if (t is not top and s.is_referenced() and s.is_global() and not s.is_declared_global()
+                    and s.get_name() not in defined and not star):
                 lines = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == s.get_name()]
                 out.append((min(lines) if lines else 1, "F821", f"undefined name '{s.get_name()}'"))
         for c in t.get_children():
             walk(c)
     walk(top)
     for s in top.get_symbols():
-        if s.is_referenced() and not s.is_assigned() and not s.is_imported() and s.get_name() not in defined \
-                and not star:
+        if (s.is_referenced() and not s.is_assigned() and not s.is_imported() and s.get_name() not in defined
+                and not star):
             lines = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == s.get_name()]
             out.append((min(lines) if lines else 1, "F821", f"undefined name '{s.get_name()}'"))
     exported = set()

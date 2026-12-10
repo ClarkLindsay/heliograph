@@ -1815,11 +1815,11 @@ class Engine(BookOrbitJobs):
                     job["items"].append(item)
             job["unchecked"] = unchecked
             bad = sum(1 for i in job["items"] if not i.get("error"))
-            job["message"] = (f"Done: {bad} book(s) on the wrong edition"
-                              if bad else "Done: every checked edition is fine") + \
-                (" (fixed where possible)" if fix and bad else "") + \
-                ("".join(f" · {label}: {n} not checked" for label, n in unchecked.items()) +
-                 (" (run it again later)" if unchecked else ""))
+            job["message"] = ((f"Done: {bad} book(s) on the wrong edition"
+                               if bad else "Done: every checked edition is fine")
+                              + (" (fixed where possible)" if fix and bad else "")
+                              + "".join(f" · {label}: {n} not checked" for label, n in unchecked.items())
+                              + (" (run it again later)" if unchecked else ""))
         except Exception as e:
             self.log.error("Editions check failed: %s", e)
             job["message"] = f"Failed: {e}"
@@ -1839,9 +1839,10 @@ class Engine(BookOrbitJobs):
                 return None
             hints = [i for i in (b.isbn13, b.isbn10) if i]
             # another edition of the same work first (keeps your entry, can move it); else a fresh search
-            m = p.finalize({"id": rid, "title": b.title, "authors": b.authors, "want_isbns": hints,
-                            "want_audio": b.audio}) \
-                if hasattr(p, "switch_edition") else None
+            m = None
+            if hasattr(p, "switch_edition"):
+                m = p.finalize({"id": rid, "title": b.title, "authors": b.authors, "want_isbns": hints,
+                                "want_audio": b.audio})
             if (not m or m.id == rid) and soft:
                 return None                                      # no audiobook edition there: print is the right call
             if not m or m.id == rid:
@@ -2155,8 +2156,8 @@ class Engine(BookOrbitJobs):
                     if not any(k[1] == p.key and v.get("auth") for k, v in failed.items()):
                         self.state.set(f"baselined:{p.key}", "1")
             left = len(failed)
-            job["message"] = ("Cancelled" if job["cancel"] else "Preview finished" if dry else "Import finished") + \
-                (f"; {left} item(s) still failing - see the list below" if left else "")
+            job["message"] = (("Cancelled" if job["cancel"] else "Preview finished" if dry else "Import finished")
+                              + (f"; {left} item(s) still failing - see the list below" if left else ""))
         except Exception as e:
             self.log.error("Import failed: %s", e)
             job["message"] = f"Failed: {e}"

@@ -655,8 +655,8 @@ class StoryGraph(Provider):
             href += "/edit"
         form_url = urljoin(BASE, href or f"/reviews/new?book_id={remote_id}")
         page = self._req("GET", form_url)
-        forms = [f for f in parse_forms(page.text) if "/reviews" in f["action"]] or \
-                [f for f in parse_forms(page.text) if any(n.startswith("review[") for n, _ in f["fields"])]
+        forms = ([f for f in parse_forms(page.text) if "/reviews" in f["action"]]
+                 or [f for f in parse_forms(page.text) if any(n.startswith("review[") for n, _ in f["fields"])])
         if not forms:
             raise ProviderError("StoryGraph: review form not found (page layout changed?)")
         return form_url, page, forms[0], bool(href and "/new" not in href)
@@ -697,8 +697,8 @@ class StoryGraph(Provider):
             href += "/edit"
         form_url = urljoin(BASE, href or f"/reviews/new?book_id={remote_id}")
         page = self._req("GET", form_url)
-        forms = [f for f in parse_forms(page.text) if "/reviews" in f["action"]] or \
-                [f for f in parse_forms(page.text) if any(n.startswith("review[") for n, _ in f["fields"])]
+        forms = ([f for f in parse_forms(page.text) if "/reviews" in f["action"]]
+                 or [f for f in parse_forms(page.text) if any(n.startswith("review[") for n, _ in f["fields"])])
         if not forms:
             raise ProviderError("StoryGraph: review form not found (page layout changed?)")
         form = forms[0]

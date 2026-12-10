@@ -731,8 +731,8 @@ def make_handler(hub, cfg, server_log):
             return hub.accounts.session_user(self._token())
 
         def _https(self):
-            return (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" or \
-                '"https"' in (self.headers.get("CF-Visitor") or "")
+            return ((self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+                    or '"https"' in (self.headers.get("CF-Visitor") or ""))
 
         def _cookie(self, token, max_age):
             v = (f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}"

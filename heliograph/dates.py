@@ -33,8 +33,8 @@ def pair_books(gr_rows, hc_books, linked):
             by_isbn.setdefault(i, b)
     found = {}                                               # ub id -> Goodreads rows
     for g in gr_rows:
-        b = by_ub.get(linked.get(g["id"])) or next((by_isbn[i] for i in g.get("isbns") or () if i in by_isbn), None) \
-            or best_match(gr_title(g["title"]), [gr_author(a) for a in g.get("authors") or ()], hc_books)
+        b = (by_ub.get(linked.get(g["id"])) or next((by_isbn[i] for i in g.get("isbns") or () if i in by_isbn), None)
+             or best_match(gr_title(g["title"]), [gr_author(a) for a in g.get("authors") or ()], hc_books))
         if b:
             found.setdefault(b["id"], []).append(g)
     pairs = []
