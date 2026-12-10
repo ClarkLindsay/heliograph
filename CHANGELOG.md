@@ -17,6 +17,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Email alerts: pick your provider.** Settings → Alerts has an **Email provider** list (Gmail, Outlook.com,
   Microsoft 365, iCloud, Yahoo, Fastmail, Proton, Zoho) that fills in the server, port and security and says what
   password that provider needs. **Other** lets you type them yourself.
+- **Choose what each channel is for.** ntfy, the webhook and email each have a **Use … for** setting in Settings →
+  Alerts: alerts and the weekly digest (as before), alerts only, or the digest only. For example, problems to your
+  phone by ntfy and the weekly digest by email. **Send a test alert** still tries every channel.
 - **Better-looking emails.** Alert and weekly-digest emails are now designed in Heliograph's look instead of plain
   text: the gradient header with the app icon, a coloured badge (needs you, fixed, test, digest), and for the digest
   number tiles, book covers, progress bars for what you're reading and your goal, and a chip per service. They follow

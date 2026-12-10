@@ -144,7 +144,7 @@ def compose(engine, today=None):
 def maybe_send(engine, now=None):
     """Send this week's digest if it's due. True if it went out."""
     cfg, now = engine.config["alerts"], now or datetime.now()
-    if not due(cfg, engine.state, now) or not alerts.channels(cfg):
+    if not due(cfg, engine.state, now) or not alerts.channels(cfg, "digest"):
         return False
     d = build(engine, now.date())
     res = alerts.send(cfg, d["title"], text(d), level="digest", html=html(d))

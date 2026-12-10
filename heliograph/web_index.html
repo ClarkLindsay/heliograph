@@ -1121,6 +1121,7 @@ function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-labe
    Every field is built once: switching section only hides the others, so unsaved changes survive it, and one
    Save sends them all. Options most people never touch fold away under "More options". */
 let settingsSec=null;
+const CHOICE_TEXT={_for:{all:'Alerts and the weekly digest',alerts:'Alerts only',digest:'Weekly digest only'}};
 /* "Sync reviews: your review goes to ..." -> ["Sync reviews", "Your review goes to ..."]: a short name, the rest as a hint. */
 function splitLabel(l){const at=[l.indexOf(': '),l.indexOf(' (')].filter(i=>i>=6);if(!at.length)return [l,null];
  const i=Math.min(...at),rest=l[i]===':'?l.slice(i+2):l.slice(i+1);return [l.slice(0,i),rest.charAt(0).toUpperCase()+rest.slice(1)]}
@@ -1149,7 +1150,7 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
   const dirty=h('span',{class:'small mut'});const touched=()=>setText(dirty,'Unsaved changes');
   const field=(S,f)=>{let inp;
    if(f.kind==='bool')inp=h('input',{type:'checkbox',checked:!!f.value,disabled:f.locked});
-   else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},o)));
+   else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},(CHOICE_TEXT[f.key.replace(/^(ntfy|webhook|email)_for$/,'_for')]||{})[o]||o)));
    else if(f.kind==='int')inp=h('input',{type:'number',min:0,value:f.value,disabled:f.locked});
    else if(f.kind==='secret')inp=h('input',{type:'password',autocomplete:'new-password',placeholder:f.set?'•••••• (saved — leave blank to keep)':'not set',disabled:f.locked});
    else inp=h('input',{type:'text',value:f.value||f.auto||'',disabled:f.locked});
@@ -1205,10 +1206,10 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
     card(h('h3',{style:'margin-top:0'},'Smart matching'),
      h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
      h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned')))]}
-  if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'email_to','weekly_digest','digest_day'];
+  if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'email_to','email_for','weekly_digest','digest_day'];
    views.alerts=[intro('Hear when something needs you (a login failing, books that keep failing, syncing stopped): one message when a problem has lasted a while, one when it’s fixed. Set up any of these, save, then send a test.'),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Where alerts go'),...tester('alerts','Send a test alert')),plain(S,skip),
-     h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to']).map(f=>field(S,f)),smtpBox(S),more(S,MORE.alerts)),
+     h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to','email_for']).map(f=>field(S,f)),smtpBox(S),more(S,MORE.alerts)),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Weekly digest'),...tester('alerts','Send the digest now','digest')),
      pick(S,['weekly_digest','digest_day']).map(f=>field(S,f)))]}
   if(bySec.bookorbit){const S=bySec.bookorbit;

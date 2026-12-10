@@ -68,6 +68,26 @@ def test_delivery_by_ntfy_webhook_and_email():
     assert "topic" in alerts.send({"ntfy_url": "https://ntfy.example/"}, "t", "m")["ntfy"]
 
 
+def test_each_channel_used_for_what_you_pick():
+    cfg = {"ntfy_url": "https://ntfy.example/t", "email_to": "me@example.org", "smtp_host": "mail.example",
+           "ntfy_for": "alerts", "email_for": "digest"}
+    assert alerts.channels(cfg) == ["ntfy", "email"]
+    assert alerts.channels(cfg, "alerts") == ["ntfy"] and alerts.channels(cfg, "digest") == ["email"]
+    assert alerts.channels({"ntfy_url": "https://ntfy.example/t"}, "digest") == ["ntfy"]     # unset: both
+    with mock.patch("requests.post", side_effect=Sent()), mock.patch("smtplib.SMTP", return_value=mock.MagicMock()):
+        assert list(alerts.send(cfg, "t", "m")) == ["ntfy"]                      # a problem: ntfy only
+        assert list(alerts.send(cfg, "t", "m", fixed=True)) == ["ntfy"]
+        assert list(alerts.send(cfg, "t", "m", level="digest")) == ["email"]
+        assert list(alerts.send(cfg, "t", "m", level="test")) == ["ntfy", "email"]   # the test tries them all
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        eng.bo_stuck = []
+        eng.config["alerts"].update(ntfy_url="https://ntfy.example/t", ntfy_for="digest", after_minutes=0)
+        alerts.note_auth(eng.state, "goodreads", AuthError("cookie expired"))
+        with mock.patch("requests.post", side_effect=Sent()) as post:
+            assert alerts.check(eng, now=1_000_000) == [] and not post.called     # no channel takes alerts
+
+
 def test_login_alert_waits_then_is_sent_once_and_fixed_once():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
@@ -177,7 +197,8 @@ def test_dry_run_sends_nothing():
 
 
 if __name__ == "__main__":
-    for t in (test_delivery_by_ntfy_webhook_and_email, test_login_alert_waits_then_is_sent_once_and_fixed_once,
+    for t in (test_delivery_by_ntfy_webhook_and_email, test_each_channel_used_for_what_you_pick,
+              test_login_alert_waits_then_is_sent_once_and_fixed_once,
               test_a_blip_that_clears_itself_never_alerts, test_failing_books_and_bookorbit_and_nothing_set_up,
               test_the_sync_cycle_records_logins_and_checks_for_problems, test_dry_run_sends_nothing):
         t()

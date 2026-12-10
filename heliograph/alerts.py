@@ -28,8 +28,12 @@ AUTH_KEY = "auth_failed"
 TITLES = 5                                    # books named in a "keep failing" alert
 
 
-def channels(cfg):
-    """The delivery channels set up in this user's Alerts settings."""
+USES = {"problem": "alerts", "fixed": "alerts", "digest": "digest"}    # the test goes to every channel
+
+
+def channels(cfg, use=None):
+    """The delivery channels set up in this user's Alerts settings; with use ("alerts" or "digest"), only those whose
+    "Use … for" setting includes it."""
     out = []
     if (cfg.get("ntfy_url") or "").strip():
         out.append("ntfy")
@@ -37,7 +41,7 @@ def channels(cfg):
         out.append("webhook")
     if (cfg.get("email_to") or "").strip() and (cfg.get("smtp_host") or "").strip():
         out.append("email")
-    return out
+    return [c for c in out if not use or (cfg.get(f"{c}_for") or "all") in ("all", use)]
 
 
 NTFY = {"problem": (4, "warning"), "fixed": (3, "white_check_mark"), "test": (3, "white_check_mark"),
@@ -98,7 +102,7 @@ def send(cfg, title, message, fixed=False, level=None, html=None):
     """Send to every channel set up. {channel: None if sent, else the error}. level: problem, fixed, test or digest.
     html: the email's HTML version (built from title and message when not given)."""
     out, level = {}, level or ("fixed" if fixed else "problem")
-    for name in channels(cfg):
+    for name in channels(cfg, USES.get(level)):
         try:
             SENDERS[name](cfg, title, message, level, html=html)
             out[name] = None
@@ -185,7 +189,7 @@ def check(engine, now=None):
     after = max(0, int(cfg.get("after_minutes") or 0)) * 60
     current, unknown = problems(engine)
     saved, sent = load(engine.state), []
-    can_send = bool(channels(cfg))
+    can_send = bool(channels(cfg, "alerts"))
     for key, (title, message) in current.items():
         rec = saved.setdefault(key, {"since": now, "sent": False})
         rec["title"] = title

@@ -229,8 +229,11 @@ SPEC = {
     "alerts": ("Alerts", [
         ("ntfy_url", "ntfy topic URL, for phone notifications (e.g. https://ntfy.sh/a-topic-only-you-know)", "str"),
         ("ntfy_token", "ntfy access token (only if your topic needs one)", "secret"),
+        ("ntfy_for", "Use ntfy for", "choice:all,alerts,digest"),
         ("webhook_url", "Webhook URL (Slack, Discord or anything that takes JSON)", "secret"),
+        ("webhook_for", "Use the webhook for", "choice:all,alerts,digest"),
         ("email_to", "Email alerts to", "str"),
+        ("email_for", "Use email for", "choice:all,alerts,digest"),
         ("smtp_host", "SMTP server", "str"),
         ("smtp_port", "SMTP port", "int"),
         ("smtp_security", "SMTP security", "choice:starttls,ssl,none"),
@@ -239,8 +242,8 @@ SPEC = {
         ("smtp_from", "Send from (blank: the SMTP username)", "str"),
         ("after_minutes", "Alert once a problem has lasted this many minutes", "int"),
         ("failing_books", "Alert when books keep failing on a service (not only when a login fails)", "bool"),
-        ("weekly_digest", "Weekly digest: your week in books (finished, reading, goal, what synced), by the same "
-                          "channels", "bool"),
+        ("weekly_digest", "Weekly digest: your week in books (finished, reading, goal, what synced), by the "
+                          "channels set to send it", "bool"),
         ("digest_day", "Weekly digest day (sent after 6 pm)",
          "choice:monday,tuesday,wednesday,thursday,friday,saturday,sunday")]),
 }
@@ -392,7 +395,7 @@ class Api:
                   bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],
                   alerts=[a for a in alerts.active(self.e)
                           if time.time() - (a["since"] or 0) >= 60 * int(self.cfg["alerts"]["after_minutes"] or 0)],
-                  alert_channels=alerts.channels(self.cfg["alerts"]),
+                  alert_channels=alerts.channels(self.cfg["alerts"], "alerts"),
                   poll_minutes=self.cfg["common"]["poll_interval_minutes"], job=self.import_status(),
                   secrets={"encrypted": self.cfg.encryption_enabled, "plaintext": self.cfg._plaintext_on_disk,
                          "detail": self.cfg.crypto.describe()})
@@ -541,8 +544,9 @@ class Api:
             if key == "alerts":
                 return self.test_alert()
             if key == "digest":
-                if not alerts.channels(self.cfg["alerts"]):
-                    return {"ok": False, "message": "Set up ntfy, a webhook or email first (and save)"}
+                if not alerts.channels(self.cfg["alerts"], "digest"):
+                    return {"ok": False, "message": "No channel sends the digest: set up ntfy, a webhook or email "
+                                                    "with “Use … for” on the digest, and save"}
                 res = digest.send_now(self.e)
                 bad = [f"{k}: {v}" for k, v in res.items() if v]
                 return {"ok": not bad, "message": "; ".join(bad) or f"sent by {', '.join(res)}"}
