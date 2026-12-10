@@ -31,9 +31,18 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Settings → Alerts → More options. The app now also opens links like `?tab=reading` or `?book=12` directly.
 
 ### Added
-- **Apps (for the coming iPhone app).** Account → Apps connects an app to your account with its own key per device,
-  shows when each was last used, and disconnects one at once. On the phone, **Open in the iPhone app** hands the key
-  over without copying. App keys can see and sync your books but can't change your password, picture, users or
+- **Notifications from Heliograph itself.** Settings → Alerts → **Turn on for this device** sends alerts straight to
+  your phone or computer, with no other app, and shows the number of open problems on the app's icon where the device
+  supports it. On an iPhone or iPad (iOS 16.4 or later), add Heliograph to the Home Screen first and turn them on from
+  there. Messages are encrypted for your device, so Apple's, Google's or Mozilla's push service can't read them. They
+  carry alerts only unless you change **Use notifications on your devices for**. Needs an https:// address.
+- **Opens without a connection.** The app shows what it last loaded, with a note saying how old it is, when Heliograph
+  can't be reached. What's kept stays on that device and is thrown away when you sign out. Needs an https:// address.
+- **Add a book**, on the Books tab: search Hardcover (or paste a hardcover.app link) and put a book on your Want to
+  Read. On Android, long-press the app's icon for it, or share a page to Heliograph.
+- **The installed app updates itself**: one left open reloads when you come back to it after Heliograph was updated.
+- **App keys.** Account → Apps connects an app to your account with its own key per device,
+  shows when each was last used, and disconnects one at once. App keys can see and sync your books but can't change your password, picture, users or
   keys. New API for apps: `/api/app/summary` (Home and widgets in one call), `/api/app/search` (find a book on
   Hardcover by text or a hardcover.app link) and `/api/app/want` (add it to Want to Read).
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook

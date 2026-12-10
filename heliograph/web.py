@@ -1,5 +1,6 @@
 """Tiny built-in web UI + JSON API (stdlib only). See web_index.html (the app) and web_login.html (sign in / register).
 Each signed-in user only ever reaches their own engine, settings and log."""
+import hashlib
 import json
 import re
 import threading
@@ -8,13 +9,14 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, digest, emailhtml
+from . import alerts, digest, emailhtml, push
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
 from .providers.goodreads import REFRESHER_ACCOUNT
 
 INDEX = Path(__file__).with_name("web_index.html")
+WORKER = Path(__file__).with_name("web_sw.js")
 LOGIN = Path(__file__).with_name("web_login.html")
 COOKIE = "hg_session"
 SLOW_REQUEST = 0.5                  # seconds: a request slower than this is logged
@@ -27,7 +29,14 @@ ICON_512 = Path(__file__).with_name("icon-512.png").read_bytes()
 
 
 def manifest(small="/apple-touch-icon.png", large="/icon-512.png"):
-    return json.dumps({"name": "Heliograph", "short_name": "Heliograph", "start_url": "/", "display": "standalone",
+    return json.dumps({"id": "/", "name": "Heliograph", "short_name": "Heliograph", "start_url": "/", "scope": "/",
+                       "description": "Your Hardcover reading, sent on to your other book services.",
+                       "display": "standalone",
+                       # long-press the icon, and "share to Heliograph" (Android and computers: iOS has neither)
+                       "shortcuts": [{"name": "Add a book", "url": "/?add=1"},
+                                     {"name": "Reading", "url": "/?tab=reading"}],
+                       "share_target": {"action": "/?add=1", "method": "GET",
+                                        "params": {"title": "title", "text": "text", "url": "url"}},
                        "background_color": "#0c0f16", "theme_color": "#0c0f16",
                        "icons": [{"src": small, "sizes": "180x180", "type": "image/png"},
                                  {"src": large, "sizes": "512x512", "type": "image/png"}]}).encode()
@@ -140,8 +149,8 @@ PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png
                      "/manifest.webmanifest")
 ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
               "jpeg": "image/jpeg", "gif": "image/gif"}
-# what an app token can't reach: your account itself (password, picture, users, invites, the tokens themselves)
-APP_REFUSED = ("/api/account/", "/api/admin/", "/api/apps")
+# what an app token can't reach: your account itself (password, picture, users, invites, notifications, the tokens)
+APP_REFUSED = ("/api/account/", "/api/admin/", "/api/apps", "/api/push")
 HEADER = "X-Requested-With"
 HEADER_VALUE = "heliograph-ui"
 STATUS_ORDER = {"reading": 0, "paused": 1, "want": 2, "read": 3, "dnf": 4}
@@ -229,6 +238,7 @@ SPEC = {
         ("initial_sync", "First run for a newly enabled service", "choice:baseline,import_all"),
         ("verbose_logging", "Verbose logging", "bool")]),
     "alerts": ("Alerts", [
+        ("push_for", "Use notifications on your devices for", "choice:all,alerts,digest"),
         ("ntfy_url", "ntfy topic URL, for phone notifications (e.g. https://ntfy.sh/a-topic-only-you-know)", "str"),
         ("ntfy_token", "ntfy access token (only if your topic needs one)", "secret"),
         ("ntfy_for", "Use ntfy for", "choice:all,alerts,digest"),
@@ -398,7 +408,7 @@ class Api:
                   bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],
                   alerts=[a for a in alerts.active(self.e)
                           if time.time() - (a["since"] or 0) >= 60 * int(self.cfg["alerts"]["after_minutes"] or 0)],
-                  alert_channels=alerts.channels(self.cfg["alerts"], "alerts"),
+                  alert_channels=alerts.channels(self.cfg["alerts"], "alerts", self.e.state),
                   poll_minutes=self.cfg["common"]["poll_interval_minutes"], job=self.import_status(),
                   secrets={"encrypted": self.cfg.encryption_enabled, "plaintext": self.cfg._plaintext_on_disk,
                          "detail": self.cfg.crypto.describe()})
@@ -552,14 +562,15 @@ class Api:
 
     def test_alert(self):
         cfg = self.cfg["alerts"]
-        if not alerts.channels(cfg):
-            return {"ok": False, "message": "Nothing set up yet: fill in an ntfy URL, a webhook or an email "
-                                            "address (with an SMTP server), save, then test"}
+        if not alerts.channels(cfg, state=self.e.state):
+            return {"ok": False, "message": "Nothing set up yet: turn on notifications on a device, or fill in an "
+                                            "ntfy URL, a webhook or an email address (with an SMTP server), save, "
+                                            "then test"}
         res = alerts.send(cfg, "Test alert", "Heliograph alerts work. You'll hear from it here when something "
                                               "needs you, and again when it's fixed.", level="test",
                            html=emailhtml.alert("Test alert", "Heliograph alerts work. You'll hear from it here when "
                                                 "something needs you, and again when it's fixed.", "test",
-                                                alerts.app_url(self.e)))
+                                                alerts.app_url(self.e)), state=self.e.state)
         ok = [k for k, v in res.items() if v is None]
         bad = [f"{k}: {v}" for k, v in res.items() if v]
         return {"ok": not bad, "message": "; ".join(([f"sent by {', '.join(ok)}"] if ok else []) + bad)}
@@ -573,7 +584,7 @@ class Api:
             if key == "alerts":
                 return self.test_alert()
             if key == "digest":
-                if not alerts.channels(self.cfg["alerts"], "digest"):
+                if not alerts.channels(self.cfg["alerts"], "digest", self.e.state):
                     return {"ok": False, "message": "No channel sends the digest: set up ntfy, a webhook or email "
                                                     "with “Use … for” on the digest, and save"}
                 res = digest.send_now(self.e)
@@ -716,7 +727,8 @@ class Api:
 
 
 def make_handler(hub, cfg, server_log):
-    html, login_html = INDEX.read_bytes(), LOGIN.read_bytes()
+    html, login_html, worker = INDEX.read_bytes(), LOGIN.read_bytes(), WORKER.read_bytes()
+    page_version = hashlib.sha256(html).hexdigest()[:12]         # an app left open reloads itself when this changes
     web = cfg["web"]
     apis, apis_lock, throttle = {}, threading.Lock(), LoginThrottle()
 
@@ -746,7 +758,8 @@ def make_handler(hub, cfg, server_log):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
                              "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                             "img-src 'self' data: https:; frame-ancestors 'none'")
+                             "img-src 'self' data: https:; worker-src 'self'; "
+                             "frame-ancestors 'none'")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -880,6 +893,9 @@ def make_handler(hub, cfg, server_log):
                 # public: app icons (Home Screen fetches send no cookie), service logos, the sign-in page
                 if method == "GET" and path in PUBLIC_ICON_PATHS:
                     return self._public_icon(path)
+                if method == "GET" and path == "/sw.js":                  # the service worker: holds nothing private
+                    return self._send(200, worker, "text/javascript; charset=utf-8",
+                                      extra={"Cache-Control": "no-cache"})
                 if method == "GET" and path == "/favicon.ico":
                     return self._icon(APP_ICON_KEY)
                 if method == "GET" and path.startswith("/icons/"):
@@ -929,7 +945,8 @@ def make_handler(hub, cfg, server_log):
                 if method == "GET" and path in ("/", "/index.html"):
                     if user:
                         self._remember_address(user)
-                    return self._send(200, html if user else login_html, "text/html; charset=utf-8")
+                    return self._send(200, html if user else login_html, "text/html; charset=utf-8",
+                                      extra={"X-Heliograph-Page": "app" if user else "sign-in"})
                 if not path.startswith("/api/"):
                     return self._send(404, {"error": "not found"})
                 if not user:
@@ -937,7 +954,8 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/me":
                     return self._send(200, {"user": user, "admin": hub.accounts.is_admin(user),
                                             "avatar": avatar_version(hub.users_dir / user),
-                                            "logo": ui_prefs(hub.users_dir / user).get("logo", "")})
+                                            "logo": ui_prefs(hub.users_dir / user).get("logo", ""),
+                                            "page": page_version})
                 if method == "POST" and path == "/api/account/logo":       # Settings → Appearance → App icon
                     try:
                         prefs = set_ui_pref(hub.users_dir / user, "logo", str(body.get("logo") or ""))
@@ -1103,6 +1121,8 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
                 if path == "/api/goal":
                     return {"goal": api._guard(api.e.reading_goal)}
+                if path == "/api/push":                          # Settings → Alerts → This device
+                    return {"key": push.public_key(api.e.state), "devices": push.devices(api.e.state)}
                 if path == "/api/app/summary":                   # the iPhone app's Home and widgets
                     return api.app_summary()
                 if path == "/api/app/search":                    # the share sheet: find a book on Hardcover
@@ -1199,6 +1219,12 @@ def make_handler(hub, cfg, server_log):
                     except (KeyError, TypeError, ValueError):
                         raise ApiError(400, "Send book_id")
                     return api._guard(api.e.similar_want, int(m.group(1)), n)
+                if path == "/api/push":                          # this device wants notifications
+                    dev = api._guard(push.add, api.e.state, body.get("subscription"), body.get("name"))
+                    return {"id": dev, "devices": push.devices(api.e.state)}
+                if path == "/api/push/remove":                   # by id, or by address (this device, signing out)
+                    push.remove(api.e.state, str(body.get("id") or push.device_id(str(body.get("endpoint") or ""))))
+                    return {"devices": push.devices(api.e.state)}
                 if path == "/api/app/want":                      # the share sheet: add to Want to Read
                     try:
                         book_id = int(body.get("book_id"))

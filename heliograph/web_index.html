@@ -126,6 +126,7 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .logos img{width:44px;height:44px;border-radius:10px;display:block}
 .prog{margin:8px 0}.more{text-align:center}
 .field.check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.field.check>input{margin-top:3px;flex:none}.field .hint{display:block;margin-top:2px}
+#offline{margin:10px auto 0;width:min(1068px,calc(100% - 32px));box-sizing:border-box;padding:8px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px}
 .savebar{position:sticky;bottom:12px;z-index:5;flex-wrap:wrap;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 8px 24px -12px #0008}
 details.card>summary{flex-wrap:wrap}details.card>summary::-webkit-details-marker,details.more>summary::-webkit-details-marker{display:none}
 details.card>summary::before,details.more>summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s;color:var(--mut)}
@@ -269,7 +270,7 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header><img data-logo src="/icons/heliograph" width="26" height="26" alt="" style="border-radius:6px"><h1>Heliograph</h1><nav id="nav"></nav><span class="grow"></span><span id="top" class="mut small"></span><span id="who" class="row small"></span></header>
-<div id="mhead"><div class="grow"><div id="mtitle"></div><div id="msub" class="mut small"></div></div><button id="mme" class="glassbtn" type="button" aria-label="Account" aria-haspopup="menu"></button></div><div id="mmenu" role="menu"></div><main id="main"></main><nav id="tabbar" aria-label="Tabs"><div class="tb-full" id="tbfull"></div><div class="tb-mini"><button class="glassbtn" id="tbcur" type="button" aria-label="Show tabs"></button><button class="glassbtn" id="tbsearch" type="button" aria-label="Search books"></button></div></nav><div id="modal"></div>
+<div id="mhead"><div class="grow"><div id="mtitle"></div><div id="msub" class="mut small"></div></div><button id="mme" class="glassbtn" type="button" aria-label="Account" aria-haspopup="menu"></button></div><div id="mmenu" role="menu"></div><div id="offline" role="status" hidden></div><main id="main"></main><nav id="tabbar" aria-label="Tabs"><div class="tb-full" id="tbfull"></div><div class="tb-mini"><button class="glassbtn" id="tbcur" type="button" aria-label="Show tabs"></button><button class="glassbtn" id="tbsearch" type="button" aria-label="Search books"></button></div></nav><div id="modal"></div>
 <script>
 const $=s=>document.querySelector(s);
 function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='href'&&!/^(https?:\/\/|\/(?!\/)|#|\?)/i.test(String(v)))continue;else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}
@@ -279,8 +280,13 @@ const hm=s=>{const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)}h ${m%60}
 function fill(el,...c){el.replaceChildren(...c.flat().filter(x=>x!=null&&x!==false))}
 function put(el,...c){c.flat().filter(x=>x!=null&&x!==false).forEach(x=>el.append(x))}
 async function api(path,body){const o=body===undefined?{}:{method:'POST',headers:{'X-Requested-With':'heliograph-ui','Content-Type':'application/json'},body:JSON.stringify(body)};
- const r=await fetch(path,o);if(r.status===401&&path.startsWith('/api/')){location.reload();throw new Error('Signed out')}
+ let r;try{r=await fetch(path,o)}catch(e){showOffline(1);throw new Error('Can’t reach Heliograph: you’re offline, or it’s down')}showOffline(+r.headers.get('X-Offline')||0);if(r.status===401&&path.startsWith('/api/')){location.reload();throw new Error('Signed out')}
  let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+/* Offline, the service worker (web_sw.js) answers with what it kept and says when that was: at is that time, 1 when
+   nothing was kept, 0 when the server answered. */
+function showOffline(at){const el=$('#offline');if(!at){el.hidden=true;return}if(!el.hidden&&at===1)return;
+ fill(el,(at>1?`Can’t reach Heliograph. This is what it looked like ${ago(at/1000)}; changes can’t be made until it’s back. `:'Can’t reach Heliograph: you’re offline, or it’s down. '),
+  h('a',{href:'#',onclick:e=>{e.preventDefault();location.reload()}},'Try again'));el.hidden=false}
 let me={user:'',admin:false};
 const ago=t=>{if(!t)return'never';const s=Math.max(0,Date.now()/1000-t);return s<90?Math.round(s)+'s ago':s<5400?Math.round(s/60)+'m ago':s<172800?Math.round(s/3600)+'h ago':Math.round(s/86400)+'d ago'};
 const LAB={linked:'linked',nomatch:'no match',error:'error',skip:'skipped',recorded:'recorded',pending:'pending'};
@@ -388,6 +394,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
      h('ol',{style:'margin:6px 0 6px 1.2em;padding:0;line-height:1.9'},steps.map(([done,t,sec])=>h('li',{},done?h('span',{class:'mut'},'✓ '+t):h('a',{href:'#',onclick:e=>{e.preventDefault();openSettings(sec)}},t))),
       h('li',{},h('span',{class:'mut'},'Optional, once: '),h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import');scrollTo(0,0)}},'send your whole library over'),h('span',{class:'mut'},' (Tools → Import, with a preview first)'))),
      h('p',{class:'small mut',style:'margin:0'},`After that, Heliograph syncs on its own every ${s.poll_minutes||'few'} minutes: change a book on Hardcover and your services follow.`)))}}
+  badge((s.alerts||[]).length);
   {const al=s.alerts||[];ui.alerts.style.display=al.length?'':'none';
    if(al.length)fill(ui.alerts,'⚠ Needs you: '+al.map(a=>`${a.title} (since ${ago(a.since)})`).join(' · ')+((s.alert_channels||[]).length?' — alert sent.':'. '),(s.alert_channels||[]).length?null:h('a',{href:'#',onclick:e=>{e.preventDefault();openSettings('alerts')}},'Get these on your phone or by email'))}
   {const st=s.bookorbit_stuck||[];ui.stuck.style.display=st.length?'':'none';
@@ -817,13 +824,13 @@ async function books(){const m=$('#main'),tok=tabToken;
   const p=new URLSearchParams({q:bq.q,status:bq.status,problems:bq.flag==='nomatch'?'nomatch':bq.flag==='back'?'back':bq.flag==='any'?'1':'0',offset:off,limit});const r=await api('/api/books?'+p);if(tok!==tabToken)return;
   if(mode==='more'){r.books.forEach(b=>tbody.append(rowFor(b)));loaded+=r.books.length;sig='';more(r.total);return}
   const sg=sigOf([r.total,r.books]);if(mode==='refresh'&&sg===sig)return;sig=sg;loaded=r.books.length;
-  if(!r.total){tbody=null;out.replaceChildren(h('p',{class:'mut'},bq.flag?'Nothing flagged. ':'No books match. If this is empty, use Dashboard → Refresh library.'));return}
+  if(!r.total){tbody=null;out.replaceChildren(h('p',{class:'mut'},bq.flag?'Nothing flagged. ':'No books match. If this is empty, use Home → Refresh library.'));return}
   const rows=r.books.map(rowFor);
   if(tbody&&out.contains(tbody))tbody.replaceChildren(...rows);
   else{tbody=h('tbody',{},rows);out.replaceChildren(h('div',{class:'small mut',style:'margin:6px 0'},`${r.total} book(s)`),h('table',{},h('thead',{},h('tr',{},h('th',{},'Book'),h('th',{},'Status'),h('th',{},'Progress / rating'),h('th',{},'Services'))),tbody))}
   const cnt=out.firstChild;if(cnt&&cnt.className&&cnt.className.includes('small'))setText(cnt,`${r.total} book(s)`);more(r.total)
  }catch(e){if(mode!=='refresh')out.replaceChildren(h('div',{class:'msg bad'},e.message))}}
- fill(m,h('div',{class:'row'},q,st,fl,h('button',{class:'btn pri',onclick:go},'Search')),out);
+ fill(m,h('div',{class:'row'},q,st,fl,h('button',{class:'btn pri',onclick:go},'Search'),h('button',{class:'btn',onclick:()=>addBook()},'+ Add a book')),out);
  if(!Object.keys(svcLabels).length){try{(await api('/api/status')).services.forEach(x=>{svcLabels[x.key]=x.label;svcHome[x.key]=x.home})}catch(e){}}
  await load('reset');
  if(tok===tabToken)onClose=()=>load('refresh');
@@ -1115,7 +1122,7 @@ async function readPicture(f){const bad=()=>new Error('That picture couldn’t b
  const img=new Image();img.src=src;try{await img.decode()}catch(e){throw bad()}return img}   // data: is allowed by the CSP; blob: isn't
 function avatarEl(name,v,size){const ini=()=>h('span',{class:'av s'+size,'aria-hidden':'true'},(name||'?').charAt(0).toUpperCase());if(!v)return ini();
  const i=h('img',{class:'av s'+size,alt:'',src:`/api/avatar/${encodeURIComponent(name)}?v=${v}`});i.addEventListener('error',()=>i.replaceWith(ini()),{once:true});return i}
-function drawMe(){fill($('#who'),avatarEl(me.user,me.avatar,26),h('span',{class:'mut'},me.user),h('button',{class:'btn small',onclick:async()=>{try{await api('/auth/logout',{})}catch(e){}location.reload()}},'Sign out'));
+function drawMe(){fill($('#who'),avatarEl(me.user,me.avatar,26),h('span',{class:'mut'},me.user),h('button',{class:'btn small',onclick:async()=>{await signOut();location.reload()}},'Sign out'));
  fill($('#mme'),avatarEl(me.user,me.avatar,40))}
 function getTheme(){try{const t=localStorage.getItem('heliograph-theme');return t==='light'||t==='dark'?t:'system'}catch(e){return'system'}}
 function setTheme(t){try{t==='system'?localStorage.removeItem('heliograph-theme'):localStorage.setItem('heliograph-theme',t)}catch(e){}
@@ -1173,7 +1180,7 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
   const dirty=h('span',{class:'small mut'});const touched=()=>setText(dirty,'Unsaved changes');
   const field=(S,f)=>{let inp;
    if(f.kind==='bool')inp=h('input',{type:'checkbox',checked:!!f.value,disabled:f.locked});
-   else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},(CHOICE_TEXT[f.key.replace(/^(ntfy|webhook|email)_for$/,'_for')]||{})[o]||o)));
+   else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},(CHOICE_TEXT[f.key.replace(/^(push|ntfy|webhook|email)_for$/,'_for')]||{})[o]||o)));
    else if(f.kind==='int')inp=h('input',{type:'number',min:0,value:f.value,disabled:f.locked});
    else if(f.kind==='secret')inp=h('input',{type:'password',autocomplete:'new-password',placeholder:f.set?'•••••• (saved — leave blank to keep)':'not set',disabled:f.locked});
    else inp=h('input',{type:'text',value:f.value||f.auto||'',disabled:f.locked});
@@ -1229,9 +1236,10 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
     card(h('h3',{style:'margin-top:0'},'Smart matching'),
      h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
      h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned')))]}
-  if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'email_to','email_for','weekly_digest','digest_day'];
+  if(bySec.alerts){const S=bySec.alerts;const skip=[...SMTP,'push_for','email_to','email_for','weekly_digest','digest_day'];
    views.alerts=[intro('Hear when something needs you (a login failing, books that keep failing, syncing stopped): one message when a problem has lasted a while, one when it’s fixed. Set up any of these, save, then send a test.'),
-    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Where alerts go'),...tester('alerts','Send a test alert')),plain(S,skip),
+    devicesCard(pick(S,['push_for']).map(f=>field(S,f))),
+    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Other ways to hear'),...tester('alerts','Send a test alert')),plain(S,skip),
      h('h4',{style:'margin:12px 0 4px'},'Email'),pick(S,['email_to','email_for']).map(f=>field(S,f)),smtpBox(S),more(S,MORE.alerts)),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Weekly digest'),...tester('alerts','Send the digest now','digest')),
      pick(S,['weekly_digest','digest_day']).map(f=>field(S,f)))]}
@@ -1289,13 +1297,73 @@ $('#mme').addEventListener('click',e=>{e.stopPropagation();const mm=$('#mmenu');
   h('div',{class:'who'},avatarEl(me.user,me.avatar,40),h('div',{},h('b',{},me.user||''),h('div',{class:'small mut'},me.admin?'Admin':'Signed in'))),
   h('button',{type:'button',role:'menuitem',onclick:()=>{setTab('account');scrollTo(0,0)}},me.admin?'Users & account':'Account'),
   h('button',{type:'button',role:'menuitem',onclick:()=>{setTab('settings');scrollTo(0,0)}},'Settings'),
-  h('button',{type:'button',role:'menuitem',class:'danger',onclick:async()=>{try{await api('/auth/logout',{})}catch(x){}location.reload()}},'Sign out'))});
+  h('button',{type:'button',role:'menuitem',class:'danger',onclick:async()=>{await signOut();location.reload()}},'Sign out'))});
 addEventListener('click',e=>{const mm=$('#mmenu');if(mm.classList.contains('open')&&!mm.contains(e.target))mm.classList.remove('open')});
+/* A page shared to Heliograph (Android): a hardcover.app link finds that book, else its title is searched for. */
+function sharedWords(q){const all=['url','text','title'].map(k=>q.get(k)||''),hc=/https?:\/\/(www\.)?hardcover\.app\/books\/[^\s?#]+/i.exec(all.join(' '));
+ return hc?hc[0]:(all[2]||all[1]).replace(/https?:\/\/\S+/g,'').split(' | ')[0].trim()}
+/* Find a book on Hardcover and put it on your Want to Read. Opening it, with or without words, only ever searches. */
+function addBook(words){const md=$('#modal'),out=h('div',{style:'margin-top:10px'}),msg=h('div');let n=0;
+ const q=h('input',{type:'search',class:'grow',placeholder:'Title, author or a Hardcover link','aria-label':'Title, author or a Hardcover link',enterkeyhint:'search',value:words||'',onkeydown:e=>{if(e.key==='Enter'){q.blur();find()}}});
+ const row=b=>{const act=h('div',{style:'flex:none'});
+  const done=t=>fill(act,h('span',{class:'small mut'},t));
+  if(b.yours)done('On your shelves');
+  else act.append(h('button',{class:'btn small pri',type:'button',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/app/want',{book_id:b.book_id});done(r.added?'✓ Added':'On your shelves')}catch(x){e.target.disabled=false;note(msg,x.message,'bad')}}},'Want to read'));
+  return h('div',{class:'row',style:'flex-wrap:nowrap;gap:12px;padding:9px 0;border-top:1px solid var(--line)'},coverEl(coversOn()?b.cover:null,b.title),
+   h('div',{class:'grow',style:'min-width:0'},h('b',{},b.title),h('div',{class:'small mut'},[b.authors.join(', '),b.year].filter(Boolean).join(' · '))),act)};
+ async function find(){const t=q.value.trim(),mine=++n;msg.replaceChildren();if(!t)return;fill(out,h('p',{class:'mut'},'Searching Hardcover…'));
+  try{const r=await api('/api/app/search?q='+encodeURIComponent(t));if(mine!==n)return;
+   fill(out,r.books.length?r.books.map(row):h('p',{class:'mut'},'Nothing found on Hardcover. Try fewer words.'))}
+  catch(e){if(mine===n){out.replaceChildren();note(msg,e.message,'bad')}}}
+ fill(md,h('div',{class:'modal',onclick:e=>{if(e.target.classList.contains('modal'))closeModal()}},h('div',{class:'sheet',role:'dialog','aria-label':'Add a book'},
+  h('div',{class:'row'},h('h2',{class:'grow',style:'margin:0'},'Add a book'),h('button',{class:'btn small',type:'button',onclick:closeModal},'Close')),
+  h('p',{class:'small mut',style:'margin:6px 0 10px'},'Adds it to Want to Read on Hardcover; it then syncs to your services.'),
+  h('div',{class:'row',style:'flex-wrap:nowrap'},q,h('button',{class:'btn pri',type:'button',onclick:find},'Search')),msg,out)));
+ if(words)find();else q.focus()}
+/* ---- the app on this device: offline use, notifications, the number on its icon, new versions (web_sw.js, push.py) */
+const worker=window.isSecureContext&&'serviceWorker' in navigator?navigator.serviceWorker.register('/sw.js').catch(()=>null):Promise.resolve(null);
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&typeof e.data.open==='string')openLink(e.data.open)});
+const ON_IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const INSTALLED=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+const deviceName=()=>{const u=navigator.userAgent;return (/iPhone/.test(u)?'iPhone':ON_IOS?'iPad':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'Computer')+(INSTALLED?' app':' browser')};
+async function subscription(){const reg=await worker;return reg&&reg.pushManager?reg.pushManager.getSubscription():null}
+function badge(n){if(navigator.setAppBadge)(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}
+/* Signing out also stops this device's notifications and throws away what was kept for offline use. */
+async function signOut(){try{const s=await subscription();if(s){await api('/api/push/remove',{endpoint:s.endpoint});await s.unsubscribe()}}catch(e){}
+ badge(0);try{await api('/auth/logout',{})}catch(e){}try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}}
+let hiddenAt=0;
+document.addEventListener('visibilitychange',async()=>{if(document.hidden){hiddenAt=Date.now();return}
+ if(Date.now()-hiddenAt<60000||!me.page)return;
+ try{const r=await api('/api/me');if(r.page!==me.page&&tab!=='settings'&&!document.querySelector('#modal *')&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))location.replace('/?tab='+tab)}catch(e){}});
+/* Settings → Alerts → Notifications on your devices. */
+function devicesCard(...extra){const box=h('div'),list=h('div'),out=h('div');let key=null,devices=[],mine=null;
+ const say=t=>h('p',{class:'small mut',style:'margin:0 0 8px'},t);
+ const draw=async()=>{const s=await subscription().catch(()=>null);mine=null;
+  if(s){const d=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.endpoint)));mine=[...d.slice(0,8)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  const on=mine&&devices.some(d=>d.id===mine);
+  fill(list,devices.map(d=>h('div',{class:'row',style:'gap:8px;margin:6px 0'},h('span',{class:'grow'},h('b',{},d.name),d.id===mine?' (this one)':''),h('span',{class:'small mut'},'since '+new Date(d.added*1000).toLocaleDateString()),
+   h('button',{class:'btn small',type:'button',onclick:async()=>{try{if(d.id===mine&&s)await s.unsubscribe();devices=(await api('/api/push/remove',{id:d.id})).devices;draw()}catch(e){note(out,e.message,'bad')}}},'Turn off'))));
+  if(on)return box.replaceChildren();
+  if(!window.isSecureContext)return fill(box,say('Notifications need Heliograph to be opened at an https:// address.'));
+  if(!('PushManager' in window))return fill(box,say(ON_IOS&&!INSTALLED?'To get notifications on this device, first add Heliograph to your Home Screen: in Safari, tap Share, then Add to Home Screen. Then open it from there and come back here.':'This browser can’t show notifications.'));
+  if(Notification.permission==='denied')return fill(box,say('Notifications are blocked for Heliograph on this device. Allow them in the device’s or browser’s settings, then come back here.'));
+  fill(box,h('button',{class:'btn pri',type:'button',onclick:async e=>{const b=e.target;b.disabled=true;out.replaceChildren();
+   try{if(await Notification.requestPermission()!=='granted')throw new Error('Notifications weren’t allowed');
+    const reg=await worker;if(!reg)throw new Error('This browser didn’t start Heliograph’s background worker');await navigator.serviceWorker.ready;
+    const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
+    const raw=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+    devices=(await api('/api/push',{subscription:sub.toJSON(),name:deviceName()})).devices;await draw();note(out,'On. Press “Send a test alert” below to try it.','good')}
+   catch(x){b.disabled=false;note(out,x.message,'bad')}}},'Turn on for this device'))};
+ api('/api/push').then(r=>{key=r.key;devices=r.devices;return draw()}).catch(e=>note(out,e.message,'bad'));
+ return h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{style:'margin-top:0'},'Notifications on your devices'),
+  say('From Heliograph itself, with the number of open problems on its icon. Turn them on in Heliograph on each device you want them on.'),list,box,out,...extra)}
 /* Links from emails: ?tab=reading, ?tab=settings&sec=alerts, ?tab=tools&sub=log, ?book=<id>. */
-function openLink(){const q=new URLSearchParams(location.search),t=q.get('tab'),b=q.get('book');
+function openLink(from){const q=new URLSearchParams(from===undefined?location.search:from),t=q.get('tab'),b=q.get('book');
  if(q.get('sec'))settingsSec=q.get('sec');if(q.get('sub'))toolSub=q.get('sub');
- if(location.search)history.replaceState(null,'',location.pathname);
- setTab(['dash','books','reading','tools','settings','account','import'].includes(t)?t:'dash');if(b&&/^\d+$/.test(b))openBook(+b)}
+ if(location.search)history.replaceState(null,'',location.pathname);closeModal();
+ setTab(['dash','books','reading','tools','settings','account','import'].includes(t)?t:'dash');if(b&&/^\d+$/.test(b))openBook(+b);
+ if(q.get('add'))addBook(sharedWords(q))}
 api('/api/me').then(r=>{me=r;if((r.logo||'')!==getLogo())setLogo(r.logo||'');drawMe();openLink();
  api('/api/wrapped').then(w=>{if(w.offer)openWrapped(w.offer,true)}).catch(()=>{})}).catch(()=>openLink());   // the account's icon wins over this browser's copy
 </script></body></html>

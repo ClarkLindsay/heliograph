@@ -526,9 +526,9 @@ LibraryThing has no reading status or progress: a "status" is which collection a
 ## Alerts
 Heliograph can tell you when something needs you: a service's login failing (e.g. an expired Goodreads cookie), books
 that keep failing, BookOrbit progress not reaching Hardcover, or syncing stopped altogether. It sends one message when
-a problem has lasted 15 minutes (so a blip never alerts) and one when it's fixed, by **ntfy** (a notification on your
-phone), **email** or a **webhook** (Slack, Discord and others). Set it up in **Settings → Alerts**, then press **Send a
-test alert**. Each channel has a **Use … for** setting, so you can send problems to ntfy and the weekly digest
+a problem has lasted 15 minutes (so a blip never alerts) and one when it's fixed, by **notifications from Heliograph
+itself** (on an iPhone, add it to the Home Screen first), **ntfy** (a notification on your phone), **email** or a
+**webhook** (Slack, Discord and others). Set it up in **Settings → Alerts**, then press **Send a test alert**. Each channel has a **Use … for** setting, so you can send problems to ntfy and the weekly digest
 by email, for example. For email, pick your provider from the list and it fills in the server for you. Emails come in
 Heliograph's look, in light or dark to match your mail app, with a plain-text copy. Home also lists current problems
 under **⚠ Needs you**. Details and email settings for common providers: [wiki → Alerts](https://github.com/ClarkLindsay/heliograph/wiki/Alerts).

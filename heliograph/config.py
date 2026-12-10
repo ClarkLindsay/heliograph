@@ -56,6 +56,7 @@ DEFAULTS = {
         "email_to": "",              # email needs smtp_host too
         # what each channel is used for: all (alerts and the digest), alerts or digest
         "ntfy_for": "all", "webhook_for": "all", "email_for": "all",
+        "push_for": "alerts",        # notifications on the devices where you turned them on (push.py)
         "smtp_host": "", "smtp_port": 587, "smtp_security": "starttls",     # starttls | ssl | none
         "smtp_user": "", "smtp_password": "", "smtp_from": "",
         "after_minutes": 15,         # a problem alerts once it has lasted this long (a blip never does)

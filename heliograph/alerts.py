@@ -10,7 +10,8 @@ A problem is sent once it has lasted Settings → Alerts → "after" minutes, so
 cycle never alerts. The "fixed" message goes out when it's gone. What was sent is kept in the state database, so a
 restart never sends a false "fixed".
 
-Delivery: ntfy (a phone notification), email (SMTP) and a webhook (JSON, which Slack and Discord accept as-is).
+Delivery: this app's own notifications (push.py, on the devices where you turned them on), ntfy (a phone
+notification), email (SMTP) and a webhook (JSON, which Slack and Discord accept as-is).
 """
 import json
 import smtplib
@@ -21,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
-from . import emailhtml
+from . import emailhtml, push
 
 STATE_KEY = "alerts"
 ADDRESS_KEY = "app_url"                       # where you last opened Heliograph (web.py keeps it)
@@ -29,6 +30,7 @@ AUTH_KEY = "auth_failed"
 TITLES = 5                                    # books named in a "keep failing" alert
 
 
+DEFAULT_FOR = {"push": "alerts"}                # the digest is a long read for a notification
 USES = {"problem": "alerts", "fixed": "alerts", "digest": "digest"}    # the test goes to every channel
 
 
@@ -40,17 +42,19 @@ def app_url(engine):
     return engine.state.get(ADDRESS_KEY) or None
 
 
-def channels(cfg, use=None):
+def channels(cfg, use=None, state=None):
     """The delivery channels set up in this user's Alerts settings; with use ("alerts" or "digest"), only those whose
-    "Use … for" setting includes it."""
+    "Use … for" setting includes it. state: where the devices with notifications on are kept."""
     out = []
+    if state is not None and push.devices(state):
+        out.append("push")
     if (cfg.get("ntfy_url") or "").strip():
         out.append("ntfy")
     if (cfg.get("webhook_url") or "").strip():
         out.append("webhook")
     if (cfg.get("email_to") or "").strip() and (cfg.get("smtp_host") or "").strip():
         out.append("email")
-    return [c for c in out if not use or (cfg.get(f"{c}_for") or "all") in ("all", use)]
+    return [c for c in out if not use or (cfg.get(f"{c}_for") or DEFAULT_FOR.get(c, "all")) in ("all", use)]
 
 
 NTFY = {"problem": (4, "warning"), "fixed": (3, "white_check_mark"), "test": (3, "white_check_mark"),
@@ -107,13 +111,17 @@ def _email(cfg, title, message, level, html=None):
 SENDERS = {"ntfy": _ntfy, "webhook": _webhook, "email": _email}
 
 
-def send(cfg, title, message, fixed=False, level=None, html=None):
+def send(cfg, title, message, fixed=False, level=None, html=None, state=None, tag=None, badge=None):
     """Send to every channel set up. {channel: None if sent, else the error}. level: problem, fixed, test or digest.
-    html: the email's HTML version (built from title and message when not given)."""
+    html: the email's HTML version (built from title and message when not given). state, tag and badge are for
+    notifications on your devices (push.send)."""
     out, level = {}, level or ("fixed" if fixed else "problem")
-    for name in channels(cfg, USES.get(level)):
+    for name in channels(cfg, USES.get(level), state):
         try:
-            SENDERS[name](cfg, title, message, level, html=html)
+            if name == "push":
+                push.send(state, title, message, "/?tab=reading" if level == "digest" else "/", tag or level, badge)
+            else:
+                SENDERS[name](cfg, title, message, level, html=html)
             out[name] = None
         except Exception as e:                    # one channel down never stops the others
             out[name] = str(e)[:300] or type(e).__name__
@@ -198,12 +206,13 @@ def check(engine, now=None):
     after = max(0, int(cfg.get("after_minutes") or 0)) * 60
     current, unknown = problems(engine)
     saved, sent = load(engine.state), []
-    can_send = bool(channels(cfg, "alerts"))
+    can_send = bool(channels(cfg, "alerts", engine.state))
     for key, (title, message) in current.items():
         rec = saved.setdefault(key, {"since": now, "sent": False})
         rec["title"] = title
         if can_send and not rec["sent"] and now - rec["since"] >= after:
-            res = send(cfg, title, message, html=emailhtml.alert(title, message, "problem", app_url(engine)))
+            res = send(cfg, title, message, html=emailhtml.alert(title, message, "problem", app_url(engine)),
+                       state=engine.state, tag=key, badge=len(current))
             if any(err is None for err in res.values()):
                 rec["sent"] = True
                 sent.append((title, False))
@@ -215,7 +224,8 @@ def check(engine, now=None):
         if rec.get("sent") and can_send:
             title = f"Fixed: {rec.get('title') or key}"
             done = "This is no longer a problem. Nothing else to do."
-            res = send(cfg, title, done, fixed=True, html=emailhtml.alert(title, done, "fixed", app_url(engine)))
+            res = send(cfg, title, done, fixed=True, html=emailhtml.alert(title, done, "fixed", app_url(engine)),
+                       state=engine.state, tag=key, badge=len(current))
             sent.append((title, True))
             for name, err in res.items():
                 if err:

@@ -170,10 +170,10 @@ def compose(engine, today=None):
 def maybe_send(engine, now=None):
     """Send this week's digest if it's due. True if it went out."""
     cfg, now = engine.config["alerts"], now or datetime.now()
-    if not due(cfg, engine.state, now) or not alerts.channels(cfg, "digest"):
+    if not due(cfg, engine.state, now) or not alerts.channels(cfg, "digest", engine.state):
         return False
     d = build(engine, now.date())
-    res = alerts.send(cfg, d["title"], text(d), level="digest", html=html(d))
+    res = alerts.send(cfg, d["title"], text(d), level="digest", html=html(d), state=engine.state)
     for name, err in res.items():
         if err:
             engine.log.warning("Weekly digest: couldn't send by %s: %s", name, err)
@@ -187,4 +187,4 @@ def maybe_send(engine, now=None):
 def send_now(engine):
     """The Send-the-digest-now button: {channel: error or None}."""
     d = build(engine)
-    return alerts.send(engine.config["alerts"], d["title"], text(d), level="digest", html=html(d))
+    return alerts.send(engine.config["alerts"], d["title"], text(d), level="digest", html=html(d), state=engine.state)

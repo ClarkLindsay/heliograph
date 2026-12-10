@@ -202,7 +202,8 @@ def test_pages_security_and_status():
                     and call(srv, "GET", "/api/status", cookie="forged")[0] == 401)
             # no CSRF header
             assert call(srv, "POST", "/api/sync", headers={"Content-Type": "application/json"})[0] == 403
-            assert call(srv, "GET", "/api/me")[1] == {"user": "alice", "admin": True, "avatar": 0, "logo": ""}
+            me = call(srv, "GET", "/api/me")[1]
+            assert len(me.pop("page")) == 12 and me == {"user": "alice", "admin": True, "avatar": 0, "logo": ""}
             eng.run_once()
             code, st = call(srv, "GET", "/api/status")
             assert st["books"] == 2 and st["examined"] == 2 and st["services"][0]["key"] == "goodreads"
@@ -244,8 +245,9 @@ def test_accounts_invites_and_isolation():
                                                              "code": hub.setup_code()}, cookie="", raw_resp=True)
             assert code == 200 and "HttpOnly" in hdr["Set-Cookie"] and "SameSite=Lax" in hdr["Set-Cookie"]
             alice = session_of(hdr)
-            assert call(srv, "GET", "/api/me", cookie=alice)[1] == {"user": "alice", "admin": True, "avatar": 0,
-                                                                    "logo": ""}
+            me = call(srv, "GET", "/api/me", cookie=alice)[1]
+            me.pop("page")
+            assert me == {"user": "alice", "admin": True, "avatar": 0, "logo": ""}
             # later sign-ups need an invite code, used once
             assert call(srv, "POST", "/auth/register", {"username": "bob", "password": "bob-password"},
                         cookie="")[0] == 400
@@ -1101,6 +1103,35 @@ def test_app_tokens_and_the_app_routes():
             srv.stop()
 
 
+def test_the_installed_app():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            # the worker is served without signing in, and the page says which page it is (what's kept depends on it)
+            st, head = call(srv, "GET", "/sw.js", cookie="", raw_resp=True)
+            assert st == 200 and head["Content-Type"].startswith("text/javascript")
+            assert "worker-src 'self'" in head["Content-Security-Policy"]
+            assert call(srv, "GET", "/", raw_resp=True)[1]["X-Heliograph-Page"] == "app"
+            assert call(srv, "GET", "/", cookie="", raw_resp=True)[1]["X-Heliograph-Page"] == "sign-in"
+            man = call(srv, "GET", "/manifest.webmanifest", cookie="", raw_resp=False)[1]
+            man = man if isinstance(man, dict) else json.loads(man)
+            assert man["id"] == "/" and man["shortcuts"][0]["url"] == "/?add=1"
+            # notifications: the key to subscribe with, a device added, listed without its address, and removed
+            assert call(srv, "GET", "/api/push", cookie="")[0] == 401
+            r = call(srv, "GET", "/api/push")[1]
+            assert len(r["key"]) == 87 and r["devices"] == []
+            sub = {"endpoint": "https://push.example/secret", "keys": {"p256dh": r["key"], "auth": "A" * 22}}
+            r = call(srv, "POST", "/api/push", {"subscription": sub, "name": "iPhone app"})[1]
+            assert r["devices"][0]["name"] == "iPhone app" and "secret" not in json.dumps(r)
+            assert "push" in call(srv, "GET", "/api/status")[1]["alert_channels"]
+            with mock.patch("requests.post", return_value=mock.Mock(status_code=201, text="")) as post:
+                assert call(srv, "POST", "/api/test/alerts")[1]["ok"] and post.call_count == 1
+            assert call(srv, "POST", "/api/push", {"subscription": {"endpoint": "file:///x"}})[0] == 400
+            assert call(srv, "POST", "/api/push/remove", {"endpoint": sub["endpoint"]})[1]["devices"] == []
+        finally:
+            srv.stop()
+
+
 def test_similar_routes():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1164,7 +1195,7 @@ def test_year_in_books_routes():
 if __name__ == "__main__":
     for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
               test_series_routes, test_similar_routes, test_page_remembers_its_address_for_email_links,
-              test_app_tokens_and_the_app_routes,
+              test_app_tokens_and_the_app_routes, test_the_installed_app,
               test_stats_route,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
