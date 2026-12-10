@@ -25,7 +25,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   number tiles, book covers, progress bars for what you're reading and your goal, and a chip per service. They follow
   your mail app's light or dark mode, and they keep a plain-text copy for apps that show only text. The icon travels
   with the email, so it shows even when remote pictures are blocked; covers are Hardcover's images and show as
-  lettered tiles until pictures are allowed.
+  lettered tiles until pictures are allowed. Everything links where it says: books open on Hardcover, each service
+  opens your profile there, and the goal, Synced, Needs you and Settings parts open that page in Heliograph (alerts
+  get an **Open Heliograph** button). Heliograph learns its address from where you open it; set your own under
+  Settings → Alerts → More options. The app now also opens links like `?tab=reading` or `?book=12` directly.
 
 ### Added
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook

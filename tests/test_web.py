@@ -1024,6 +1024,22 @@ def test_stats_route():
             srv.stop()
 
 
+def test_page_remembers_its_address_for_email_links():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            call(srv, "GET", "/", cookie="", host="before-sign-in.example")          # signed out: not kept
+            assert eng.state.get("app_url") is None
+            call(srv, "GET", "/", headers={"Host": "books.example", "X-Forwarded-Proto": "https"})
+            assert eng.state.get("app_url") == "https://books.example"
+            call(srv, "GET", "/", host="bad host/<x>")                               # junk is never kept
+            assert eng.state.get("app_url") == "https://books.example"
+            call(srv, "GET", "/", host="192.168.1.5:8080")
+            assert eng.state.get("app_url") == "http://192.168.1.5:8080"
+        finally:
+            srv.stop()
+
+
 def test_similar_routes():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1086,7 +1102,8 @@ def test_year_in_books_routes():
 
 if __name__ == "__main__":
     for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
-              test_series_routes, test_similar_routes, test_stats_route,
+              test_series_routes, test_similar_routes, test_page_remembers_its_address_for_email_links,
+              test_stats_route,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,

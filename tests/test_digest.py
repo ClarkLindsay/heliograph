@@ -69,8 +69,22 @@ def test_what_it_says():
         # the email version: the same facts, drawn as tiles, covers, bars and chips
         html = digest.html(digest.build(eng, date(2026, 12, 10)))
         for bit in ("Your week in books: 2 finished", "Dec 4 – Dec 10", "Dune", "A. Writer", "★ 4.5", "Carl",
-                    "40%", "Fake <b>3</b>", "Needs you: Fake: login failing", "updates synced"):
+                    "40%", "Fake <b>3</b>", "Needs you: Fake: login failing", ">synced<"):
             assert bit in html, bit
+        # with Heliograph's address known (where you last opened it) and slugs, the parts link where they say
+        eng.state.set("app_url", "https://helio.example")
+        d = digest.build(eng, date(2026, 12, 10))
+        d["slugs"] = {7: "dune"}
+        d["finished"][0]["book_id"] = 7
+        d["homes"] = {"Fake": "https://fake.example/me"}
+        html = digest.html(d)
+        for url in ('href="https://hardcover.app/books/dune"', 'href="https://fake.example/me"',
+                    'href="https://helio.example/?tab=reading"' if d["goal"] else 'href="https://helio.example/"',
+                    'href="https://helio.example/?tab=tools&amp;sub=log"',
+                    'href="https://helio.example/?tab=settings&amp;sec=alerts"'):
+            assert url in html, url
+        eng.config["alerts"]["app_url"] = "https://mine.example/"            # your own address wins
+        assert alerts.app_url(eng) == "https://mine.example"
         # Hardcover away: the rest still goes out
         hc._q = mock.Mock(side_effect=RuntimeError("down"))
         title, msg = digest.compose(eng, date(2026, 12, 10))

@@ -8,7 +8,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, digest
+from . import alerts, digest, emailhtml
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -242,6 +242,7 @@ SPEC = {
         ("smtp_from", "Send from (blank: the SMTP username)", "str"),
         ("after_minutes", "Alert once a problem has lasted this many minutes", "int"),
         ("failing_books", "Alert when books keep failing on a service (not only when a login fails)", "bool"),
+        ("app_url", "Heliograph's address, for links in emails (blank: the address you last opened it at)", "str"),
         ("weekly_digest", "Weekly digest: your week in books (finished, reading, goal, what synced), by the "
                           "channels set to send it", "bool"),
         ("digest_day", "Weekly digest day (sent after 6 pm)",
@@ -530,7 +531,10 @@ class Api:
             return {"ok": False, "message": "Nothing set up yet: fill in an ntfy URL, a webhook or an email "
                                             "address (with an SMTP server), save, then test"}
         res = alerts.send(cfg, "Test alert", "Heliograph alerts work. You'll hear from it here when something "
-                                              "needs you, and again when it's fixed.", level="test")
+                                              "needs you, and again when it's fixed.", level="test",
+                           html=emailhtml.alert("Test alert", "Heliograph alerts work. You'll hear from it here when "
+                                                "something needs you, and again when it's fixed.", "test",
+                                                alerts.app_url(self.e)))
         ok = [k for k, v in res.items() if v is None]
         bad = [f"{k}: {v}" for k, v in res.items() if v]
         return {"ok": not bad, "message": "; ".join(([f"sent by {', '.join(ok)}"] if ok else []) + bad)}
@@ -735,6 +739,16 @@ def make_handler(hub, cfg, server_log):
         def _user(self):
             return hub.accounts.session_user(self._token())
 
+        def _remember_address(self, user):
+            """Where you open Heliograph, kept so emails can link back to it (Settings → Alerts can say otherwise)."""
+            host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
+            if not re.fullmatch(r"[A-Za-z0-9.-]+(:\d{1,5})?|\[[0-9A-Fa-f:.]+\](:\d{1,5})?", host):
+                return
+            a = api_for(user)
+            base = f"{'https' if self._https() else 'http'}://{host}"
+            if a is not None and a.e.state.get(alerts.ADDRESS_KEY) != base:
+                a.e.state.set(alerts.ADDRESS_KEY, base)
+
         def _https(self):
             return ((self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
                     or '"https"' in (self.headers.get("CF-Visitor") or ""))
@@ -878,6 +892,8 @@ def make_handler(hub, cfg, server_log):
                     return self._send(code, res, extra=extra)
                 user = self._user()
                 if method == "GET" and path in ("/", "/index.html"):
+                    if user:
+                        self._remember_address(user)
                     return self._send(200, html if user else login_html, "text/html; charset=utf-8")
                 if not path.startswith("/api/"):
                     return self._send(404, {"error": "not found"})

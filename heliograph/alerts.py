@@ -24,11 +24,20 @@ import requests
 from . import emailhtml
 
 STATE_KEY = "alerts"
+ADDRESS_KEY = "app_url"                       # where you last opened Heliograph (web.py keeps it)
 AUTH_KEY = "auth_failed"
 TITLES = 5                                    # books named in a "keep failing" alert
 
 
 USES = {"problem": "alerts", "fixed": "alerts", "digest": "digest"}    # the test goes to every channel
+
+
+def app_url(engine):
+    """Heliograph's address for links in emails: Settings → Alerts, else where you last opened it. None if unknown."""
+    own = (engine.config["alerts"].get("app_url") or "").strip()
+    if own.startswith(("https://", "http://")):
+        return own.rstrip("/")
+    return engine.state.get(ADDRESS_KEY) or None
 
 
 def channels(cfg, use=None):
@@ -194,7 +203,7 @@ def check(engine, now=None):
         rec = saved.setdefault(key, {"since": now, "sent": False})
         rec["title"] = title
         if can_send and not rec["sent"] and now - rec["since"] >= after:
-            res = send(cfg, title, message)
+            res = send(cfg, title, message, html=emailhtml.alert(title, message, "problem", app_url(engine)))
             if any(err is None for err in res.values()):
                 rec["sent"] = True
                 sent.append((title, False))
@@ -205,7 +214,8 @@ def check(engine, now=None):
         rec = saved.pop(key)
         if rec.get("sent") and can_send:
             title = f"Fixed: {rec.get('title') or key}"
-            res = send(cfg, title, "This is no longer a problem. Nothing else to do.", fixed=True)
+            done = "This is no longer a problem. Nothing else to do."
+            res = send(cfg, title, done, fixed=True, html=emailhtml.alert(title, done, "fixed", app_url(engine)))
             sent.append((title, True))
             for name, err in res.items():
                 if err:

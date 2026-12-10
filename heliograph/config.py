@@ -60,6 +60,7 @@ DEFAULTS = {
         "smtp_user": "", "smtp_password": "", "smtp_from": "",
         "after_minutes": 15,         # a problem alerts once it has lasted this long (a blip never does)
         "failing_books": True,       # alert when books keep failing on a service, not only for logins
+        "app_url": "",               # Heliograph's address for links in emails; blank: where you last opened it
         "weekly_digest": False,      # your week in books, by the channels set to send it (digest.py)
         "digest_day": "sunday",      # sent at the first sync after 6 pm that day
     },

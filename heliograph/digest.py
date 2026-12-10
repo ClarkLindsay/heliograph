@@ -13,6 +13,8 @@ DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 SEND_HOUR = 18
 SENT_KEY = "digest_sent"
 SENDS = ("status", "progress", "rating", "review", "dates")       # history kinds that are updates sent to a service
+SLUGS = "query($ids: [Int!]) { books(where: {id: {_in: $ids}}) { id slug } }"
+BOOK_URL = "https://hardcover.app/books/"
 
 
 def due(cfg, state, now=None):
@@ -43,6 +45,17 @@ def build(engine, today=None):
     except Exception as e:
         engine.log.warning("Weekly digest: couldn't read your finished books from Hardcover: %s", e)
     d["reading"] = sorted(engine.state.books(status="reading"), key=lambda b: -(b.percent or 0))[:8]
+    d["slugs"] = {}                                        # book id -> Hardcover slug, so each book links there
+    ids = [b.book_id for b in d["reading"] if b.book_id]
+    if ids:
+        try:
+            d["slugs"] = {r["id"]: r["slug"] for r in engine.hc()._q(SLUGS, {"ids": ids})["books"] if r.get("slug")}
+        except Exception as e:
+            engine.log.debug("Weekly digest: no links for the books you're reading (%s)", e)
+    for r in d["finished"] or []:
+        if r.get("slug"):
+            d["slugs"][r["book_id"]] = r["slug"]
+    d["app"] = alerts.app_url(engine)
     try:
         g = engine.reading_goal()
         if g and g.get("goal"):
@@ -52,6 +65,12 @@ def build(engine, today=None):
     since = time.mktime(start.timetuple())
     hist = engine.state.history_since(since)
     labels = {p.key: p.label for p in engine.providers}
+    d["homes"] = {}
+    for p in engine.providers:
+        try:
+            d["homes"][p.label] = p.home_url()
+        except Exception:
+            pass
     d["sent"] = Counter(labels.get(h["service"], h["service"]) for h in hist
                         if h["kind"] in SENDS and h["at"] >= since)
     d["failing"] = len({(h["ub_id"], h["service"]) for h in hist if h["kind"] in ("error", "login")})
@@ -96,11 +115,16 @@ def text(d):
 
 def html(d):
     """The digest as an email in Heliograph's look (emailhtml)."""
-    H, finished = emailhtml, d["finished"]
+    H, finished, app = emailhtml, d["finished"], d.get("app")
+    slugs = d.get("slugs") or {}
+
+    def book_url(book_id):
+        return BOOK_URL + slugs[book_id] if book_id in slugs else None
+
     pages = sum(r["pages"] or 0 for r in finished or [])
     total = sum(d["sent"].values())
     out = [H.tiles([(len(finished) if finished is not None else "–", "finished"),
-                    (f"{pages:,}" if pages else "–", "pages read"), (total, "updates synced")])]
+                    (f"{pages:,}" if finished is not None else "–", "pages read"), (total, "synced")])]
     out.append(H.heading("Finished this week"))
     if finished is None:
         out.append(H.para("Hardcover couldn't be reached, so this week's finished books are missing."))
@@ -108,7 +132,7 @@ def html(d):
         out.append(H.para("Nothing finished this week."))
     for r in finished or []:
         sub = H.e(", ".join(r["authors"])) if r["authors"] else ""
-        out.append(H.book_row(r.get("cover"), r["title"], sub, H.stars(r["rating"])))
+        out.append(H.book_row(r.get("cover"), r["title"], sub, H.stars(r["rating"]), book_url(r.get("book_id"))))
     if d["reading"]:
         out.append(H.heading("Reading now"))
         for b in d["reading"]:
@@ -116,23 +140,25 @@ def html(d):
             sub = H.e(", ".join(b.authors)) if getattr(b, "authors", None) else ""
             extra = (H.bar(pct) + f'<div class="hg-mut" style="color:{H.LIGHT["mut"]};font-size:12px;margin-top:4px">'
                      f"{pct}%</div>") if pct is not None else ""
-            out.append(H.book_row(getattr(b, "cover", None), b.title, sub, extra))
+            out.append(H.book_row(getattr(b, "cover", None), b.title, sub, extra, book_url(b.book_id)))
     if d["goal"]:
         g = d["goal"]
-        out.append(H.heading(g["title"]))
+        out.append(H.heading(g["title"], H.go(app, "tab=reading")))
         out.append(f'<div class="hg-fg" style="font-size:15px;margin-bottom:8px;color:{H.LIGHT["fg"]}">'
                    f'<b>{g["progress"]:,}</b> of {g["goal"]:,}</div>')
         out.append(H.bar(100 * g["progress"] / g["goal"]))
         out.append(f'<div class="hg-mut" style="color:{H.LIGHT["mut"]};font-size:13px;margin-top:6px">'
                    f'{H.e(g["pace"])}</div>')
-    out.append(H.heading("Synced this week"))
-    out.append(H.chips(d["sent"].most_common()) if total else H.para("Nothing needed sending."))
+    out.append(H.heading("Synced this week", H.go(app, "tab=tools&sub=log")))
+    homes = d.get("homes") or {}
+    out.append(H.chips([(k, n, homes.get(k)) for k, n in d["sent"].most_common()]) if total
+               else H.para("Nothing needed sending."))
     if d["failing"]:
-        out.append(H.callout(f"{d['failing']} book(s) failed to sync this week. Open the Books page in Heliograph "
-                             "for details.", good=False))
-    out.append(H.callout("Needs you: " + H.e("; ".join(d["needs"])), good=False) if d["needs"]
+        out.append(H.callout(f"{d['failing']} book(s) failed to sync this week. The Books page in Heliograph has "
+                             "the details.", good=False, href=H.go(app, "tab=books")))
+    out.append(H.callout("Needs you: " + H.e("; ".join(d["needs"])), good=False, href=H.go(app)) if d["needs"]
                else H.callout("Nothing needs you. Everything is in step.", good=True))
-    return H.page(d["range"], d["title"], "".join(out), "digest")
+    return H.page(d["range"], d["title"], "".join(out), "digest", app)
 
 
 def compose(engine, today=None):

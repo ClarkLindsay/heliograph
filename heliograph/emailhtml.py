@@ -44,11 +44,30 @@ def _dark_css():
     return f"@media (prefers-color-scheme:dark){{{rules}}}{ogsc}"
 
 
-def page(kicker, title, body, level="digest"):
-    """A whole email: the gradient header with the icon, a badge, a title, then body (HTML) on a card."""
+def go(app, query=""):
+    """A link into Heliograph (None when its address isn't known): app is its address, query like "tab=reading"."""
+    return f"{app.rstrip('/')}/{'?' + query if query else ''}" if app else None
+
+
+def link(url, inner, colour=None, bold=False, cls=""):
+    """inner (HTML) as a link when there's a URL, else as it is. Links keep the text's colour unless given one."""
+    if not url:
+        return inner
+    style = f"color:{colour or 'inherit'};text-decoration:none" + (";font-weight:700" if bold else "")
+    return f'<a href="{e(url)}" target="_blank"' + (f' class="{cls}"' if cls else "") + f' style="{style}">{inner}</a>'
+
+
+def page(kicker, title, body, level="digest", app=None):
+    """A whole email: the gradient header with the icon, a badge, a title, then body (HTML) on a card.
+    app: Heliograph's address, for the links back to it."""
     c = LIGHT
     colour, label = BADGES.get(level, BADGES["digest"])
-    return PAGE.substitute(title=e(title), kicker=e(kicker), dark_css=_dark_css(), bg=c["bg"], card=c["card"],
+    brand = link(go(app), "Heliograph", "#ffffff")
+    settings = link(go(app, "tab=settings&sec=alerts"), "Settings → Alerts", LIGHT["acc"], cls="hg-acc")
+    footer = f"Sent by Heliograph. To change what you get and where, open Heliograph → {settings}."
+    return PAGE.substitute(brand=f'<div style="color:#ffffff;font-size:19px;font-weight:700;letter-spacing:.2px">'
+                                 f'{brand}</div>', footer=footer, title=e(title), kicker=e(kicker),
+                           dark_css=_dark_css(), bg=c["bg"], card=c["card"],
                            line=c["line"], fg=c["fg"], mut=c["mut"], grad_solid=GRAD_SOLID, grad=GRAD,
                            logo_cid=LOGO_CID, font=FONT, badge=colour, label=e(label), body=body)
 
@@ -63,22 +82,26 @@ def para(text):
     return "".join(out)
 
 
-def heading(text):
-    return (f'<h2 class="hg-mut" style="margin:22px 0 10px;font-size:13px;letter-spacing:1.2px;'
+def heading(text, href=None):
+    """A section's small capitals heading; with href, it links there (with a › to say so)."""
+    inner = e(text) + (" ›" if href else "")
+    return (f'<h2 class="hg-mut" style="margin:24px 0 10px;font-size:12px;letter-spacing:1.2px;'
             'text-transform:uppercase;'
-            f'color:{LIGHT["mut"]};font-weight:700">{e(text)}</h2>')
+            f'color:{LIGHT["mut"]};font-weight:700">{link(href, inner)}</h2>')
 
 
 def tiles(items):
-    """A row of big numbers: [(number, label), ...]."""
-    cells = "".join(
-        f'<td class="hg-tilecell" width="{100 // len(items)}%" style="padding:0 4px;vertical-align:top">'
-        f'<div class="hg-tile" style="background:{LIGHT["track"]};border-radius:12px;padding:12px 14px">'
-        f'<div class="hg-fg" style="font-size:26px;font-weight:700;line-height:1.1;color:{LIGHT["fg"]}">{e(n)}</div>'
-        f'<div class="hg-mut" style="font-size:12px;color:{LIGHT["mut"]};margin-top:3px">{e(label)}</div></div></td>'
+    """A row of big numbers, equal heights: [(number, label), ...]."""
+    gap = '<td width="8" style="width:8px;font-size:0;line-height:0">&nbsp;</td>'
+    cells = gap.join(
+        f'<td class="hg-tile" bgcolor="{LIGHT["track"]}" width="{100 // len(items)}%" '
+        f'style="background:{LIGHT["track"]};border-radius:12px;padding:12px 14px;vertical-align:top">'
+        f'<div class="hg-fg" style="font-size:24px;font-weight:700;line-height:1.15;color:{LIGHT["fg"]}">{e(n)}</div>'
+        f'<div class="hg-mut" style="font-size:12px;color:{LIGHT["mut"]};margin-top:3px;white-space:nowrap">'
+        f'{e(label)}</div></td>'
         for n, label in items)
-    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
-            f'style="margin:6px -4px 4px;width:calc(100% + 8px)"><tr>{cells}</tr></table>')
+    return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            f'style="margin:8px 0 2px;border-collapse:separate"><tr>{cells}</tr></table>')
 
 
 def bar(percent):
@@ -104,13 +127,15 @@ def cover(url, title, w=46, h=69):
             f'color:#ffffff;font:700 20px {FONT};text-align:center;line-height:{h}px">{letter}</div>')
 
 
-def book_row(url, title, sub, extra=""):
-    """A cover with the title, a muted line under it, and anything else (a bar, stars) below."""
+def book_row(url, title, sub, extra="", href=None):
+    """A cover with the title, a muted line under it, and anything else (a bar, stars) below; cover and title open
+    href (the book on Hardcover) when there is one."""
+    name = (f'<div class="hg-fg" style="font-weight:700;color:{LIGHT["fg"]};font-size:15px;line-height:1.3">'
+            f'{link(href, e(title))}</div>')
     return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
-            'style="margin:0 0 12px">'
-            f'<tr><td width="58" style="vertical-align:top;padding-right:12px">{cover(url, title)}</td>'
-            f'<td style="vertical-align:middle"><div class="hg-fg" style="font-weight:700;color:{LIGHT["fg"]};'
-            f'font-size:15px;line-height:1.3">{e(title)}</div>'
+            'style="margin:0 0 14px">'
+            f'<tr><td width="58" style="width:58px;vertical-align:top;padding-right:12px">'
+            f'{link(href, cover(url, title))}</td><td style="vertical-align:middle">{name}'
             + (f'<div class="hg-mut" style="color:{LIGHT["mut"]};font-size:13px;margin-top:2px">{sub}</div>'
                if sub else "")
             + (f'<div style="margin-top:7px">{extra}</div>' if extra else "") + "</td></tr></table>")
@@ -121,19 +146,34 @@ def stars(rating):
 
 
 def chips(items):
-    """Small rounded labels: [(text, count), ...]."""
-    return "".join(f'<span class="hg-tile hg-fg" style="display:inline-block;background:{LIGHT["track"]};'
-                   f'color:{LIGHT["fg"]};border-radius:999px;padding:4px 11px;margin:0 6px 6px 0;font-size:13px">'
-                   f'{e(t)} <b>{e(n)}</b></span>' for t, n in items)
+    """Small rounded labels, each a link when it has one: [(text, count, url or None), ...]."""
+    return "".join(link(url, f'<span class="hg-tile hg-fg" style="display:inline-block;background:{LIGHT["track"]};'
+                        f'color:{LIGHT["fg"]};border-radius:999px;padding:5px 12px;margin:0 6px 6px 0;'
+                        'font-size:13px">'
+                        f'{e(t)} <b>{e(n)}</b>' + (" ›" if url else "") + "</span>")
+                   for t, n, url in items)
 
 
-def callout(text, good):
+def callout(text, good, href=None):
+    """A coloured note; with href, the whole note opens it."""
     colour = "#15803d" if good else "#b45309"
-    return (f'<div style="border-left:4px solid {colour};padding:9px 13px;margin:6px 0;border-radius:6px;'
-            f'background:{colour}1a"><span class="hg-fg" style="color:{LIGHT["fg"]}">{text}</span></div>')
+    more = f' <span style="color:{colour};font-weight:700">Open ›</span>' if href else ""
+    return link(href, f'<div style="border-left:4px solid {colour};padding:10px 13px;margin:8px 0;border-radius:6px;'
+                      f'background:{colour}1a"><span class="hg-fg" style="color:{LIGHT["fg"]}">{text}</span>{more}'
+                      "</div>")
 
 
-def alert(title, message, level):
-    """A problem, a fix or the test message."""
+def button(url, text):
+    """A gradient button (a solid colour where gradients don't draw)."""
+    if not url:
+        return ""
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px"><tr>'
+            f'<td bgcolor="{GRAD_SOLID}" style="background:{GRAD_SOLID};background-image:{GRAD};border-radius:999px">'
+            f'<a href="{e(url)}" target="_blank" style="display:inline-block;padding:10px 20px;color:#ffffff;'
+            f'font-weight:700;font-size:14px;text-decoration:none">{e(text)}</a></td></tr></table>')
+
+
+def alert(title, message, level, app=None):
+    """A problem, a fix or the test message, with a button into Heliograph when its address is known."""
     kicker = {"problem": "Something needs you", "fixed": "All clear", "test": "Alerts are working"}.get(level, "Alert")
-    return page(kicker, title, para(message), level)
+    return page(kicker, title, para(message) + button(go(app), "Open Heliograph"), level, app)

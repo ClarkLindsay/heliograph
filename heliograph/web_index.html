@@ -1129,7 +1129,7 @@ function openSettings(sec){settingsSec=sec;setTab('settings');scrollTo(0,0)}
 const SERVICES=['goodreads','storygraph','fable','pagebound','librarything'];
 const MORE={hardcover:['home_url'],goodreads:['cookie_refresh_account','favorites_shelf','user_agent','request_delay_seconds','waf_cooldown_minutes','home_url'],
  storygraph:['home_url'],fable:['home_url'],pagebound:['home_url'],librarything:['session_cookie','read_collection_id','user_agent','home_url'],
- bookorbit:['web_url'],alerts:['after_minutes','failing_books'],
+ bookorbit:['web_url'],alerts:['after_minutes','failing_books','app_url'],
  common:['poll_interval_minutes','min_update_interval_seconds','progress_mode','progress_step_percent','progress_step_pages','initial_sync','verbose_logging']};
 const SYNC_GROUPS=[['What to sync',['sync_want_to_read','sync_paused_dnf','sync_ratings','read_wait_minutes','sync_reviews','overwrite_reviews','sync_owned','sync_favorites','remove_from_services']],
  ['Finding your books on each service',['link_by_isbn','link_by_title','preferred_language','avoid_audiobooks']]];
@@ -1268,6 +1268,11 @@ $('#mme').addEventListener('click',e=>{e.stopPropagation();const mm=$('#mmenu');
   h('button',{type:'button',role:'menuitem',onclick:()=>{setTab('settings');scrollTo(0,0)}},'Settings'),
   h('button',{type:'button',role:'menuitem',class:'danger',onclick:async()=>{try{await api('/auth/logout',{})}catch(x){}location.reload()}},'Sign out'))});
 addEventListener('click',e=>{const mm=$('#mmenu');if(mm.classList.contains('open')&&!mm.contains(e.target))mm.classList.remove('open')});
-api('/api/me').then(r=>{me=r;if((r.logo||'')!==getLogo())setLogo(r.logo||'');drawMe();setTab('dash');
- api('/api/wrapped').then(w=>{if(w.offer)openWrapped(w.offer,true)}).catch(()=>{})}).catch(()=>setTab('dash'));   // the account's icon wins over this browser's copy
+/* Links from emails: ?tab=reading, ?tab=settings&sec=alerts, ?tab=tools&sub=log, ?book=<id>. */
+function openLink(){const q=new URLSearchParams(location.search),t=q.get('tab'),b=q.get('book');
+ if(q.get('sec'))settingsSec=q.get('sec');if(q.get('sub'))toolSub=q.get('sub');
+ if(location.search)history.replaceState(null,'',location.pathname);
+ setTab(['dash','books','reading','tools','settings','account','import'].includes(t)?t:'dash');if(b&&/^\d+$/.test(b))openBook(+b)}
+api('/api/me').then(r=>{me=r;if((r.logo||'')!==getLogo())setLogo(r.logo||'');drawMe();openLink();
+ api('/api/wrapped').then(w=>{if(w.offer)openWrapped(w.offer,true)}).catch(()=>{})}).catch(()=>openLink());   // the account's icon wins over this browser's copy
 </script></body></html>
