@@ -125,3 +125,55 @@ def season_year(today=None):
     """The year a summary is offered for: in December the year ending, in January the one just ended."""
     today = today or date.today()
     return today.year if today.month == 12 else today.year - 1 if today.month == 1 else None
+
+
+# ---- your Hardcover reading goal, and how you're doing against it
+GOALS_QUERY = """query($u: Int!) { goals(where: {user_id: {_eq: $u}, archived: {_eq: false}},
+    order_by: {end_date: desc}, limit: 10) { id goal metric start_date end_date progress description completed_at } }"""
+
+
+def _units(n, metric):
+    word = {"book": "book", "page": "page", "minute": "minute", "hour": "hour"}.get(metric or "book", metric or "book")
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
+
+
+def pick_goal(goals, today=None):
+    """The goal running today, else the latest one (goals come newest first)."""
+    today = (today or date.today()).isoformat()
+    running = [g for g in goals if (g.get("start_date") or "") <= today <= (g.get("end_date") or "")]
+    return (running or goals or [None])[0]
+
+
+def goal_view(g, today=None):
+    """A Hardcover goal with its pace: how far along you'd be by today at an even rate, and what's left to do."""
+    today = today or date.today()
+    start, end = date.fromisoformat(g["start_date"][:10]), date.fromisoformat(g["end_date"][:10])
+    total = max((end - start).days + 1, 1)
+    elapsed = min(max((today - start).days + 1, 0), total)
+    goal, done, metric = int(g.get("goal") or 0), int(g.get("progress") or 0), g.get("metric") or "book"
+    expected = goal * elapsed / total
+    days_left = max((end - today).days + 1, 0) if today <= end else 0
+    out = {"title": g.get("description") or f"{start.year} reading goal", "goal": goal, "progress": done,
+           "metric": metric, "start": start.isoformat(), "end": end.isoformat(), "days_left": days_left,
+           "percent": round(done / goal * 100) if goal else 0, "expected": round(expected, 1),
+           "ahead": round(done - expected), "reached": bool(goal) and done >= goal}
+    if out["reached"]:
+        extra = done - goal
+        out["pace"] = f"Goal reached: {done:,} of {_units(goal, metric)}" + (f", {extra:,} more than planned"
+                                                                              if extra else "")
+    elif today > end:
+        out["pace"] = f"Ended with {done:,} of {_units(goal, metric)}"
+    elif out["ahead"] > 0:
+        out["pace"] = f"{_units(out['ahead'], metric)} ahead of pace"
+    elif out["ahead"] == 0:
+        out["pace"] = "Right on pace"
+    else:
+        left = goal - done
+        if metric == "page":
+            rate = f"about {-(-left // max(days_left, 1)):,} pages a day"
+        elif days_left <= 31:
+            rate = f"{_units(left, metric)} in {days_left} day{'' if days_left == 1 else 's'}"
+        else:
+            rate = f"about {-(-left // (days_left / 30.44)):g} a month"
+        out["pace"] = f"{_units(-out['ahead'], metric)} behind pace: {rate} to finish"
+    return out

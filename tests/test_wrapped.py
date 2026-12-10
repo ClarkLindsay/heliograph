@@ -105,8 +105,31 @@ def test_offered_once_then_kept():
             pass
 
 
+def test_reading_goal_and_pace():
+    g = {"goal": 40, "progress": 20, "metric": "book", "start_date": "2026-01-01", "end_date": "2026-12-31",
+         "description": "2026 Reading Goal"}
+    v = wrapped.goal_view(g, date(2026, 7, 2))                     # day 183 of 365: 20.05 expected
+    assert v["pace"] == "Right on pace" and v["percent"] == 50 and v["days_left"] == 183 and not v["reached"]
+    assert wrapped.goal_view(dict(g, progress=25), date(2026, 7, 2))["pace"] == "5 books ahead of pace"
+    assert (wrapped.goal_view(dict(g, progress=10), date(2026, 7, 2))["pace"]
+            == "10 books behind pace: about 5 a month to finish")
+    assert (wrapped.goal_view(dict(g, progress=30), date(2026, 12, 10))["pace"]
+            == "8 books behind pace: 10 books in 22 days to finish")
+    assert wrapped.goal_view(dict(g, progress=30), date(2027, 1, 5))["pace"] == "Ended with 30 of 40 books"
+    done = wrapped.goal_view(dict(g, goal=10, progress=16), date(2026, 12, 10))
+    assert done["reached"] and done["percent"] == 160
+    assert done["pace"] == "Goal reached: 16 of 10 books, 6 more than planned"
+    pages = wrapped.goal_view(dict(g, goal=10000, progress=3000, metric="page"), date(2026, 9, 1))
+    assert pages["pace"] == "3,685 pages behind pace: about 58 pages a day to finish", pages["pace"]
+    # the goal running today, else the latest
+    old = dict(g, start_date="2025-01-01", end_date="2025-12-31")
+    assert wrapped.pick_goal([g, old], date(2026, 3, 1)) is g
+    assert wrapped.pick_goal([g, old], date(2025, 3, 1)) is old
+    assert wrapped.pick_goal([g, old], date(2028, 3, 1)) is g and wrapped.pick_goal([], date(2026, 1, 1)) is None
+
+
 if __name__ == "__main__":
-    for t in (test_summary_of_a_year, test_offered_once_then_kept):
+    for t in (test_reading_goal_and_pace, test_summary_of_a_year, test_offered_once_then_kept):
         try:
             t()
         except Exception:

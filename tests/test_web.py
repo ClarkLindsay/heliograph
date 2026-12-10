@@ -964,6 +964,23 @@ def test_alerts_test_button_and_dashboard():
             srv.stop()
 
 
+def test_reading_goal_route():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            hc.user_id = 7
+            goals = [{"goal": 10, "progress": 4, "metric": "book", "start_date": "2026-01-01",
+                      "end_date": "2026-12-31", "description": "2026 Reading Goal"}]
+            hc._q = lambda q, v: {"goals": goals}
+            eng.hc = lambda: hc
+            g = call(srv, "GET", "/api/goal")[1]["goal"]
+            assert g["title"] == "2026 Reading Goal" and g["goal"] == 10 and g["progress"] == 4 and g["pace"]
+            goals.clear()
+            assert call(srv, "GET", "/api/goal")[1] == {"goal": None}
+        finally:
+            srv.stop()
+
+
 def test_book_history_in_the_api():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1004,7 +1021,7 @@ def test_year_in_books_routes():
 
 
 if __name__ == "__main__":
-    for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api,
+    for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,

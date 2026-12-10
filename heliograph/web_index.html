@@ -314,7 +314,7 @@ function account(){const m=$('#main'),tok=tabToken;
  const avCard=h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Profile picture'),
   h('div',{class:'avrow',style:'margin-top:8px'},avBox,h('div',{class:'grow'},h('p',{class:'small mut',style:'margin:0 0 10px'},'Shown on your account button and menu. Cropped to a square from the middle.'),
    h('div',{class:'row'},file,h('button',{class:'btn pri',onclick:()=>file.click()},'Choose picture…'),rmBtn))),avOut);
- const yrCard=wrappedCard();
+ const yrCard=h('div',{},goalCard(),wrappedCard());
  if(!me.admin){fill(m,yrCard,avCard,pwCard);return}
  const users=h('div'),invs=h('div'),out=h('div'),code=h('div');
  const render=r=>{if(tok!==tabToken)return;
@@ -906,6 +906,16 @@ async function openWrapped(year,offered){
   offered?h('div',{class:'small',style:'margin-top:14px;opacity:.7'},'You can open this again from your Account page.'):null];
  slides.push(finale);show(0)}
 
+function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;display:none'});
+ api('/api/goal').then(r=>{const g=r.goal;if(!g||!g.goal)return;box.style.display='';
+  const pct=Math.min(g.percent,100),mark=Math.min(g.expected/g.goal*100,100);
+  fill(box,h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},g.title),h('b',{},`${g.progress.toLocaleString()} / ${g.goal.toLocaleString()}`),h('span',{class:'mut small'},g.metric==='book'?'books':g.metric+'s')),
+   h('div',{role:'progressbar','aria-valuemin':0,'aria-valuemax':g.goal,'aria-valuenow':g.progress,'aria-label':g.title,style:'position:relative;height:10px;border-radius:5px;margin:10px 0 6px;background:var(--track)'},
+    h('div',{style:`height:100%;width:${pct}%;border-radius:5px;background:var(--grad,var(--acc))`}),
+    g.reached||g.days_left===0?null:h('div',{title:'Where an even pace would have you today',style:`position:absolute;top:-3px;bottom:-3px;left:calc(${mark}% - 1px);width:2px;background:var(--fg,currentColor);opacity:.6`})),
+   h('div',{class:'small'},(g.reached?'🎉 ':'')+g.pace,h('span',{class:'mut'},` · ${g.percent}%`+(g.days_left&&!g.reached?` · ${g.days_left} day${g.days_left===1?'':'s'} left`:''))),
+   h('div',{class:'small mut',style:'margin-top:4px'},'From your goal on Hardcover.'+(g.reached||g.days_left===0?'':' The line marks where an even pace would have you today.')))}).catch(()=>{});
+ return box}
 function wrappedCard(){const list=h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'}),now=new Date().getFullYear();
  const pick=h('select',{'aria-label':'Year'},Array.from({length:10},(_,i)=>h('option',{value:now-i},String(now-i))));
  api('/api/wrapped/saved').then(r=>fill(list,r.saved.length?r.saved.map(y=>h('button',{class:'btn',onclick:()=>openWrapped(y,false)},`${y} in books`)):

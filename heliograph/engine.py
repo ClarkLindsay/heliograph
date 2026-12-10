@@ -794,6 +794,13 @@ class Engine(BookOrbitJobs):
         self.state.set(f"wrapped:{year}", json.dumps(s))
         return s
 
+    def reading_goal(self):
+        """Your Hardcover reading goal running now (else the latest), with its pace. None if you have none."""
+        from . import wrapped
+        hc = self.hc()
+        g = wrapped.pick_goal(hc._q(wrapped.GOALS_QUERY, {"u": hc.user_id})["goals"])
+        return wrapped.goal_view(g) if g else None
+
     def wrapped_seen(self):
         return sorted({int(y) for y in json.loads(self.state.get("wrapped_seen") or "[]")}, reverse=True)
 
