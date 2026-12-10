@@ -238,14 +238,14 @@ SPEC = {
         ("initial_sync", "First run for a newly enabled service", "choice:baseline,import_all"),
         ("verbose_logging", "Verbose logging", "bool")]),
     "alerts": ("Alerts", [
-        ("push_for", "Use notifications on your devices for", "choice:all,alerts,digest"),
+        ("push_for", "Use notifications on your devices for", "choice:all,alerts,digest,off"),
         ("ntfy_url", "ntfy topic URL, for phone notifications (e.g. https://ntfy.sh/a-topic-only-you-know)", "str"),
         ("ntfy_token", "ntfy access token (only if your topic needs one)", "secret"),
-        ("ntfy_for", "Use ntfy for", "choice:all,alerts,digest"),
+        ("ntfy_for", "Use ntfy for", "choice:all,alerts,digest,off"),
         ("webhook_url", "Webhook URL (Slack, Discord or anything that takes JSON)", "secret"),
-        ("webhook_for", "Use the webhook for", "choice:all,alerts,digest"),
+        ("webhook_for", "Use the webhook for", "choice:all,alerts,digest,off"),
         ("email_to", "Email alerts to", "str"),
-        ("email_for", "Use email for", "choice:all,alerts,digest"),
+        ("email_for", "Use email for", "choice:all,alerts,digest,off"),
         ("smtp_host", "SMTP server", "str"),
         ("smtp_port", "SMTP port", "int"),
         ("smtp_security", "SMTP security", "choice:starttls,ssl,none"),
@@ -565,7 +565,7 @@ class Api:
         if not alerts.channels(cfg, state=self.e.state):
             return {"ok": False, "message": "Nothing set up yet: turn on notifications on a device, or fill in an "
                                             "ntfy URL, a webhook or an email address (with an SMTP server), save, "
-                                            "then test"}
+                                            "then test (channels that are off don't count)"}
         res = alerts.send(cfg, "Test alert", "Heliograph alerts work. You'll hear from it here when something "
                                               "needs you, and again when it's fixed.", level="test",
                            html=emailhtml.alert("Test alert", "Heliograph alerts work. You'll hear from it here when "

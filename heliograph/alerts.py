@@ -44,7 +44,8 @@ def app_url(engine):
 
 def channels(cfg, use=None, state=None):
     """The delivery channels set up in this user's Alerts settings; with use ("alerts" or "digest"), only those whose
-    "Use … for" setting includes it. state: where the devices with notifications on are kept."""
+    "Use … for" setting includes it. A channel set to "off" is never used, tests included; its settings stay.
+    state: where the devices with notifications on are kept."""
     out = []
     if state is not None and push.devices(state):
         out.append("push")
@@ -54,7 +55,8 @@ def channels(cfg, use=None, state=None):
         out.append("webhook")
     if (cfg.get("email_to") or "").strip() and (cfg.get("smtp_host") or "").strip():
         out.append("email")
-    return [c for c in out if not use or (cfg.get(f"{c}_for") or DEFAULT_FOR.get(c, "all")) in ("all", use)]
+    wants = {c: cfg.get(f"{c}_for") or DEFAULT_FOR.get(c, "all") for c in out}
+    return [c for c in out if wants[c] != "off" and (not use or wants[c] in ("all", use))]
 
 
 NTFY = {"problem": (4, "warning"), "fixed": (3, "white_check_mark"), "test": (3, "white_check_mark"),

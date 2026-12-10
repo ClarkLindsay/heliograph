@@ -1151,7 +1151,7 @@ function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-labe
    Every field is built once: switching section only hides the others, so unsaved changes survive it, and one
    Save sends them all. Options most people never touch fold away under "More options". */
 let settingsSec=null;
-const CHOICE_TEXT={_for:{all:'Alerts and the weekly digest',alerts:'Alerts only',digest:'Weekly digest only'}};
+const CHOICE_TEXT={_for:{all:'Alerts and the weekly digest',alerts:'Alerts only',digest:'Weekly digest only',off:'Nothing (off, settings are kept)'}};
 /* "Sync reviews: your review goes to ..." -> ["Sync reviews", "Your review goes to ..."]: a short name, the rest as a hint. */
 function splitLabel(l){const at=[l.indexOf(': '),l.indexOf(' (')].filter(i=>i>=6);if(!at.length)return [l,null];
  const i=Math.min(...at),rest=l[i]===':'?l.slice(i+2):l.slice(i+1);return [l.slice(0,i),rest.charAt(0).toUpperCase()+rest.slice(1)]}

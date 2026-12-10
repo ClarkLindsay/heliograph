@@ -88,6 +88,22 @@ def test_each_channel_used_for_what_you_pick():
             assert alerts.check(eng, now=1_000_000) == [] and not post.called     # no channel takes alerts
 
 
+def test_a_channel_turned_off_sends_nothing_and_keeps_its_settings():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        eng.bo_stuck = []
+        cfg = eng.config["alerts"]
+        cfg.update(ntfy_url="https://ntfy.example/t", ntfy_token="tk", ntfy_for="off", after_minutes=0)
+        alerts.note_auth(eng.state, "goodreads", AuthError("cookie expired"))
+        with mock.patch("requests.post", side_effect=Sent()) as post:
+            assert alerts.check(eng, now=1_000_000) == []
+            assert alerts.send(cfg, "t", "m", level="test") == {} and alerts.send(cfg, "t", "m", level="digest") == {}
+            assert not post.called and alerts.active(eng)                        # still listed on Home
+            cfg["ntfy_for"] = "all"                                              # back on: what's still wrong is sent
+            assert alerts.check(eng, now=1_000_300) == [("Fake: login failing", False)]
+        assert cfg["ntfy_url"] == "https://ntfy.example/t" and cfg["ntfy_token"] == "tk"
+
+
 def test_login_alert_waits_then_is_sent_once_and_fixed_once():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
@@ -198,6 +214,7 @@ def test_dry_run_sends_nothing():
 
 if __name__ == "__main__":
     for t in (test_delivery_by_ntfy_webhook_and_email, test_each_channel_used_for_what_you_pick,
+              test_a_channel_turned_off_sends_nothing_and_keeps_its_settings,
               test_login_alert_waits_then_is_sent_once_and_fixed_once,
               test_a_blip_that_clears_itself_never_alerts, test_failing_books_and_bookorbit_and_nothing_set_up,
               test_the_sync_cycle_records_logins_and_checks_for_problems, test_dry_run_sends_nothing):

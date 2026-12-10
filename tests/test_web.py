@@ -1126,6 +1126,16 @@ def test_the_installed_app():
             assert "push" in call(srv, "GET", "/api/status")[1]["alert_channels"]
             with mock.patch("requests.post", return_value=mock.Mock(status_code=201, text="")) as post:
                 assert call(srv, "POST", "/api/test/alerts")[1]["ok"] and post.call_count == 1
+            # turned off and saved: the device and the ntfy settings stay, and nothing is sent, not even a test
+            on = {"ntfy_url": "https://ntfy.example/t", "ntfy_token": "tk"}
+            assert call(srv, "POST", "/api/settings", {"alerts": on})[0] == 200
+            off = {"alerts": {"push_for": "off", "ntfy_for": "off"}}
+            assert call(srv, "POST", "/api/settings", off)[1]["saved"] == 2
+            with mock.patch("requests.post") as post:
+                assert not call(srv, "POST", "/api/test/alerts")[1]["ok"] and not post.called
+            assert call(srv, "GET", "/api/status")[1]["alert_channels"] == []
+            assert cfg["alerts"]["ntfy_url"] == on["ntfy_url"] and cfg["alerts"]["ntfy_token"] == "tk"
+            assert len(call(srv, "GET", "/api/push")[1]["devices"]) == 1
             assert call(srv, "POST", "/api/push", {"subscription": {"endpoint": "file:///x"}})[0] == 400
             assert call(srv, "POST", "/api/push/remove", {"endpoint": sub["endpoint"]})[1]["devices"] == []
         finally:

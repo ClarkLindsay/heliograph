@@ -55,6 +55,7 @@ DEFAULTS = {
         "webhook_url": "",           # gets JSON {title, message, level, text, content}: Slack and Discord take it as-is
         "email_to": "",              # email needs smtp_host too
         # what each channel is used for: all (alerts and the digest), alerts or digest
+        # what each channel is for: all, alerts, digest, or off (its settings stay)
         "ntfy_for": "all", "webhook_for": "all", "email_for": "all",
         "push_for": "alerts",        # notifications on the devices where you turned them on (push.py)
         "smtp_host": "", "smtp_port": 587, "smtp_security": "starttls",     # starttls | ssl | none
