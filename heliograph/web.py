@@ -527,7 +527,7 @@ class Api:
             return {"ok": False, "message": "Nothing set up yet: fill in an ntfy URL, a webhook or an email "
                                             "address (with an SMTP server), save, then test"}
         res = alerts.send(cfg, "Test alert", "Heliograph alerts work. You'll hear from it here when something "
-                                              "needs you, and again when it's fixed.")
+                                              "needs you, and again when it's fixed.", level="test")
         ok = [k for k, v in res.items() if v is None]
         bad = [f"{k}: {v}" for k, v in res.items() if v]
         return {"ok": not bad, "message": "; ".join(([f"sent by {', '.join(ok)}"] if ok else []) + bad)}

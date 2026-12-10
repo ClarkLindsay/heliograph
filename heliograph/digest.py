@@ -7,7 +7,7 @@ import time
 from collections import Counter
 from datetime import date, datetime, timedelta
 
-from . import alerts, wrapped
+from . import alerts, emailhtml, wrapped
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 SEND_HOUR = 18
@@ -30,18 +30,47 @@ def _stars(r):
     return f" ★{r:g}" if r else ""
 
 
-def compose(engine, today=None):
-    """(title, message) for the 7 days up to today."""
+def build(engine, today=None):
+    """What the digest says, as data: the text and HTML versions are both drawn from it."""
     today = today or date.today()
     start = today - timedelta(days=6)
-    lines, finished = [], None
+    d = {"start": start, "end": today, "finished": None, "reading": [], "goal": None}
     try:
         hc = engine.hc()
         rows = hc._q(wrapped.READS_QUERY, {"u": hc.user_id, "a": start.isoformat(),
                                            "b": today.isoformat()})["user_book_reads"]
-        finished = sorted((wrapped.entry(r) for r in rows), key=lambda r: r["finished"] or "")
+        d["finished"] = sorted((wrapped.entry(r) for r in rows), key=lambda r: r["finished"] or "")
     except Exception as e:
         engine.log.warning("Weekly digest: couldn't read your finished books from Hardcover: %s", e)
+    d["reading"] = sorted(engine.state.books(status="reading"), key=lambda b: -(b.percent or 0))[:8]
+    try:
+        g = engine.reading_goal()
+        if g and g.get("goal"):
+            d["goal"] = g
+    except Exception as e:
+        engine.log.debug("Weekly digest: no goal (%s)", e)
+    since = time.mktime(start.timetuple())
+    hist = engine.state.history_since(since)
+    labels = {p.key: p.label for p in engine.providers}
+    d["sent"] = Counter(labels.get(h["service"], h["service"]) for h in hist
+                        if h["kind"] in SENDS and h["at"] >= since)
+    d["failing"] = len({(h["ub_id"], h["service"]) for h in hist if h["kind"] in ("error", "login")})
+    d["needs"] = [a["title"] for a in alerts.active(engine)]
+    n = len(d["finished"] or [])
+    d["title"] = f"Your week in books: {n} finished" if d["finished"] is not None else "Your week in books"
+    d["range"] = f"{start:%b} {start.day} – {today:%b} {today.day}"
+    return d
+
+
+def _goal_line(g):
+    done = g["pace"].startswith(("Goal reached", "Ended"))             # those already give the numbers
+    count = "" if done else f"{g['progress']:,} of {g['goal']:,}. "
+    return f"{g['title']}: {count}{g['pace']}."
+
+
+def text(d):
+    """The plain-text digest (ntfy, webhooks, and mail apps that show text)."""
+    lines, finished = [], d["finished"]
     if finished is None:
         lines.append("Finished: (Hardcover couldn't be reached)")
     elif finished:
@@ -50,36 +79,66 @@ def compose(engine, today=None):
                   for r in finished]
     else:
         lines.append("Finished: none this week")
-    reading = engine.state.books(status="reading")
-    if reading:
+    if d["reading"]:
         lines += ["", "Reading now:"]
-        for b in sorted(reading, key=lambda b: -(b.percent or 0))[:8]:
-            lines.append(f"• {b.title}" + (f" — {b.percent}%" if b.percent is not None else ""))
-    try:
-        g = engine.reading_goal()
-        if g and g.get("goal"):
-            done = g["pace"].startswith(("Goal reached", "Ended"))     # those already give the numbers
-            count = "" if done else f"{g['progress']:,} of {g['goal']:,}. "
-            lines += ["", f"{g['title']}: {count}{g['pace']}."]
-    except Exception as e:
-        engine.log.debug("Weekly digest: no goal (%s)", e)
-    since = time.mktime(start.timetuple())
-    hist = engine.state.history_since(since)
-    labels = {p.key: p.label for p in engine.providers}
-    sent = Counter(labels.get(h["service"], h["service"]) for h in hist if h["kind"] in SENDS and h["at"] >= since)
-    total = sum(sent.values())
+        lines += [f"• {b.title}" + (f" — {b.percent}%" if b.percent is not None else "") for b in d["reading"]]
+    if d["goal"]:
+        lines += ["", _goal_line(d["goal"])]
+    total = sum(d["sent"].values())
     lines.append("")
-    by = ", ".join(f"{k} {v}" for k, v in sent.most_common())
+    by = ", ".join(f"{k} {v}" for k, v in d["sent"].most_common())
     lines.append(f"Synced this week: {total} update(s) ({by})" if total else "Synced this week: nothing to send")
-    failing = {(h["ub_id"], h["service"]) for h in hist if h["kind"] in ("error", "login")}
-    if failing:
-        lines.append(f"Failures this week: {len(failing)} book(s); open the Books page in Heliograph for details.")
-    open_ = alerts.active(engine)
-    lines.append("Needs you: " + ("; ".join(a["title"] for a in open_) if open_ else "nothing"))
-    n = len(finished or [])
-    title = f"Your week in books: {n} finished" if finished is not None else "Your week in books"
-    head = f"{start:%b} {start.day} – {today:%b} {today.day}"
-    return title, f"{head}\n\n" + "\n".join(lines)
+    if d["failing"]:
+        lines.append(f"Failures this week: {d['failing']} book(s); open the Books page in Heliograph for details.")
+    lines.append("Needs you: " + ("; ".join(d["needs"]) if d["needs"] else "nothing"))
+    return f"{d['range']}\n\n" + "\n".join(lines)
+
+
+def html(d):
+    """The digest as an email in Heliograph's look (emailhtml)."""
+    H, finished = emailhtml, d["finished"]
+    pages = sum(r["pages"] or 0 for r in finished or [])
+    total = sum(d["sent"].values())
+    out = [H.tiles([(len(finished) if finished is not None else "–", "finished"),
+                    (f"{pages:,}" if pages else "–", "pages read"), (total, "updates synced")])]
+    out.append(H.heading("Finished this week"))
+    if finished is None:
+        out.append(H.para("Hardcover couldn't be reached, so this week's finished books are missing."))
+    elif not finished:
+        out.append(H.para("Nothing finished this week."))
+    for r in finished or []:
+        sub = H.e(", ".join(r["authors"])) if r["authors"] else ""
+        out.append(H.book_row(r.get("cover"), r["title"], sub, H.stars(r["rating"])))
+    if d["reading"]:
+        out.append(H.heading("Reading now"))
+        for b in d["reading"]:
+            pct = b.percent
+            sub = H.e(", ".join(b.authors)) if getattr(b, "authors", None) else ""
+            extra = (H.bar(pct) + f'<div class="hg-mut" style="color:{H.LIGHT["mut"]};font-size:12px;margin-top:4px">'
+                     f"{pct}%</div>") if pct is not None else ""
+            out.append(H.book_row(getattr(b, "cover", None), b.title, sub, extra))
+    if d["goal"]:
+        g = d["goal"]
+        out.append(H.heading(g["title"]))
+        out.append(f'<div class="hg-fg" style="font-size:15px;margin-bottom:8px;color:{H.LIGHT["fg"]}">'
+                   f'<b>{g["progress"]:,}</b> of {g["goal"]:,}</div>')
+        out.append(H.bar(100 * g["progress"] / g["goal"]))
+        out.append(f'<div class="hg-mut" style="color:{H.LIGHT["mut"]};font-size:13px;margin-top:6px">'
+                   f'{H.e(g["pace"])}</div>')
+    out.append(H.heading("Synced this week"))
+    out.append(H.chips(d["sent"].most_common()) if total else H.para("Nothing needed sending."))
+    if d["failing"]:
+        out.append(H.callout(f"{d['failing']} book(s) failed to sync this week. Open the Books page in Heliograph "
+                             "for details.", good=False))
+    out.append(H.callout("Needs you: " + H.e("; ".join(d["needs"])), good=False) if d["needs"]
+               else H.callout("Nothing needs you. Everything is in step.", good=True))
+    return H.page(d["range"], d["title"], "".join(out), "digest")
+
+
+def compose(engine, today=None):
+    """(title, message) for the 7 days up to today."""
+    d = build(engine, today)
+    return d["title"], text(d)
 
 
 def maybe_send(engine, now=None):
@@ -87,8 +146,8 @@ def maybe_send(engine, now=None):
     cfg, now = engine.config["alerts"], now or datetime.now()
     if not due(cfg, engine.state, now) or not alerts.channels(cfg):
         return False
-    title, message = compose(engine, now.date())
-    res = alerts.send(cfg, title, message, level="digest")
+    d = build(engine, now.date())
+    res = alerts.send(cfg, d["title"], text(d), level="digest", html=html(d))
     for name, err in res.items():
         if err:
             engine.log.warning("Weekly digest: couldn't send by %s: %s", name, err)
@@ -101,5 +160,5 @@ def maybe_send(engine, now=None):
 
 def send_now(engine):
     """The Send-the-digest-now button: {channel: error or None}."""
-    title, message = compose(engine)
-    return alerts.send(engine.config["alerts"], title, message, level="digest")
+    d = build(engine)
+    return alerts.send(engine.config["alerts"], d["title"], text(d), level="digest", html=html(d))

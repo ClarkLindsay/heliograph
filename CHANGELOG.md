@@ -17,6 +17,12 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Email alerts: pick your provider.** Settings → Alerts has an **Email provider** list (Gmail, Outlook.com,
   Microsoft 365, iCloud, Yahoo, Fastmail, Proton, Zoho) that fills in the server, port and security and says what
   password that provider needs. **Other** lets you type them yourself.
+- **Better-looking emails.** Alert and weekly-digest emails are now designed in Heliograph's look instead of plain
+  text: the gradient header with the app icon, a coloured badge (needs you, fixed, test, digest), and for the digest
+  number tiles, book covers, progress bars for what you're reading and your goal, and a chip per service. They follow
+  your mail app's light or dark mode, and they keep a plain-text copy for apps that show only text. The icon travels
+  with the email, so it shows even when remote pictures are blocked; covers are Hardcover's images and show as
+  lettered tiles until pictures are allowed.
 
 ### Added
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook

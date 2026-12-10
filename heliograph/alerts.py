@@ -21,6 +21,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
+from . import emailhtml
+
 STATE_KEY = "alerts"
 AUTH_KEY = "auth_failed"
 TITLES = 5                                    # books named in a "keep failing" alert
@@ -38,10 +40,11 @@ def channels(cfg):
     return out
 
 
-NTFY = {"problem": (4, "warning"), "fixed": (3, "white_check_mark"), "digest": (3, "books")}
+NTFY = {"problem": (4, "warning"), "fixed": (3, "white_check_mark"), "test": (3, "white_check_mark"),
+        "digest": (3, "books")}
 
 
-def _ntfy(cfg, title, message, level):
+def _ntfy(cfg, title, message, level, html=None):
     """ntfy's JSON publishing (so titles can hold any character): POST {topic, ...} to the server's root."""
     u = urlsplit(cfg["ntfy_url"].strip().rstrip("/"))
     base, _, topic = u.path.rpartition("/")
@@ -55,7 +58,7 @@ def _ntfy(cfg, title, message, level):
         raise ValueError(f"ntfy answered {r.status_code}: {r.text[:200]}")
 
 
-def _webhook(cfg, title, message, level):
+def _webhook(cfg, title, message, level, html=None):
     text = f"{title}\n{message}"
     r = requests.post(cfg["webhook_url"].strip(), timeout=20,
                       json={"title": title, "message": message, "level": level,
@@ -64,12 +67,16 @@ def _webhook(cfg, title, message, level):
         raise ValueError(f"the webhook answered {r.status_code}: {r.text[:200]}")
 
 
-def _email(cfg, title, message, level):
+def _email(cfg, title, message, level, html=None):
+    """Plain text for apps that want it, and the HTML version (emailhtml) with the app icon attached inline."""
     msg = EmailMessage()
     msg["Subject"] = f"Heliograph: {title}"
     msg["From"] = (cfg.get("smtp_from") or cfg.get("smtp_user") or cfg["email_to"]).strip()
     msg["To"] = cfg["email_to"].strip()
     msg.set_content(message + "\n\n(Sent by Heliograph. Settings → Alerts to change where these go.)\n")
+    msg.add_alternative(html or emailhtml.alert(title, message, level), subtype="html")
+    msg.get_payload()[1].add_related(emailhtml.LOGO.read_bytes(), "image", "png", cid=f"<{emailhtml.LOGO_CID}>",
+                                     filename="heliograph.png", disposition="inline")
     host, port = cfg["smtp_host"].strip(), int(cfg.get("smtp_port") or 587)
     security = cfg.get("smtp_security") or "starttls"
     if security == "ssl":
@@ -87,12 +94,13 @@ def _email(cfg, title, message, level):
 SENDERS = {"ntfy": _ntfy, "webhook": _webhook, "email": _email}
 
 
-def send(cfg, title, message, fixed=False, level=None):
-    """Send to every channel set up. {channel: None if sent, else the error}. level: problem, fixed or digest."""
+def send(cfg, title, message, fixed=False, level=None, html=None):
+    """Send to every channel set up. {channel: None if sent, else the error}. level: problem, fixed, test or digest.
+    html: the email's HTML version (built from title and message when not given)."""
     out, level = {}, level or ("fixed" if fixed else "problem")
     for name in channels(cfg):
         try:
-            SENDERS[name](cfg, title, message, level)
+            SENDERS[name](cfg, title, message, level, html=html)
             out[name] = None
         except Exception as e:                    # one channel down never stops the others
             out[name] = str(e)[:300] or type(e).__name__

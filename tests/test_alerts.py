@@ -48,6 +48,19 @@ def test_delivery_by_ntfy_webhook_and_email():
     inner.login.assert_called_once_with("u", "pw")
     msg = inner.send_message.call_args[0][0]
     assert msg["Subject"] == "Heliograph: Goodreads: login failing" and msg["To"] == "me@example.org"
+    # text for apps that want it, and HTML in the app's look with the icon attached inline (no remote picture)
+    assert "café ✓" in msg.get_body(("plain",)).get_content()
+    page = msg.get_body(("html",))
+    html = page.get_content()
+    assert "Goodreads: login failing" in html and "café ✓" in html and "⚠ Needs you" in html
+    assert "cid:heliograph-logo" in html and "prefers-color-scheme:dark" in html
+    logo = [p for p in msg.walk() if p.get_content_type() == "image/png"]
+    assert len(logo) == 1 and logo[0]["Content-ID"] == "<heliograph-logo>" and logo[0].get_content()[:4] == b"\x89PNG"
+    # what goes in is escaped
+    with mock.patch("smtplib.SMTP", return_value=smtp):
+        alerts.send({k: v for k, v in cfg.items() if k.startswith(("smtp", "email"))}, "<b>x</b>", "a & <i>b</i>")
+    html = smtp.send_message.call_args[0][0].get_body(("html",)).get_content()
+    assert "&lt;b&gt;x&lt;/b&gt;" in html and "a &amp; &lt;i&gt;b&lt;/i&gt;" in html and "<i>b</i>" not in html
     # one channel failing never stops the others, and says why
     with mock.patch("requests.post", side_effect=OSError("no route")), mock.patch("smtplib.SMTP", return_value=smtp):
         res = alerts.send(cfg, "t", "m")

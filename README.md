@@ -528,8 +528,9 @@ Heliograph can tell you when something needs you: a service's login failing (e.g
 that keep failing, BookOrbit progress not reaching Hardcover, or syncing stopped altogether. It sends one message when
 a problem has lasted 15 minutes (so a blip never alerts) and one when it's fixed, by **ntfy** (a notification on your
 phone), **email** or a **webhook** (Slack, Discord and others). Set it up in **Settings → Alerts**, then press **Send a
-test alert**. Home also lists current problems under **⚠ Needs you**. Details and email settings for common
-providers: [wiki → Alerts](https://github.com/ClarkLindsay/heliograph/wiki/Alerts).
+test alert**. For email, pick your provider from the list and it fills in the server for you. Emails come in
+Heliograph's look, in light or dark to match your mail app, with a plain-text copy. Home also lists current problems
+under **⚠ Needs you**. Details and email settings for common providers: [wiki → Alerts](https://github.com/ClarkLindsay/heliograph/wiki/Alerts).
 
 **Weekly digest:** turn on **Weekly digest** in the same section and pick a day. After 6 pm that day, the same
 channels get your week in books: what you finished (from Hardcover), what you're reading, your goal's pace, how many

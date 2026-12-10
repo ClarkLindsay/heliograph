@@ -66,6 +66,11 @@ def test_what_it_says():
         assert "Reading now:\n• Carl — 40%" in msg
         assert "Synced this week: 3 update(s) (Fake 3)" in msg and "Failures this week: 1 book(s)" in msg
         assert "Needs you: Fake: login failing" in msg
+        # the email version: the same facts, drawn as tiles, covers, bars and chips
+        html = digest.html(digest.build(eng, date(2026, 12, 10)))
+        for bit in ("Your week in books: 2 finished", "Dec 4 – Dec 10", "Dune", "A. Writer", "★ 4.5", "Carl",
+                    "40%", "Fake <b>3</b>", "Needs you: Fake: login failing", "updates synced"):
+            assert bit in html, bit
         # Hardcover away: the rest still goes out
         hc._q = mock.Mock(side_effect=RuntimeError("down"))
         title, msg = digest.compose(eng, date(2026, 12, 10))

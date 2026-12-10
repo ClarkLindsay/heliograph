@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<title>${title}</title>
+<style>:root{color-scheme:light dark;supported-color-schemes:light dark}
+body{margin:0;padding:0}img{border:0;outline:none}a{color:inherit}
+@media (max-width:600px){.hg-pad{padding-left:18px!important;padding-right:18px!important}}
+${dark_css}</style></head>
+<body class="hg-bg" style="margin:0;padding:0;background:${bg}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${kicker}: ${title}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hg-bg" style="background:${bg}">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="hg-card" style="max-width:580px;background:${card};border:1px solid ${line};border-radius:18px;border-collapse:separate;overflow:hidden">
+<tr><td bgcolor="${grad_solid}" style="background:${grad_solid};background-image:${grad};padding:22px 26px;border-radius:17px 17px 0 0" class="hg-pad">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="padding-right:14px;vertical-align:middle"><img src="cid:${logo_cid}" width="46" height="46" alt="" style="display:block;width:46px;height:46px;border-radius:12px"></td>
+<td style="vertical-align:middle;font-family:${font}"><div style="color:#ffffff;font-size:19px;font-weight:700;letter-spacing:.2px">Heliograph</div>
+<div style="color:#ffffff;opacity:.85;font-size:13px;margin-top:2px">${kicker}</div></td></tr></table>
+</td></tr>
+<tr><td class="hg-pad" style="padding:24px 26px 8px;font-family:${font}">
+<span style="display:inline-block;background:${badge};color:#ffffff;font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;letter-spacing:.3px">${label}</span>
+<h1 class="hg-fg" style="margin:12px 0 4px;font-size:23px;line-height:1.25;color:${fg};font-weight:700">${title}</h1>
+</td></tr>
+<tr><td class="hg-pad hg-fg" style="padding:4px 26px 22px;font-family:${font};color:${fg};font-size:15px;line-height:1.55">
+${body}
+</td></tr>
+<tr><td class="hg-pad hg-line" style="padding:14px 26px 20px;border-top:1px solid ${line};font-family:${font}">
+<div class="hg-mut" style="color:${mut};font-size:12px;line-height:1.5">Sent by Heliograph. To change what you get and where, open Heliograph → Settings → Alerts.</div>
+</td></tr></table></td></tr></table></body></html>
