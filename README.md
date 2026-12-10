@@ -265,6 +265,10 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
 - **History** (bottom of a book): what Heliograph sent for that book to each service and when (status, progress,
   rating, review, dates, linking), plus anything that failed. A failure retried every cycle shows once, with a count.
   The last 100 entries per book are kept, from 0.11.0 on.
+- **Similar books** (a book's page): Hardcover's own list of books like this one, leaving out what's already on
+  your shelves and the rest of this book's series. **Want to read** adds one to your Hardcover Want to Read. (The
+  idea comes from CaptainCamin's [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin)
+  for KOReader.)
 - **Next in your series** (Dashboard): for each series you've finished a book of, the next book that's out and
   isn't on any of your Hardcover shelves (reading book 6 of a series suggests book 7), with books not out yet listed
   as coming. **Want to read** adds it to your Hardcover Want to Read (it then syncs to your services like any other

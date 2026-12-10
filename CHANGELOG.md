@@ -10,6 +10,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15
   minutes (you can change this), so a blip never does. Set it up in **Settings → Alerts** and press **Send a test
   alert**. The Dashboard also shows current problems under **⚠ Needs you**.
+- **Similar books**, on each book's page: Hardcover's similar books for it that aren't on your shelves or in the
+  same series, with **Want to read**. Idea borrowed, with thanks, from the "similar to this book" carousel in
+  CaptainCamin's [HardcoverSync.koplugin](https://github.com/CaptainCamin/HardcoverSync.koplugin), a KOReader plugin
+  for Hardcover (the idea only: no code is shared, and Heliograph doesn't talk to the plugin).
 - **Weekly digest**, by the alert channels (Settings → Alerts): once a week, after 6 pm on the day you pick, what
   you finished, what you're reading, your goal's pace, what synced to each service and anything that needs you.
   **Send the digest now** sends one on demand.

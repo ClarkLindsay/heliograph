@@ -847,6 +847,54 @@ class Engine(BookOrbitJobs):
         self.state.set("series_hidden", "[]")
         return self.series_next()
 
+    # ---- similar books, on a book's page (the idea is HardcoverSync.koplugin's: see similar.py)
+    SIMILAR_TTL = 24 * 3600
+    SIMILAR_KEEP = 200                                 # books whose lists are kept
+
+    def _own_book_ids(self):
+        """Every Hardcover book on one of your shelves, any status. Asked again after 10 minutes."""
+        kept = getattr(self, "_own_ids", None)
+        if not kept or time.time() - kept[0] > 600:
+            hc = self.hc()
+            rows = hc._q("query($u: Int!) { user_books(where: {user_id: {_eq: $u}}) { book_id } }",
+                         {"u": hc.user_id})["user_books"]
+            kept = self._own_ids = (time.time(), {r["book_id"] for r in rows})
+        return kept[1]
+
+    def similar_books(self, ub_id, force=False):
+        """{"books": [...], "at": when worked out} for one of your books: Hardcover's similar books you don't have."""
+        from . import similar
+        b = self.state.get_book(ub_id)
+        if not b or not b.book_id:
+            raise ValueError("This book isn't linked to a Hardcover book yet")
+        kept = json.loads(self.state.get("similar_books") or "{}")
+        hit = kept.get(str(b.book_id))
+        if force or not hit or time.time() - hit["at"] > self.SIMILAR_TTL:
+            hc = self.hc()
+            book = hc._q(similar.BOOK_QUERY, {"id": b.book_id})["books_by_pk"] or {}
+            ids = similar._ids(book.get("cached_similar_book_ids"))
+            rows = hc._q(similar.BOOKS_QUERY, {"ids": ids})["books"] if ids else []
+            hit = {"rows": similar.pick(book, rows, self._own_book_ids(), limit=similar.KEPT), "at": time.time()}
+            kept[str(b.book_id)] = hit
+            for k in sorted(kept, key=lambda k: kept[k]["at"])[:-self.SIMILAR_KEEP]:
+                del kept[k]                            # the oldest go first
+            self.state.set("similar_books", json.dumps(kept))
+        own = self._own_book_ids()                     # applied on each look, so a book you add drops out
+        return {"books": [x for x in hit["rows"] if x["book_id"] not in own][:similar.SHOWN], "at": hit["at"]}
+
+    def similar_want(self, ub_id, book_id):
+        """Add one of a book's similar books to your Hardcover Want to Read; it then syncs like any other."""
+        shown = self.similar_books(ub_id)["books"]
+        hit = next((x for x in shown if x["book_id"] == int(book_id)), None)
+        if not hit:
+            raise ValueError("That book isn't one of this book's suggestions any more: reopen the book")
+        self.hc().add_want_to_read(hit["book_id"])
+        self.log.info("Similar books: '%s' added to your Hardcover Want to Read", hit["title"])
+        own = self._own_book_ids()
+        own.add(hit["book_id"])
+        self.wake.set()
+        return self.similar_books(ub_id)
+
     def reading_goal(self):
         """Your Hardcover reading goal running now (else the latest), with its pace. None if you have none."""
         from . import wrapped

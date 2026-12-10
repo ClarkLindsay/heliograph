@@ -1008,6 +1008,27 @@ def test_series_routes():
             srv.stop()
 
 
+def test_similar_routes():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            from test_similar import BOOK, ROWS
+            eng.state.upsert_book(Book(10, "Mine", book_id=1, status="read"), time.time())
+            hc.user_id = 7
+            hc._q = lambda q, v: ({"books_by_pk": BOOK} if "books_by_pk" in q else
+                                  {"user_books": [{"book_id": 1}]} if "user_books" in q else {"books": ROWS})
+            hc.add_want_to_read = mock.Mock(return_value=1)
+            eng.hc = lambda: hc
+            r = call(srv, "GET", "/api/book/10/similar")[1]
+            assert [x["book_id"] for x in r["books"]] == [5, 4, 2]
+            r = call(srv, "POST", "/api/book/10/similar/want", {"book_id": 4})[1]
+            assert [x["book_id"] for x in r["books"]] == [5, 2]
+            assert call(srv, "POST", "/api/book/10/similar/want", {"book_id": 3})[0] == 400
+            assert call(srv, "POST", "/api/book/10/similar/want", {})[0] == 400
+        finally:
+            srv.stop()
+
+
 def test_book_history_in_the_api():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1049,7 +1070,7 @@ def test_year_in_books_routes():
 
 if __name__ == "__main__":
     for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
-              test_series_routes,
+              test_series_routes, test_similar_routes,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,
