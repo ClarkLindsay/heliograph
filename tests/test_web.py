@@ -957,6 +957,11 @@ def test_alerts_test_button_and_dashboard():
             st = call(srv, "GET", "/api/status")[1]
             assert [a["title"] for a in st["alerts"]] == ["Goodreads: login failing"]
             assert st["alert_channels"] == ["ntfy"]
+            # the digest, on demand
+            with mock.patch("requests.post", return_value=mock.Mock(status_code=200, text="")) as post:
+                r = call(srv, "POST", "/api/test/digest", {})[1]
+            assert r == {"ok": True, "message": "sent by ntfy"}, r
+            assert post.call_args[1]["json"]["title"].startswith("Your week in books")
             # a working "Test login" clears it
             call(srv, "POST", "/api/test/goodreads", {})
             assert alerts.auth_failures(eng.state) == {}

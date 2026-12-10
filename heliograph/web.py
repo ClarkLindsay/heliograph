@@ -8,7 +8,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts
+from . import alerts, digest
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -238,7 +238,11 @@ SPEC = {
         ("smtp_password", "SMTP password", "secret"),
         ("smtp_from", "Send from (blank: the SMTP username)", "str"),
         ("after_minutes", "Alert once a problem has lasted this many minutes", "int"),
-        ("failing_books", "Alert when books keep failing on a service (not only when a login fails)", "bool")]),
+        ("failing_books", "Alert when books keep failing on a service (not only when a login fails)", "bool"),
+        ("weekly_digest", "Weekly digest: your week in books (finished, reading, goal, what synced), by the same "
+                          "channels", "bool"),
+        ("digest_day", "Weekly digest day (sent after 6 pm)",
+         "choice:monday,tuesday,wednesday,thursday,friday,saturday,sunday")]),
 }
 ZERO_OK = {"read_collection_id", "min_update_interval_seconds", "request_delay_seconds", "read_wait_minutes",
            "waf_cooldown_minutes", "after_minutes"}            # number settings where 0 makes sense
@@ -535,6 +539,12 @@ class Api:
                 return {"ok": True, "message": "Hardcover token OK"}
             if key == "alerts":
                 return self.test_alert()
+            if key == "digest":
+                if not alerts.channels(self.cfg["alerts"]):
+                    return {"ok": False, "message": "Set up ntfy, a webhook or email first (and save)"}
+                res = digest.send_now(self.e)
+                bad = [f"{k}: {v}" for k, v in res.items() if v]
+                return {"ok": not bad, "message": "; ".join(bad) or f"sent by {', '.join(res)}"}
             if key == "bookorbit":
                 me = self.e.bookorbit().me() or {}
                 return {"ok": True, "message": f"BookOrbit OK: signed in as {me.get('username') or '?'}"}

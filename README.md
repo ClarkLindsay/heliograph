@@ -522,6 +522,10 @@ phone), **email** or a **webhook** (Slack, Discord and others). Set it up in **S
 test alert**. The Dashboard also lists current problems under **⚠ Needs you**. Details and email settings for common
 providers: [wiki → Alerts](https://github.com/ClarkLindsay/heliograph/wiki/Alerts).
 
+**Weekly digest:** turn on **Weekly digest** in the same section and pick a day. After 6 pm that day, the same
+channels get your week in books: what you finished (from Hardcover), what you're reading, your goal's pace, how many
+updates went to each service, and anything that needs you. **Send the digest now** shows you one straight away.
+
 ## Optional tools and integrations
 
 Everyday syncing needs none of this. These are jobs you run once after setting up, or only if you use a particular

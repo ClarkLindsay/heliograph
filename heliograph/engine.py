@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import requests
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from . import alerts, dates, smartmatch
+from . import alerts, dates, digest, smartmatch
 from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
@@ -167,6 +167,10 @@ class Engine(BookOrbitJobs):
                     alerts.check(self)
                 except Exception as e:
                     self.log.warning("Alerts: couldn't check for problems: %s", e)
+                try:
+                    digest.maybe_send(self)
+                except Exception as e:
+                    self.log.warning("Weekly digest: %s", e)
             self._cycle_lock.release()
 
     def _date_edits(self, hc, active, seen):

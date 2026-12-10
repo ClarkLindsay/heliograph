@@ -38,7 +38,10 @@ def channels(cfg):
     return out
 
 
-def _ntfy(cfg, title, message, fixed):
+NTFY = {"problem": (4, "warning"), "fixed": (3, "white_check_mark"), "digest": (3, "books")}
+
+
+def _ntfy(cfg, title, message, level):
     """ntfy's JSON publishing (so titles can hold any character): POST {topic, ...} to the server's root."""
     u = urlsplit(cfg["ntfy_url"].strip().rstrip("/"))
     base, _, topic = u.path.rpartition("/")
@@ -46,22 +49,22 @@ def _ntfy(cfg, title, message, fixed):
         raise ValueError("the ntfy URL needs a topic, like https://ntfy.sh/your-topic")
     headers = {"Authorization": f"Bearer {cfg['ntfy_token']}"} if cfg.get("ntfy_token") else {}
     r = requests.post(urlunsplit((u.scheme, u.netloc, base + "/", "", "")), timeout=20, headers=headers,
-                      json={"topic": topic, "title": title, "message": message, "priority": 3 if fixed else 4,
-                            "tags": ["white_check_mark" if fixed else "warning"]})
+                      json={"topic": topic, "title": title, "message": message, "priority": NTFY[level][0],
+                            "tags": [NTFY[level][1]]})
     if r.status_code >= 300:
         raise ValueError(f"ntfy answered {r.status_code}: {r.text[:200]}")
 
 
-def _webhook(cfg, title, message, fixed):
+def _webhook(cfg, title, message, level):
     text = f"{title}\n{message}"
     r = requests.post(cfg["webhook_url"].strip(), timeout=20,
-                      json={"title": title, "message": message, "level": "fixed" if fixed else "problem",
+                      json={"title": title, "message": message, "level": level,
                             "text": text, "content": text[:1990]})          # Slack reads "text", Discord "content"
     if r.status_code >= 300:
         raise ValueError(f"the webhook answered {r.status_code}: {r.text[:200]}")
 
 
-def _email(cfg, title, message, fixed):
+def _email(cfg, title, message, level):
     msg = EmailMessage()
     msg["Subject"] = f"Heliograph: {title}"
     msg["From"] = (cfg.get("smtp_from") or cfg.get("smtp_user") or cfg["email_to"]).strip()
@@ -84,12 +87,12 @@ def _email(cfg, title, message, fixed):
 SENDERS = {"ntfy": _ntfy, "webhook": _webhook, "email": _email}
 
 
-def send(cfg, title, message, fixed=False):
-    """Send to every channel set up. {channel: None if sent, else the error}."""
-    out = {}
+def send(cfg, title, message, fixed=False, level=None):
+    """Send to every channel set up. {channel: None if sent, else the error}. level: problem, fixed or digest."""
+    out, level = {}, level or ("fixed" if fixed else "problem")
     for name in channels(cfg):
         try:
-            SENDERS[name](cfg, title, message, fixed)
+            SENDERS[name](cfg, title, message, level)
             out[name] = None
         except Exception as e:                    # one channel down never stops the others
             out[name] = str(e)[:300] or type(e).__name__

@@ -157,6 +157,13 @@ class State:
                                 (ub_id, ub_id, self.HISTORY_KEEP))
             self.db.commit()
 
+    def history_since(self, t):
+        """Every book's history since time t: [{ub_id, service, at, kind, detail, n, last_at}], oldest first."""
+        with self.lock:
+            rows = self.db.execute("select ub_id, service, at, kind, detail, n, last_at from history "
+                                   "where last_at >= ? order by id", (t,)).fetchall()
+        return [dict(zip(("ub_id", "service", "at", "kind", "detail", "n", "last_at"), r)) for r in rows]
+
     def history(self, ub_id, limit=HISTORY_KEEP):
         with self.lock:
             rows = self.db.execute("select service, at, kind, detail, n, last_at from history where ub_id=? "

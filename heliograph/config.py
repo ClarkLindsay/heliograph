@@ -58,6 +58,8 @@ DEFAULTS = {
         "smtp_user": "", "smtp_password": "", "smtp_from": "",
         "after_minutes": 15,         # a problem alerts once it has lasted this long (a blip never does)
         "failing_books": True,       # alert when books keep failing on a service, not only for logins
+        "weekly_digest": False,      # your week in books, by the same channels (digest.py)
+        "digest_day": "sunday",      # sent at the first sync after 6 pm that day
     },
     "web": {
         "enabled": True,
