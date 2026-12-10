@@ -10,6 +10,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15
   minutes (you can change this), so a blip never does. Set it up in **Settings → Alerts** and press **Send a test
   alert**. The Dashboard also shows current problems under **⚠ Needs you**.
+- **Next in your series**, on the Dashboard: for each series you've finished a book of, the next book that's out and
+  isn't on any of your shelves (novellas like #2.5 skipped, translations not suggested), plus books still to come.
+  **Want to read** puts it on your Hardcover Want to Read, from where it syncs to your services; **Hide series**
+  drops a series you don't want suggestions from (box sets, publisher lines, a second reading order).
 - **Your year in books, any time, compared with last year.** **2026 so far** on the Account page opens the year
   up to today. The story and picture now say how many more (or fewer) books and pages than the year before, and a
   year still going on is compared with last year up to the same date.

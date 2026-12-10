@@ -796,6 +796,53 @@ class Engine(BookOrbitJobs):
         self.state.set(f"wrapped:{year}", json.dumps(s))
         return s
 
+    # ---- next in your series
+    SERIES_TTL = 6 * 3600
+
+    def _series_hidden(self):
+        return set(json.loads(self.state.get("series_hidden") or "[]"))
+
+    def series_next(self, force=False):
+        """{"next": [...], "coming": [...], "at": when worked out}: kept 6 hours, as it takes two big queries."""
+        from . import series
+        kept = json.loads(self.state.get("series_next") or "null")
+        if force or not kept or time.time() - kept["at"] > self.SERIES_TTL:
+            hc = self.hc()
+            mine = hc._q(series.MINE_QUERY, {"u": hc.user_id})["user_books"]
+            ids = sorted(series.shelves(mine))
+            rows = hc._q(series.SERIES_QUERY, {"ids": ids})["series"] if ids else []
+            kept = dict(series.suggestions(mine, rows), at=time.time())
+            self.state.set("series_next", json.dumps(kept))
+        hidden = self._series_hidden()
+        return {"next": [x for x in kept["next"] if x["series_id"] not in hidden],
+                "coming": [x for x in kept["coming"] if x["series_id"] not in hidden],
+                "hidden": len(hidden), "at": kept["at"]}
+
+    def series_want(self, book_id):
+        """Add a suggested book to your Hardcover Want to Read. It then syncs to your services like any other."""
+        kept = json.loads(self.state.get("series_next") or "null") or {"next": [], "coming": []}
+        hit = next((x for x in kept["next"] + kept["coming"] if x["book_id"] == int(book_id)), None)
+        if not hit:
+            raise ValueError("That book isn't one of your suggestions any more: refresh the list")
+        self.hc().add_want_to_read(hit["book_id"])
+        self.log.info("Next in series: '%s' (%s #%s) added to your Hardcover Want to Read", hit["title"],
+                      hit["series"], hit["position"])
+        for k in ("next", "coming"):
+            kept[k] = [x for x in kept[k] if x["book_id"] != hit["book_id"]]
+        self.state.set("series_next", json.dumps(kept))
+        self.wake.set()                                  # the next cycle sends it on to your services
+        return self.series_next()
+
+    def series_hide(self, series_id, hide=True):
+        hidden = self._series_hidden()
+        (hidden.add if hide else hidden.discard)(int(series_id))
+        self.state.set("series_hidden", json.dumps(sorted(hidden)))
+        return self.series_next()
+
+    def series_unhide_all(self):
+        self.state.set("series_hidden", "[]")
+        return self.series_next()
+
     def reading_goal(self):
         """Your Hardcover reading goal running now (else the latest), with its pace. None if you have none."""
         from . import wrapped

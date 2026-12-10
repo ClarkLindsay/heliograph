@@ -138,6 +138,14 @@ class HardcoverClient:
         self.username = None
         self._ed_cache = {}
 
+    def add_want_to_read(self, book_id):
+        """Put a book on your Want to Read shelf (a new user_book). Only when you press the button for it."""
+        res = self._q("""mutation($o: UserBookCreateInput!) { insert_user_book(object: $o) { id error } }""",
+                      {"o": {"book_id": int(book_id), "status_id": 1}})["insert_user_book"]
+        if not res or res.get("error") or not res.get("id"):
+            raise HardcoverError(f"Hardcover didn't add it: {(res or {}).get('error') or 'no response'}")
+        return res["id"]
+
     def _q(self, query, variables=None):
         for attempt in range(4):
             r = requests.post(API, json={"query": query, "variables": variables or {}}, timeout=30, headers={

@@ -981,6 +981,28 @@ def test_reading_goal_route():
             srv.stop()
 
 
+def test_series_routes():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            from test_series import MINE, ROWS
+            hc.user_id = 7
+            hc._q = lambda q, v: {"user_books": MINE} if "user_books" in q else {"series": ROWS}
+            hc.add_want_to_read = mock.Mock(return_value=1)
+            eng.hc = lambda: hc
+            r = call(srv, "GET", "/api/series")[1]
+            assert [x["title"] for x in r["next"]] == ["Carl Four"] and r["hidden"] == 0
+            assert call(srv, "POST", "/api/series/want", {"book_id": 14})[1]["next"] == []
+            hc.add_want_to_read.assert_called_once_with(14)
+            assert call(srv, "POST", "/api/series/want", {"book_id": 999})[0] == 400
+            assert call(srv, "POST", "/api/series/want", {})[0] == 400
+            assert call(srv, "POST", "/api/series/hide", {"series_id": 2})[1]["hidden"] == 1
+            assert call(srv, "POST", "/api/series/hide", {"series_id": 2, "hide": False})[1]["hidden"] == 0
+            assert call(srv, "GET", "/api/series", cookie="")[0] in (401, 403)
+        finally:
+            srv.stop()
+
+
 def test_book_history_in_the_api():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -1022,6 +1044,7 @@ def test_year_in_books_routes():
 
 if __name__ == "__main__":
     for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
+              test_series_routes,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,

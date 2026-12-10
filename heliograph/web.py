@@ -1018,6 +1018,8 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.wrapped_status)
                 if path == "/api/wrapped/saved":
                     return {"saved": api.e.wrapped_seen()}
+                if path == "/api/series":
+                    return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
                 if path == "/api/goal":
                     return {"goal": api._guard(api.e.reading_goal)}
                 m = re.fullmatch(r"/api/wrapped/(\d{4})", path)
@@ -1105,6 +1107,16 @@ def make_handler(hub, cfg, server_log):
                 m = re.fullmatch(r"/api/wrapped/(\d{4})/seen", path)
                 if m:
                     return api._guard(api.e.wrapped_dismiss, int(m.group(1)))
+                if path in ("/api/series/want", "/api/series/hide", "/api/series/unhide-all"):
+                    if path == "/api/series/unhide-all":
+                        return api._guard(api.e.series_unhide_all)
+                    try:
+                        n = int(body["book_id" if path.endswith("want") else "series_id"])
+                    except (KeyError, TypeError, ValueError):
+                        raise ApiError(400, "Send book_id (want) or series_id (hide)")
+                    if path.endswith("want"):
+                        return api._guard(api.e.series_want, n)
+                    return api._guard(api.e.series_hide, n, body.get("hide", True) is not False)
                 m = re.fullmatch(r"/api/book/(\d+)/push-all", path)
                 if m:
                     return api.push_all(int(m.group(1)))

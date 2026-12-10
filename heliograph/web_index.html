@@ -352,14 +352,14 @@ function closeModal(){$('#modal').replaceChildren();if(onClose)onClose()}
 
 function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:'mut'},'Loading…'));
  function build(){
-  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),reading:h('div'),readKey:null,readAt:0,
+  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),reading:h('div'),series:h('div'),readKey:null,readAt:0,
    imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),alerts:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
   u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',offset:0};setTab('books')}},'Review them on the Books tab'));
   u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open the Import tab'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
      h('button',{class:'btn',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/refresh-library',{});note(u.res,`Library refreshed: ${r.books} books.`,'good')}catch(x){note(u.res,x.message,'bad')}e.target.disabled=false}},'Refresh library')),
-   u.sec,u.back,u.stuck,u.imp,u.res,u.cnt,u.reading,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
+   u.alerts,u.sec,u.back,u.stuck,u.imp,u.res,u.cnt,u.reading,u.series,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'));return u}
  function cards(s){const list=[{key:'hardcover',label:'Hardcover (source)',enabled:true,counts:null,home:s.hardcover_home},...s.services];
   const keys=list.map(x=>x.key+'|'+x.home).join();
   if(keys!==ui.keys){ui.keys=keys;ui.refs={};fill(ui.cards,list.map(x=>{const r={state:h('div',{class:'small'}),counts:h('div',{class:'small mut'})};ui.refs[x.key]=r;const out=h('div',{class:'small mut'});
@@ -367,7 +367,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
       try{const t=await api('/api/test/'+x.key,{});out.textContent=(t.ok?'✓ ':'✗ ')+t.message}catch(err){out.textContent='✗ '+err.message}e.target.disabled=false}},'Test login')),out)}))}
   list.forEach(x=>{const r=ui.refs[x.key];setText(r.state,x.enabled?'enabled':'disabled');r.state.className='small '+(x.enabled?'':'mut');
    setText(r.counts,x.counts?`${x.counts.linked} linked · ${x.counts.nomatch} no match · ${x.counts.error} errors`+(x.counts.skip?` · ${x.counts.skip} skipped`:''):'')})}
- async function refresh(){const s=await api('/api/status');if(tok!==tabToken)return 8000;if(!ui)ui=build();
+ async function refresh(){const s=await api('/api/status');if(tok!==tabToken)return 8000;if(!ui){ui=build();series()}
   s.services.forEach(x=>{svcLabels[x.key]=x.label;svcHome[x.key]=x.home});svcHome.hardcover=s.hardcover_home;
   const next=s.next_run?Math.round(s.next_run-s.now):0;
   {const tt=s.running?'Syncing…':'Last cycle '+ago(s.last_end);document.documentElement.classList.toggle('syncing',!!s.running);
@@ -392,6 +392,27 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
    h('div',{class:'shelf'},r.books.map(b=>h('button',{type:'button',class:'rb',title:b.title,onclick:()=>openBook(b.id)},
     coverEl(coversOn()?b.cover:null,b.title,'rcover'),h('b',{},b.title),h('div',{class:'a'},b.authors.join(', ')),
     b.percent!=null?h('div',{class:'bar'},h('i',{style:`width:${b.percent}%`})):null,h('div',{class:'pc'},prog(b))))))}
+ async function series(force,all){let r;try{r=await api('/api/series'+(force?'?force=1':''))}catch(e){return}
+  if(tok!==tabToken||!ui)return;
+  if(!r.next.length&&!r.coming.length&&!r.hidden){ui.series.replaceChildren();return}
+  const when=x=>x.release_date?new Date(x.release_date+'T12:00').toLocaleDateString([],{year:'numeric',month:'short'}):x.release_year||'no date yet';
+  const act=async(path,body,e)=>{e.target.disabled=true;try{const n=await api(path,body);r=n;draw()}catch(x){e.target.disabled=false;note(msg,x.message,'bad')}};
+  const msg=h('div');
+  const card=x=>h('div',{class:'rb',style:'cursor:default;display:flex;flex-direction:column;align-self:stretch'},coverEl(coversOn()?x.cover:null,x.title,'rcover'),h('b',{},x.title),
+   h('div',{class:'a'},`${x.series} #${x.position}`),h('div',{class:'pc'},x.authors.join(', ')),
+   h('div',{style:'display:grid;gap:4px;margin-top:auto;padding-top:6px'},
+    h('button',{class:'btn small pri',title:'Adds it to Want to Read on Hardcover; it then syncs to your services',onclick:e=>act('/api/series/want',{book_id:x.book_id},e).then(()=>note(msg,`“${x.title}” is on your Hardcover Want to Read now.`,'good'))},'Want to read'),
+    h('button',{class:'btn small',title:'Stop suggesting books from this series',onclick:e=>act('/api/series/hide',{series_id:x.series_id},e)},'Hide series')));
+  const draw=()=>{const nx=r.next,shown=all?nx:nx.slice(0,6);
+   fill(ui.series,h('h3',{class:'sect'},'Next in your series',h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:4px;order:1'},String(nx.length))),msg,
+    nx.length?h('div',{class:'shelf'},shown.map(card)):h('p',{class:'small mut'},'Nothing to suggest: every series you’ve finished a book of is up to date on your shelves.'),
+    h('div',{class:'row small',style:'margin-top:4px;gap:12px'},
+     nx.length>6?h('a',{href:'#',onclick:e=>{e.preventDefault();all=!all;draw()}},all?'Show fewer':`Show all ${nx.length}`):null,
+     h('a',{href:'#',onclick:e=>{e.preventDefault();series(true,all)}},'Check again'),
+     r.hidden?h('a',{href:'#',onclick:e=>{e.preventDefault();act('/api/series/unhide-all',{},e)}},`Show the ${r.hidden} hidden series again`):null,
+     h('span',{class:'mut'},'From your shelves and Hardcover’s series lists.')),
+    r.coming.length?h('div',{class:'small',style:'margin-top:8px'},h('b',{},'Coming: '),r.coming.map((x,i)=>h('span',{},i?' · ':'',`${x.title} (${x.series} #${x.position}, ${when(x)})`))):null)};
+  draw()}
  dash.refresh=refresh;
  loop(async()=>{try{return await refresh()}catch(e){if(!ui)fill(m,h('div',{class:'msg bad'},e.message));else note(ui.res,e.message,'bad');return 8000}},tok)}
 
