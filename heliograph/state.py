@@ -29,7 +29,11 @@ class State:
           create table if not exists books(
             ub_id integer primary key, title text, authors text, status text, pages integer, total_pages integer,
             rating real, isbn13 text, isbn10 text, book_id integer, edition_id integer, finished_on text, seen_at real,
-            audio integer default 0, seconds integer, total_seconds integer);""")
+            audio integer default 0, seconds integer, total_seconds integer);
+          create table if not exists history(
+            id integer primary key autoincrement, ub_id integer, service text, at real, kind text, detail text,
+            n integer default 1, last_at real);
+          create index if not exists history_book on history(ub_id, id);""")
         have = {r[1] for r in self.db.execute("pragma table_info(links)")}      # upgrade databases from older versions
         for name, ddl in (("manual", "integer default 0"), ("skip", "integer default 0"),
                           ("error", "text"), ("error_at", "real default 0"), ("suggest", "text"),
@@ -135,9 +139,34 @@ class State:
         with self.lock:
             return [self._book(r) for r in self.db.execute(sql, args).fetchall()]
 
+    # ---- history: what happened to each book on each service, newest first on the book's page
+    HISTORY_KEEP = 100                                  # entries kept per book
+    REPEATS = ("error", "login", "nomatch")             # the same one again just counts up, it's retried every cycle
+
+    def add_history(self, ub_id, service, kind, detail, now):
+        with self.lock:
+            last = self.db.execute("select id, kind, detail from history where ub_id=? and service=? "
+                                   "order by id desc limit 1", (ub_id, service)).fetchone()
+            if last and kind in self.REPEATS and last[1] == kind and last[2] == detail:
+                self.db.execute("update history set n=n+1, last_at=? where id=?", (now, last[0]))
+            else:
+                self.db.execute("insert into history(ub_id, service, at, kind, detail, last_at) values(?,?,?,?,?,?)",
+                                (ub_id, service, now, kind, detail, now))
+                self.db.execute("delete from history where ub_id=? and id not in "
+                                "(select id from history where ub_id=? order by id desc limit ?)",
+                                (ub_id, ub_id, self.HISTORY_KEEP))
+            self.db.commit()
+
+    def history(self, ub_id, limit=HISTORY_KEEP):
+        with self.lock:
+            rows = self.db.execute("select service, at, kind, detail, n, last_at from history where ub_id=? "
+                                   "order by id desc limit ?", (ub_id, limit)).fetchall()
+        return [dict(zip(("service", "at", "kind", "detail", "n", "last_at"), r)) for r in rows]
+
     def delete_book(self, ub_id):
         """Forget a book (and its links): it's no longer in your Hardcover library."""
         with self.lock:
+            self.db.execute("delete from history where ub_id=?", (ub_id,))
             self.db.execute("delete from links where ub_id=?", (ub_id,))
             self.db.execute("delete from books where ub_id=?", (ub_id,))
             self.db.commit()

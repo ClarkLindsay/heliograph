@@ -10,6 +10,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15
   minutes (you can change this), so a blip never does. Set it up in **Settings → Alerts** and press **Send a test
   alert**. The Dashboard also shows current problems under **⚠ Needs you**.
+- **A history for each book.** The bottom of a book's page lists what Heliograph sent for it to each service and
+  when (status, progress, rating, review, dates, linking and edition moves), and anything that failed. A failure
+  retried every cycle shows once, with a count. The last 100 entries per book are kept.
 
 ## 0.10.0 (2026-12-09)
 

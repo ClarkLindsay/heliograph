@@ -418,7 +418,10 @@ class Api:
         b = self.e.state.get_book(ub_id)
         if not b:
             raise ApiError(404, "Book not found (try Refresh library)")
-        return book_view(b, self.e.state.links_by_book().get(ub_id, {}), self.enabled_providers)
+        out = book_view(b, self.e.state.links_by_book().get(ub_id, {}), self.enabled_providers)
+        labels = {p.key: p.label for p in self.e.providers}
+        out["history"] = [dict(h, label=labels.get(h["service"], h["service"])) for h in self.e.state.history(ub_id)]
+        return out
 
     def cover(self, ub_id):
         return {"url": self._guard(self.e.book_cover, ub_id)}

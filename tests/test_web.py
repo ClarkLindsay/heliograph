@@ -964,6 +964,19 @@ def test_alerts_test_button_and_dashboard():
             srv.stop()
 
 
+def test_book_history_in_the_api():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            eng.run_once()
+            eng.state.add_history(2, "goodreads", "status", "Read", 1000)
+            h = call(srv, "GET", "/api/book/2")[1]["history"]
+            assert h == [{"service": "goodreads", "label": "Goodreads", "at": 1000, "kind": "status",
+                          "detail": "Read", "n": 1, "last_at": 1000}], h
+        finally:
+            srv.stop()
+
+
 def test_year_in_books_routes():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         cfg, hc, p, eng, srv = setup(tmp)
@@ -991,7 +1004,7 @@ def test_year_in_books_routes():
 
 
 if __name__ == "__main__":
-    for t in (test_alerts_test_button_and_dashboard,
+    for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api,
               test_year_in_books_routes, test_share_card_downloads_a_picture, test_push_all_and_import, test_icons,
               test_pages_security_and_status, test_accounts_invites_and_isolation,
               test_first_account_needs_the_setup_code, test_existing_data_moves_to_the_first_account,

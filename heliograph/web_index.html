@@ -921,7 +921,15 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
   h('div',{class:'row',style:'margin:6px 0'},h('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/push-all`,{});pushAll=r.results;draw(r.book)}catch(x){pushAll=[{label:'Error',ok:false,error:x.message}];draw(b)}}},'Push to all services'),h('button',{class:'btn',title:'A 1080×1920 picture (an Instagram Story) with the cover, your stars and your review',onclick:e=>shareCard(b,e.target)},'Share card'),h('span',{class:'small mut'},'sends this book’s current status, progress and rating everywhere')),
   b.back?backBox(b):null,
   pushAll?h('div',{class:'msg small'},pushAll.map(r=>h('div',{},(r.ok?'✓ ':'✗ ')+r.label+': '+(r.ok?(r.pushed?`pushed ${r.pushed} update(s)`:(r.linked?'nothing needed pushing':'no match found yet')):r.error)))):null,
-  Object.entries(b.services).map(([k,v])=>svc(b,k,v)))))}
+  Object.entries(b.services).map(([k,v])=>svc(b,k,v)),historyBox(b))))}
+ function historyBox(b){const hs=b.history||[];
+  const when=t=>new Date(t*1000).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const row=x=>h('div',{class:'small',style:'display:flex;gap:10px;padding:3px 0;border-top:1px solid color-mix(in srgb,var(--mut) 20%,transparent)'},
+   h('span',{class:'mut',style:'flex:0 0 9.5em'},when(x.at)),h('b',{style:'flex:0 0 7em'},x.label),
+   h('span',{class:['error','login','nomatch'].includes(x.kind)?'danger':''},x.detail,x.n>1?h('span',{class:'mut'},` (×${x.n}, last ${ago(x.last_at)})`):null));
+  return h('details',{style:'margin-top:12px'},h('summary',{style:'cursor:pointer'},`History (${hs.length})`),
+   hs.length?h('div',{},...hs.slice(0,20).map(row),hs.length>20?h('details',{},h('summary',{class:'small mut',style:'cursor:pointer'},`${hs.length-20} older`),...hs.slice(20).map(row)):null)
+    :h('p',{class:'small mut'},'Nothing sent yet. What Heliograph sends for this book (and anything that fails) is listed here from now on.'))}
  function backBox(b){const x=b.back,f=(v,u)=>u==='percent'?v+'%':'page '+v,res=h('div');
   const go=async(send,e)=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/progress-back`,{send});pushAll=send?r.results.map(y=>({label:y.label,ok:y.ok,pushed:y.pushed,linked:true,error:y.error})):[{label:'Kept',ok:true,pushed:0,linked:true}];draw(r.book)}catch(err){note(res,err.message,'bad');e.target.disabled=false}};
   return h('div',{class:'msg warn',style:'margin:8px 0'},h('b',{},'↩ Progress went backwards'),

@@ -399,6 +399,19 @@ class Engine(BookOrbitJobs):
                          "tab (Progress went back) if it's right", p.label, b.title, fmt(*back), fmt(pos, unit))
         return True
 
+    STATUS_WORDS = {"want": "Want to read", "reading": "Reading", "read": "Read", "paused": "Paused",
+                    "dnf": "Did not finish"}
+
+    def _history(self, b, p, events, now, dry=None):
+        """Note on the book's history what was sent to (or failed on) one service: [(kind, detail)]."""
+        if self.dry if dry is None else dry:
+            return
+        for kind, detail in events:
+            try:
+                self.state.add_history(b.ub_id, p.key, kind, str(detail)[:300], now)
+            except Exception as e:                       # the history never gets in the way of syncing
+                self.log.debug("History: couldn't note '%s' for '%s': %s", kind, b.title, e)
+
     def _note(self, b, p, error, now, dry=None):
         if not (self.dry if dry is None else dry):
             self.state.save_link(b.ub_id, p.key, error=(str(error)[:300] if error else None),
@@ -483,7 +496,7 @@ class Engine(BookOrbitJobs):
                     return 0
                 rid, rpages = m.id, m.pages
             tag = "[dry-run] would: " if dry else ""
-            upd, done = {}, 0
+            upd, done, events = {}, 0, []
             if status_changed and not dry and self._twin(b, p, st, rid, twin_ok):
                 return 0
             if status_changed:
@@ -492,6 +505,7 @@ class Engine(BookOrbitJobs):
                     p.set_status(rid, b.status, b)
                 done += 1
                 upd["status"] = b.status
+                events.append(("status", self.STATUS_WORDS.get(b.status, b.status)))
             if dates_changed:
                 s, f = dsig.split("|")
                 self.log.info("%s%s: '%s' read dates: %s", tag, p.label, b.title,
@@ -499,6 +513,7 @@ class Engine(BookOrbitJobs):
                 if not dry:
                     p.set_status(rid, b.status, b)       # the status is the same: it carries the dates
                 done += 1
+                events.append(("dates", f"started {s}" if not f else f"{s} to {f}" if s else f"finished {f}"))
             if dsig and (status_changed or dates_changed):
                 upd["dates"] = dsig
             if progress_changed:
@@ -510,6 +525,8 @@ class Engine(BookOrbitJobs):
                 if not dry:
                     p.set_progress(rid, b, by_pages, rpages)
                 done += 1
+                events.append(("progress", f"page {b.pages} of {b.total_pages or '?'}" if by_pages
+                               else f"{b.percent}%"))
                 upd.update(pages=b.position, unit=self.unit(b), held=None)
             if rating_changed:
                 self.log.info("%s%s: '%s' rated %s", tag, p.label, b.title, b.rating)
@@ -517,6 +534,7 @@ class Engine(BookOrbitJobs):
                     p.set_rating(rid, b.rating, b)
                 done += 1
                 upd["rating"] = b.rating
+                events.append(("rating", f"{b.rating:g} stars"))
             if rating_cleared:
                 self.log.info("%s%s: '%s' rating removed (it has none on Hardcover now)", tag, p.label, b.title)
                 if not dry and not p.clear_rating(rid, b):
@@ -524,8 +542,12 @@ class Engine(BookOrbitJobs):
                                      "removed from here: remove it there yourself", p.label, b.title, p.label)
                 done += 1
                 upd["rating"] = None
+                events.append(("rating", "rating removed"))
             if review_changed:
-                done += self._sync_review(b, p, rid, st, rsig, upd, dry, tag)
+                sent = self._sync_review(b, p, rid, st, rsig, upd, dry, tag)
+                done += sent
+                if sent:
+                    events.append(("review", "review sent"))
             if b.status == "read":
                 upd.update(pages=b.position, unit=self.unit(b), held=None)
             if done:
@@ -533,10 +555,12 @@ class Engine(BookOrbitJobs):
             upd.update(error=None, error_at=0, **({"suggest": None} if self._twin_shown(b.ub_id, p.key) else {}))
             if not dry:
                 self.state.save_link(b.ub_id, p.key, **upd)
+            self._history(b, p, events, now, dry)
             return done
         except AuthError as e:
             self.log.error("%s: %s - skipping this service until next cycle", p.label, e)
             self._note(b, p, e, now, dry)
+            self._history(b, p, [("login", f"login failed: {e}")], now, dry)
             if not (self.dry if dry is None else dry):
                 alerts.note_auth(self.state, p.key, e)
             failed.add(p.key)
@@ -548,6 +572,7 @@ class Engine(BookOrbitJobs):
                 outcome.update(error=str(e)[:300])
             self.log.error("%s: failed to sync '%s': %s", p.label, b.title, e, exc_info=self.common["verbose_logging"])
             self._note(b, p, e, now, dry)
+            self._history(b, p, [("error", f"failed: {e}")], now, dry)
         return 0
 
     def _sync_review(self, b, p, rid, st, rsig, upd, dry, tag):
@@ -625,6 +650,7 @@ class Engine(BookOrbitJobs):
             self._move_entry(p, b, m, dry)
             if not dry:
                 self.state.save_link(b.ub_id, p.key, remote_id=m.id, remote_pages=m.pages, suggest=None)
+            self._history(b, p, [("link", f"linked to {m.id}" + (f" ({m.note})" if m.note else ""))], now, dry)
         else:
             near = getattr(p, "last_suggestion", None)
             if flag or not dry:
@@ -633,6 +659,9 @@ class Engine(BookOrbitJobs):
             if outcome is not None:
                 outcome["nomatch"] = True
                 outcome["suggestion"] = near
+            self._history(b, p, [("nomatch", "no confident match found"
+                                  + (f" (closest: '{near['title']}', {round(near['confidence'] * 100)}%)"
+                                     if near else ""))], now, dry)
             self.log.warning("%s: no confident match for '%s'%s - will retry in 6h", p.label, b.title,
                              f" (suggested: '{near['title']}', {round(near['confidence'] * 100)}%)" if near else "")
         return m
@@ -649,6 +678,8 @@ class Engine(BookOrbitJobs):
         try:
             p.switch_edition(m.switch_from, m.id)
             self.log.info("%s: moved your entry for '%s' from edition %s to %s", p.label, b.title, m.switch_from, m.id)
+            self._history(b, p, [("edition", f"your entry moved from edition {m.switch_from} to {m.id}")],
+                          time.time(), dry)
         except Exception as e:
             self.log.warning("%s: couldn't move your entry for '%s' from edition %s (%s); the old entry is still there",
                              p.label, b.title, m.switch_from, e)
@@ -698,6 +729,7 @@ class Engine(BookOrbitJobs):
             self.state.save_link(ub_id, key, remote_id=m.id, remote_pages=m.pages, manual=1, skip=0,
                                  link_failed_at=0, error=None, error_at=0, suggest=None)
             self.log.info("%s: '%s' manually linked -> %s", p.label, b.title, m.id)
+            self._history(b, p, [("link", f"linked by you to {m.id}")], time.time(), dry=False)
             if cand is not None and ref is None:
                 self._learn_from_pick(b, key, cand)
             return m
@@ -705,9 +737,11 @@ class Engine(BookOrbitJobs):
     def unlink(self, ub_id, key):
         self.state.save_link(ub_id, key, remote_id=None, remote_pages=None, manual=0, link_failed_at=0,
                              error=None, error_at=0)
+        self.state.add_history(ub_id, key, "link", "unlinked by you", time.time())
 
     def set_skip(self, ub_id, key, skip):
         self.state.save_link(ub_id, key, skip=1 if skip else 0)
+        self.state.add_history(ub_id, key, "skip", "set to never sync" if skip else "syncing again", time.time())
 
     def push_now(self, ub_id, key):
         """Send this book's current Hardcover status/progress/rating to one service, ignoring what was recorded."""

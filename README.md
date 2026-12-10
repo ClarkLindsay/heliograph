@@ -262,6 +262,9 @@ Open **http://localhost:8080** (or [your port](#changing-the-web-ui-port)).
   - **Push current status now**: books recorded at the first run are assumed to be in sync, so push after linking.
   - **Unlink** and **Skip**.
 - **Push to all services** (top of a book): sends that book's current status, progress and rating to every enabled service.
+- **History** (bottom of a book): what Heliograph sent for that book to each service and when (status, progress,
+  rating, review, dates, linking), plus anything that failed. A failure retried every cycle shows once, with a count.
+  The last 100 entries per book are kept, from 0.11.0 on.
 - **Your year in books** (pops up once each December; kept on the Account page afterwards): a Wrapped-style story of the year's finished books, with a picture to share.
 - **Share card** (top of a book): downloads a 1080×1920 picture for an Instagram Story with the cover, your stars, the dates and the start of your review (not one marked as having spoilers). On a phone it opens in the page with *Save / Share* (Save Image → Photos).
 - **Hardcover ↗** (top of a book, 0.6.0+): opens the book on Hardcover at the edition your library uses.
