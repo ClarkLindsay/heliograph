@@ -2,7 +2,9 @@
 
 <h1 align="center">Heliograph</h1>
 
-<p align="center"><b>Update a book on <a href="https://hardcover.app">Hardcover</a>, and your other bookshelves follow.</b></p>
+<h3 align="center">One update. Every bookshelf.</h3>
+
+<p align="center">Update a book on <a href="https://hardcover.app">Hardcover</a>, and your other shelves follow.</p>
 
 <p align="center">
 <a href="https://github.com/ClarkLindsay/heliograph/wiki">Wiki</a> ·
