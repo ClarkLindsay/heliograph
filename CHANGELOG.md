@@ -4,6 +4,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+## 0.11.0 (2026-12-10)
+
 ### Changed
 - **Easier to find your way around.** The tabs are now Home, Books, Reading, Tools and Settings. **Reading** is new
   and holds your goal, reading stats and year in books (they were on the Account page). Import, a one-time job, moved
@@ -43,10 +45,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Add a book**, on the Books tab: search Hardcover (or paste a hardcover.app link) and put a book on your Want to
   Read. On Android, long-press the app's icon for it, or share a page to Heliograph.
 - **The installed app updates itself**: one left open reloads when you come back to it after Heliograph was updated.
-- **App keys.** Account → Apps connects an app to your account with its own key per device,
-  shows when each was last used, and disconnects one at once. App keys can see and sync your books but can't change your password, picture, users or
-  keys. New API for apps: `/api/app/summary` (Home and widgets in one call), `/api/app/search` (find a book on
-  Hardcover by text or a hardcover.app link) and `/api/app/want` (add it to Want to Read).
+- **App keys.** Account → Apps makes a key for each of your own apps or scripts that use Heliograph's API, shows
+  when each was last used, and disconnects one at once. App keys can see and sync your books but can't change your
+  password, picture, users or keys. New API for them: `/api/app/summary` (Home in one call), `/api/app/search` (find
+  a book on Hardcover by text or a hardcover.app link) and `/api/app/want` (add it to Want to Read).
 - **Alerts when something needs you.** Heliograph can now send a message by ntfy (your phone), email or a webhook
   (Slack, Discord and others) when a service's login fails, books keep failing, BookOrbit progress isn't reaching
   Hardcover, or syncing stops altogether, and another when it's fixed. A problem alerts only once it has lasted 15

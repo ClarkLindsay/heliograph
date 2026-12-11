@@ -967,28 +967,25 @@ function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;di
    h('div',{class:'small'},(g.reached?'🎉 ':'')+g.pace,h('span',{class:'mut'},` · ${g.percent}%`+(g.days_left&&!g.reached?` · ${g.days_left} day${g.days_left===1?'':'s'} left`:''))),
    h('div',{class:'small mut',style:'margin-top:4px'},'From your goal on Hardcover.'+(g.reached||g.days_left===0?'':' The line marks where an even pace would have you today.')))}).catch(()=>{});
  return box}
-/* Account → Apps: a token per device for the iPhone app. On the phone itself, "Open in the iPhone app" hands the
-   address and token straight to the app (heliograph://connect?...), so nothing has to be copied. */
+/* Account → Apps: a key for each app or script that uses your account's API (web.py, /api/app/...). */
 function appsCard(){const list=h('div'),out=h('div');
  const when=t=>t?new Date(t*1000).toLocaleDateString():'never';
  const draw=apps=>fill(list,apps.length?apps.map(a=>h('div',{class:'row',style:'gap:8px;margin:6px 0'},h('b',{class:'grow'},a.name),
    h('span',{class:'small mut'},`added ${when(a.created)} · last used ${when(a.used)}`),
    h('button',{class:'btn small danger',onclick:async()=>{if(!confirm(`Disconnect “${a.name}”? It stops working at once.`))return;
      try{draw((await api('/api/apps/revoke',{id:a.id})).apps)}catch(e){note(out,e.message,'bad')}}},'Disconnect'))):h('p',{class:'small mut'},'No apps connected.'));
- const name=h('input',{type:'text',placeholder:'e.g. iPhone',maxlength:40,style:'max-width:220px'});
+ const name=h('input',{type:'text',placeholder:'e.g. My dashboard',maxlength:40,style:'max-width:220px'});
  api('/api/apps').then(r=>draw(r.apps)).catch(e=>note(out,e.message,'bad'));
  return h('div',{class:'card',style:'margin-top:14px'},h('h3',{style:'margin-top:0'},'Apps'),
-  h('p',{class:'small mut'},'Connect the Heliograph iPhone app to your account. Each device gets its own key; disconnect one here and it stops working at once. Apps can see and sync your books, but can’t change your password, picture or users.'),
+  h('p',{class:'small mut'},'Keys for your own apps and scripts to use Heliograph’s API without your password. Give each one its own key; disconnect one here and it stops working at once. Apps can see and sync your books, but can’t change your password, picture or users.'),
   list,h('div',{class:'row',style:'gap:8px;margin-top:8px'},name,h('button',{class:'btn pri small',onclick:async()=>{
-   try{const r=await api('/api/apps',{name:name.value.trim()||'iPhone'});draw(r.apps);name.value='';
-    const link=`heliograph://connect?server=${encodeURIComponent(location.origin)}&token=${encodeURIComponent(r.token)}`;
+   try{const r=await api('/api/apps',{name:name.value.trim()||'App'});draw(r.apps);name.value='';
     fill(out,h('div',{class:'msg good small',style:'margin-top:10px'},
      h('div',{},'Connected. This key is shown only once:'),
      h('code',{style:'display:block;word-break:break-all;margin:6px 0'},r.token),
-     h('div',{class:'row',style:'gap:8px'},h('a',{class:'btn pri small',href:link},'Open in the iPhone app'),
-      h('button',{class:'btn small',onclick:async e=>{try{await navigator.clipboard.writeText(r.token);e.target.textContent='Copied'}catch(x){}}},'Copy key')),
-     h('div',{class:'small mut',style:'margin-top:6px'},`On your phone, tap Open in the iPhone app. Or in the app, enter the address ${location.origin} and paste the key.`)))}
-   catch(e){note(out,e.message,'bad')}}},'Connect an app')),out)}
+     h('div',{class:'row',style:'gap:8px'},h('button',{class:'btn small',onclick:async e=>{try{await navigator.clipboard.writeText(r.token);e.target.textContent='Copied'}catch(x){}}},'Copy key')),
+     h('div',{class:'small mut',style:'margin-top:6px'},`The app sends it with each request to ${location.origin}, as the header “Authorization: Bearer ” and then the key.`)))}
+   catch(e){note(out,e.message,'bad')}}},'Make a key')),out)}
 /* Reading: your goal, statistics for any stretch of time, and your year in books. */
 function readingTab(){fill($('#main'),goalCard(),statsCard(),wrappedCard())}
 /* Reading statistics for any stretch of time. The idea of a stats screen you can narrow to a period is borrowed
