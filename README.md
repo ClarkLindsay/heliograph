@@ -35,7 +35,8 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose 
    docker compose logs heliograph
    ```
 3. Open <http://localhost:8080> and create your account with the setup code.
-4. In **Settings**, paste your [Hardcover API token](https://hardcover.app/account/api), then turn on your services.
+4. In **Settings**, connect Hardcover (**Sign in with Hardcover**, or paste an
+   [API key](https://hardcover.app/account/api)), then turn on your services.
 
 By default Heliograph sends only what changes from then on. To copy your existing library too, see
 [Your first sync](https://github.com/ClarkLindsay/heliograph/wiki/First-Sync).

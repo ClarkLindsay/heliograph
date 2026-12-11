@@ -5,6 +5,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
+- **Sign in with Hardcover.** Press the button in **Settings → Hardcover** and approve a short code on Hardcover: no API
+  key to copy, and the sign-in renews itself. A key you've already pasted keeps working.
 - **Series and author on a book's page.** Above **Similar books**, each book now shows its series in order, with what
   you've read and **Want to read** on the ones you don't have, and its author: photo, short biography and how many of
   their books are on your shelves. The series and the author's name open on Hardcover.

@@ -14,7 +14,7 @@ from .hardcover import HardcoverError
 BASE = "https://api.hardcover.app/oauth2"
 # Heliograph's public id on Hardcover (Account → Developer apps). Not a secret: it only names the app. Without one
 # (here or in hardcover.client_id), the button isn't shown and a pasted token is the way in.
-CLIENT_ID = os.environ.get("HELIOGRAPH_HARDCOVER_CLIENT_ID", "")
+CLIENT_ID = os.environ.get("HELIOGRAPH_HARDCOVER_CLIENT_ID", "adc6f602-4b92-4df3-92ab-5c94a4cc1aa1")
 # read: your library, lists, goal and notes. write: only used by the buttons that change something on Hardcover.
 SCOPES = ("read:catalog read:library read:journal read:lists read:goals read:me:content "
           "write:library write:reviews write:lists")
