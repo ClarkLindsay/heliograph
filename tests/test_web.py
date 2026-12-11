@@ -725,7 +725,7 @@ def test_logo_choices():
     head = set(re.search(r"\^\(([a-z|-]+)\)\$", page).group(1).split("|"))
     login = set(re.search(r"\^\(([a-z|-]+)\)\$",
                           (pkg / "web_login.html").read_text(encoding="utf-8")).group(1).split("|"))
-    assert (offered == head == login == set(LOGO_KEYS) and len(LOGO_KEYS) == 6
+    assert (offered == head == login == set(LOGO_KEYS) and len(LOGO_KEYS) == 7
             and "classic" in LOGO_KEYS), (offered, head, login, LOGO_KEYS)
     from heliograph.web import DEFAULT_LOGO, FALLBACK_ICON, TOUCH_ICON, ICON_512
     assert DEFAULT_LOGO not in LOGO_KEYS and FALLBACK_ICON == LOGOS[f"{DEFAULT_LOGO}.svg"][0]      # Default is Flash

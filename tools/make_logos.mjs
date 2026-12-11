@@ -39,6 +39,14 @@ const marks = {
     `<g stroke="${SUN}" stroke-width="2.4" stroke-linecap="round" opacity=".9"><path d="M41 32H43.5M23 32H20.5M32 41V43.5M32 23V20.5"/></g>`,
   flash: () => `<polygon points="19,32 62,20 62,44" fill="url(#b)"/>` + sun(19, 32, 8.5) +
     `<circle cx="33" cy="32" r="2.9" fill="url(#g)"/><line x1="40" y1="32" x2="47.5" y2="32" stroke="url(#g)" stroke-width="5.8" stroke-linecap="round"/><circle cx="54.5" cy="32" r="2.9" fill="url(#g)"/>`,
+  // Flash with the Pride flag's six stripes as its beam, brightened a little for the dark tile
+  pride(rounded) {
+    const stripes = ["#f0283c", "#ff8c1a", "#ffe11a", "#1fae4b", "#2f6bff", "#a03fe0"], top = 10, h = 44 / 6;
+    const fan = stripes.map((c, i) => `<polygon points="19,32 64,${f(top + i * h)} 64,${f(top + (i + 1) * h)}" fill="${c}" stroke="${c}" stroke-width=".12"/>`).join("");
+    const clip = rounded ? `<clipPath id="c"><rect width="64" height="64" rx="14"/></clipPath><g clip-path="url(#c)">${fan}</g>` : fan;
+    return clip + sun(19, 32, 8.5) + `<g fill="#fff"><circle cx="33" cy="32" r="2.9"/><circle cx="54.5" cy="32" r="2.9"/></g>` +
+      `<line x1="40" y1="32" x2="47.5" y2="32" stroke="#fff" stroke-width="5.8" stroke-linecap="round"/>`;
+  },
   page() {
     let o = "";
     [-150, -120, -90, -60, -30].forEach((d, i) => {
@@ -58,7 +66,7 @@ const marks = {
   },
 };
 
-const svg = (key, rounded) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${defs(rounded)}${marks[key]()}</svg>\n`;
+const svg = (key, rounded) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${defs(rounded)}${marks[key](rounded)}</svg>\n`;
 const square = {};
 for (const key of Object.keys(marks)) {
   writeFileSync(join(out, `${key}.svg`), svg(key, true));
