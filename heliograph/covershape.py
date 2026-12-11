@@ -1,6 +1,6 @@
 """Give every BookOrbit cover the same shape: audiobook covers square, ebook covers one portrait shape.
 
-Covers of mixed shapes show as tiles of mixed heights on a Kobo and in grids. This finds the covers that are off,
+Covers of mixed shapes show as tiles of mixed heights on e-readers and in grids. This finds the covers that are off,
 reshapes them and uploads them back to BookOrbit as custom covers:
 - a cover close to the target (within 6% by default) is stretched to it, which you won't notice;
 - one further off keeps its artwork whole and gets blurred bars made from the cover itself.

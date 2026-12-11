@@ -1,4 +1,4 @@
-"""A share card for one book: a 1080x1920 picture (an Instagram Story) with its cover, your stars, the title and
+"""A share card for one book: a 1080x1920 picture to share, with its cover, your stars, the title and
 author, when you finished it and a line of your review. Made from Hardcover's data; nothing is sent anywhere."""
 import io
 import math

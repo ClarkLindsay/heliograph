@@ -121,20 +121,20 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   `tools/style_check.py` in the GitHub Action. No change in behavior.
 
 ### Added
-- **Your year in books.** A Wrapped-style story of the books you finished in a year, from Hardcover: how many and
-  how many pages (and hours listened), month by month, top genres and moods, your most-read author, favorites,
-  records (longest, quickest, oldest), and the first and last book of the year, ending with a picture to share.
-  It pops up once, in December for the year ending (or January for the year just ended). Close it and it's kept on
-  the Account page, which can also open any other year.
-- **Share card.** A *Share card* button on each book downloads a 1080×1920 picture, sized for an Instagram Story:
-  the cover, your stars, the title and author, when you finished it (or started, for a book you're reading) and the
-  start of your review. A review marked as having spoilers is left off. It's made from Hardcover's data on your
-  own server; nothing is posted anywhere. On a phone the card opens inside Heliograph with a *Save / Share* button
-  (the share sheet: *Save Image* puts it in Photos, or post it to Instagram from there); a computer downloads it.
+- **Your year in books.** A page-by-page look back at the books you finished in a year, from Hardcover: how many and
+  how many pages (and hours listened), month by month, top genres and moods, your most-read author, favorites, records
+  (longest, quickest, oldest), and the first and last book of the year, ending with a picture to share. It pops up
+  once, in December for the year ending (or January for the year just ended). Close it and it's kept on the Account
+  page, which can also open any other year.
+- **Share card.** A *Share card* button on each book makes a tall picture to share with your friends: the cover, your
+  stars, the title and author, when you finished it (or started, for a book you're reading) and the start of your
+  review. A review marked as having spoilers is left off. It's made from Hardcover's data on your own server; nothing
+  is posted anywhere. On a phone the card opens inside Heliograph with a *Save / Share* button to save it or send it
+  to another app; a computer downloads it.
 - **Start dates for books you're reading.** When a book goes on Currently Reading, Goodreads, StoryGraph, Fable and
-  Pagebound get the start date of your read in progress on Hardcover, instead of stamping the day it arrived (Fable
-  had your two current books starting in late November and December). A start date you change on Hardcover later
-  follows. A re-read keeps its earlier finished reads as they are. The health check compares these start dates too.
+  Pagebound get the start date of your read in progress on Hardcover, instead of stamping the day it arrived. A start
+  date you change on Hardcover later follows. A re-read keeps its earlier finished reads as they are. The health check
+  compares these start dates too.
 - **Health check** (Tools → Health check, the first section). Reads what Goodreads, StoryGraph, Fable, Pagebound and
   LibraryThing hold for every book linked there and compares it with Hardcover: shelf, rating, and the start and
   finish dates of finished books. Each difference is listed under its book; tick the ones to put right and press
@@ -170,7 +170,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   on Fable, run **Import** for Fable with **Skip books that are already up to date** on: it now compares both dates
   and re-sends only the books where one differs. Tick **Preview only** first to see the list.
 - **BookOrbit cover shapes** (Tools → BookOrbit → Cover shapes): makes every audiobook cover square and gives every
-  ebook cover one shape, so a Kobo and BookOrbit's grids show tiles of one size. The ebook shape is the one most of
+  ebook cover one shape, so e-readers and BookOrbit's grids show tiles of one size. The ebook shape is the one most of
   your covers already have, unless you set one (such as 2:3). A cover that's close is stretched slightly; one further
   off keeps its artwork whole and gets blurred bars made from the cover. **Check covers** lists what would change, and
   nothing changes until you press **Reshape them**; each original is saved in Heliograph's data folder first. The same
@@ -206,21 +206,18 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Signing in did nothing** (the fields cleared and the page reloaded) in builds from `main` after 0.8.1: a typo in
   the sign-in page's script stopped it from running in every browser. No release had it. The tests now syntax-check
   every page script.
-- **Covers browsers can't show** (Hardcover has a TIFF for some editions, such as one of 1984's) are replaced
-  with the book's own cover.
-- **Linking books to your own shelves** accepts an entry with the same author and the same title apart from a
-  subtitle or series tag ("The Sunlit Man (Cosmere)", "Planet Funny: How Comedy Ruined Everything"), as long as it's
-  the only entry on your shelves that fits and no other book wants it. Before, such books fell through to a search
-  in Link everything, which could link another edition than the one you'd shelved.
+- **Covers browsers can't show** (Hardcover has a TIFF for some editions) are replaced with the book's own cover.
+- **Linking books to your own shelves** accepts an entry with the same author and the same title apart from a subtitle
+  or series tag, as long as it's the only entry on your shelves that fits and no other book wants it. Before, such
+  books fell through to a search in Link everything, which could link another edition than the one you'd shelved.
 - **A book linked to an edition that isn't on your shelves** (Link everything's search could pick one) moves to
   the entry that is, when one fits by the same rules, whenever Link everything or the editions check reads your
   shelves. Books you linked by hand are left as they are.
 - **Shelf linking uses ISBNs from your other services.** Hardcover often has no ISBN for a book, but your Goodreads
-  (or other) entry for it usually does. Link everything now uses those ISBNs when matching on the other services
-  ("Tales of the North" is "Stories of the North" on StoryGraph, with the same ISBN).
-- **Two books linked to the same entry** are matched again ("Batman: Dark Victory" had been linked to "Batman: The
-  Long Halloween" on StoryGraph); if one of them you linked by hand, it keeps the entry. Any that still share one are
-  named in the log.
+  (or other) entry for it usually does. Link everything now uses those ISBNs when matching on the other services,
+  which also finds books listed there under another title.
+- **Two books linked to the same entry** are matched again; if one of them you linked by hand, it keeps the entry. Any
+  that still share one are named in the log.
 - **Authors with initials** match however they're written: "TJ Klune" and "T.J. Klune", "JRR Tolkien" and
   "J. R. R. Tolkien".
 - **Owned and favorites lists:** a book a service won't mark is tried again after 6 hours instead of every cycle.
@@ -252,8 +249,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## 0.8.1 (2026-12-04)
 
 ### Fixed
-- **Linking a Fable book by its link** works for books Fable's search doesn't know (Fullmetal Alchemist, Vol. 2, for
-  one): Heliograph reads the book's id from its fable.co page instead.
+- **Linking a Fable book by its link** works for books Fable's search doesn't know: Heliograph reads the book's id
+  from its fable.co page instead.
 
 ## 0.8.0 (2026-12-04)
 
@@ -273,21 +270,18 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   for the rest of the run instead of failing every remaining book.
 - **Goodreads** gets its security token from My Books instead of the homepage, which Goodreads' bot check challenges
   far more often.
-- **Goodreads' bot check (WAF challenges) no longer stalls syncing.** Tested on a real account: Goodreads challenges
-  single requests once traffic has run for a while, and the next request a few seconds later goes through with the
-  same cookie. The cookie refresher handed back the same bot-check token, so asking it didn't help, and a second
-  challenge on the retry paused Goodreads for 15 minutes and failed the rest of the job. Now Heliograph waits and
-  sends the same request again (after 10 s, 30 s, then 60 s), spaces Goodreads requests further apart for a while
-  (up to 20 s, easing back as requests get through), and only then asks the refresher and pauses Goodreads.
-- **Goodreads book pages** load from their `.xml` address, which serves the same page and which the bot check left
-  alone in testing: none of 90 challenged, against 40 of 90 plain book pages. Book pages are most of what Heliograph
-  loads there (the editions check, matching and read-backs). If Goodreads ever stops serving it, Heliograph goes
-  back to the plain page by itself.
+- **Goodreads' bot check (WAF challenges) no longer stalls syncing.** Goodreads challenges single requests once
+  traffic has run for a while, and the next request a few seconds later goes through with the same cookie. The cookie
+  refresher handed back the same bot-check token, so asking it didn't help, and a second challenge on the retry paused
+  Goodreads for 15 minutes and failed the rest of the job. Now Heliograph waits and sends the same request again
+  (after 10 s, 30 s, then 60 s), spaces Goodreads requests further apart for a while (up to 20 s, easing back as
+  requests get through), and only then asks the refresher and pauses Goodreads.
+- **Goodreads book pages** load from their `.xml` address, which serves the same page and which the bot check rarely
+  challenges. Book pages are most of what Heliograph loads there (the editions check, matching and read-backs). If
+  Goodreads ever stops serving it, Heliograph goes back to the plain page by itself.
 - **Goodreads searches** for a book's first try and for ISBNs go to Goodreads' autocomplete (what its search box asks
-  as you type): a little JSON instead of a page, and none of 45 were challenged in testing, against 18 of 45 searches.
-  It found the shelved edition by ISBN for 20 of 20 books, and the linked edition by title and author for 19 of 20.
-  An ISBN hit counts only if the book page shows that ISBN. Later searches for the same book, and Find edition…, still
-  use the search page, which lists more results.
+  as you type): a little JSON instead of a page, and rarely challenged. An ISBN hit counts only if the book page shows
+  that ISBN. Later searches for the same book, and Find edition…, still use the search page, which lists more results.
 - A Goodreads request retried after a challenge or a cookie refresh lost its search terms, page number or form data.
 - Heliograph no longer keeps and replays Goodreads' 5-minute `jwt_token` cookie, which every book page sets (the
   cookie refresher and the KOReader plugins drop it too).

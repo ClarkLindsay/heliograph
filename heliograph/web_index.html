@@ -664,7 +664,7 @@ function coversCard(tok){const c={msg:h('span',{class:'small'}),bar:h('i'),out:h
    i.result?h('span',{style:`color:var(--${i.result==='changed'?'ok':'bad'})`},' · '+i.result):i.locked?h('span',{class:'mut'},' · locked in BookOrbit, will be skipped'):null)));
   return j.running?1500:0}
  const card=h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Cover shapes'),
-  h('p',{class:'small mut'},'Covers of mixed shapes show as tiles of mixed heights on a Kobo and in BookOrbit’s grids. This makes every audiobook cover square and gives every ebook cover one shape: the one most of your ebook covers already have, unless you set one (width:height, such as 2:3). A cover that’s close is stretched slightly; one further off keeps its artwork whole and gets blurred bars made from the cover. Covers aren’t enlarged or shrunk. Check covers lists what would change; nothing changes until you press Reshape them.'),
+  h('p',{class:'small mut'},'Covers of mixed shapes show as tiles of mixed heights on an e-reader and in BookOrbit’s grids. This makes every audiobook cover square and gives every ebook cover one shape: the one most of your ebook covers already have, unless you set one (width:height, such as 2:3). A cover that’s close is stretched slightly; one further off keeps its artwork whole and gets blurred bars made from the cover. Covers aren’t enlarged or shrunk. Check covers lists what would change; nothing changes until you press Reshape them.'),
   h('div',{class:'row'},h('span',{class:'grow'},c.msg),h('label',{class:'small'},'Ebook shape ',c.ratio),c.scan,c.apply),h('div',{class:'prog'},h('div',{class:'bar'},c.bar)),c.out,c.list);
  c.apply.disabled=true;
  loop(async()=>{try{return await poll()||(tok===tabToken?8000:0)}catch(e){note(c.out,e.message,'bad');return 8000}},tok);
@@ -885,7 +885,7 @@ async function sharePicture(path,btn,alt){const old=btn.textContent;btn.disabled
    h('div',{class:'row',style:'justify-content:center'},
     canShare?h('button',{class:'btn pri',onclick:async()=>{try{await navigator.share({files:[file]});setText(msg,'')}catch(x){if(x.name!=='AbortError')setText(msg,'Couldn’t open the share sheet: '+x.message)}}},'Save / Share…'):null,
     h('button',{class:'btn',onclick:()=>box.remove()},'Close')));
-  setText(msg,canShare?'Save / Share → Save Image puts it in Photos; or Instagram straight from there.':'Press and hold the picture → Save to Photos.');
+  setText(msg,canShare?'Save / Share saves the picture or sends it to another app.':'Press and hold the picture to save it.');
   document.body.append(box)
  btn.textContent=old}catch(x){btn.textContent='✗ '+String(x.message).slice(0,60);setTimeout(()=>{btn.textContent=old},5000)}finally{btn.disabled=false}}
 
@@ -1071,7 +1071,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
  async function draw(b){md.replaceChildren(h('div',{class:'modal',onclick:e=>{if(e.target.className==='modal'){closeModal()}}},h('div',{class:'sheet'},
   h('div',{class:'row',style:'flex-wrap:nowrap'},h('img',{id:'hccover',class:'cover',alt:'',referrerpolicy:'no-referrer',src:cover||'data:image/gif;base64,R0lGODlhAQABAAAAACw='}),h('div',{class:'grow'},h('h2',{style:'margin:0'},b.title),(byline.firstChild||byline.append(b.authors.join(', ')),byline)),h('button',{class:'btn',onclick:()=>{closeModal()}},'Close')),
   h('p',{class:'small'},h('a',{id:'hclink',href:hcUrl||`/api/book/${b.id}/hardcover`,target:'_blank',rel:'noopener noreferrer'},'Hardcover ↗'),': ',h('b',{},b.status||'—'),b.listened?` · ${hm(b.listened[0])} of ${hm(b.listened[1])} listened (${b.percent}%)`:b.pages!=null?` · page ${b.pages}${b.total_pages?' of '+b.total_pages:''}`:'',b.rating?` · rated ${b.rating}`:'',b.finished_on?` · finished ${b.finished_on}`:''),
-  h('div',{class:'row',style:'margin:6px 0'},h('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/push-all`,{});pushAll=r.results;draw(r.book)}catch(x){pushAll=[{label:'Error',ok:false,error:x.message}];draw(b)}}},'Push to all services'),h('button',{class:'btn',title:'A 1080×1920 picture (an Instagram Story) with the cover, your stars and your review',onclick:e=>shareCard(b,e.target)},'Share card'),h('span',{class:'small mut'},'sends this book’s current status, progress and rating everywhere')),
+  h('div',{class:'row',style:'margin:6px 0'},h('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/push-all`,{});pushAll=r.results;draw(r.book)}catch(x){pushAll=[{label:'Error',ok:false,error:x.message}];draw(b)}}},'Push to all services'),h('button',{class:'btn',title:'A picture to share with friends: the cover, your stars and your review',onclick:e=>shareCard(b,e.target)},'Share card'),h('span',{class:'small mut'},'sends this book’s current status, progress and rating everywhere')),
   b.back?backBox(b):null,
   pushAll?h('div',{class:'msg small'},pushAll.map(r=>h('div',{},(r.ok?'✓ ':'✗ ')+r.label+': '+(r.ok?(r.pushed?`pushed ${r.pushed} update(s)`:(r.linked?'nothing needed pushing':'no match found yet')):r.error)))):null,
   Object.entries(b.services).map(([k,v])=>svc(b,k,v)),about,sim,historyBox(b))))}
