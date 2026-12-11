@@ -13,7 +13,7 @@
 <a href="https://github.com/ClarkLindsay/heliograph/issues">Issues</a>
 </p>
 
-https://github.com/user-attachments/assets/0c16e6fb-8416-4a2f-bc2d-d386c09e02a3
+https://github.com/user-attachments/assets/d3a25816-35db-404a-8d11-4b610b5c6ee9
 
 Heliograph is a small self-hosted app that copies your reading from Hardcover to **Goodreads, StoryGraph, Fable,
 Pagebound and LibraryThing**.
