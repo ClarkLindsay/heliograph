@@ -148,6 +148,10 @@ details[open].card>summary::before,details[open].more>summary::before{transform:
  box-shadow:0 6px 18px -6px #000a,0 0 0 1px var(--line);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
 .rb .rcover.ph{display:grid;place-items:center;font:700 44px/1 var(--ui);letter-spacing:-.04em;color:#fff;text-shadow:0 2px 6px #0006;
  background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}
+.relbox>summary{list-style:none;cursor:pointer;border-radius:10px}.relbox>summary::-webkit-details-marker{display:none}
+.relbox>summary h3.sect{margin-bottom:4px}.relbox[open]>summary h3.sect{margin-bottom:12px}
+.relbox .chev{order:2;font-size:16px;color:var(--mut);transition:transform .2s}.relbox[open] .chev{transform:rotate(90deg)}
+.relbox .relnext{font-size:13px;color:var(--mut);padding-bottom:6px}.relbox[open] .relnext{display:none}
 .relcal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
 .rel{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0}
 .calpg{flex:none;width:62px;border-radius:10px;overflow:hidden;background:var(--card2);border:1px solid var(--line2);text-align:center;box-shadow:0 4px 12px -6px #0008}
@@ -155,9 +159,11 @@ details[open].card>summary::before,details[open].more>summary::before{transform:
 .calpg.soon i{background:var(--sun);color:#1a1405}
 .calpg b{display:block;font:700 26px/1 var(--ui);padding:9px 0 8px;letter-spacing:-.02em}.calpg b.yr{font-size:20px;padding:14px 0}
 .calpg span{display:block;font:500 11px/1 var(--mono);color:var(--mut);padding-bottom:7px}
-.relcov{flex:none;line-height:0}.relinfo{flex:1;min-width:0}.relttl{color:inherit;font-weight:600;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}.relttl:hover{text-decoration:underline}
+.relcov,.relcov:hover{flex:none;line-height:0;text-decoration:none}.relinfo{flex:1;min-width:0}.relttl{color:inherit;font-weight:600;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}.relttl:hover{text-decoration:underline}
 .relbtn{flex:0 0 100%;display:flex;gap:8px;margin-top:auto}.relbtn .btn{flex:1;white-space:nowrap}
 .relwhen{font:500 12px/1.4 var(--mono);color:var(--fg);margin-top:3px}
+@media(max-width:700px){.rel{padding:10px;gap:10px}.relcal{gap:8px}.relcal .bthumb{width:40px;height:60px}.calpg{width:52px}.calpg i{font-size:10px;padding:4px 0 3px}
+ .calpg b{font-size:21px;padding:7px 0 5px}.calpg b.yr{font-size:17px;padding:11px 0}.calpg span{font-size:10px;padding-bottom:5px}}
 .rb .hc{display:block;color:inherit;text-decoration:none;border-radius:10px}.rb .hc:hover b{text-decoration:underline}
 .rb:hover .rcover,.rb:focus-visible .rcover,.rb .hc:focus-visible .rcover{transform:translateY(-4px) scale(1.03);box-shadow:0 14px 28px -8px #000b,0 0 0 1px #7d7bff88,0 0 22px #6c5cff77}
 .rb b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.25;margin-top:9px}
@@ -450,8 +456,10 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
      h('a',{href:'#',onclick:e=>{e.preventDefault();series(true,all)}},'Check again'),
      r.hidden?h('a',{href:'#',onclick:e=>{e.preventDefault();act('/api/series/unhide-all',{},e)}},`Show the ${r.hidden} hidden series again`):null,
      h('span',{class:'mut'},'From your shelves and Hardcover’s series lists.')),
-    r.coming.length?[h('h3',{class:'sect'},'Release calendar',h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:4px;order:1'},String(r.coming.length))),
-     h('div',{class:'relcal'},r.coming.map(release))]:null)};
+    r.coming.length?h('details',{class:'relbox',open:calendarOpen(),ontoggle:e=>{if(e.target.isConnected)calendarOpen(e.target.open)}},
+     h('summary',{},h('h3',{class:'sect'},'Release calendar',h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:4px;order:1'},String(r.coming.length)),h('span',{class:'chev','aria-hidden':'true'},'▸')),
+      h('div',{class:'relnext'},`Next: ${r.coming[0].title} · ${releaseWhen(r.coming[0]).full}`)),
+     h('div',{class:'relcal'},r.coming.map(release))):null)};
   draw()}
  dash.refresh=refresh;
  loop(async()=>{try{return await refresh()}catch(e){if(!ui)fill(m,h('div',{class:'msg bad'},e.message));else note(ui.res,e.message,'bad');return 8000}},tok)}
@@ -1130,6 +1138,10 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
 function coversOn(){try{return localStorage.getItem('heliograph-covers')!=='off'}catch(e){return true}}
 function setCovers(on){try{on?localStorage.removeItem('heliograph-covers'):localStorage.setItem('heliograph-covers','off')}catch(e){}document.documentElement.classList.toggle('nocovers',!on)}
 document.documentElement.classList.toggle('nocovers',!coversOn());
+/* Whether the release calendar is open: as you last left it on this device, else closed on a phone and open elsewhere. */
+function calendarOpen(set){const K='heliograph-calendar';
+ try{if(set!==undefined)localStorage.setItem(K,set?'open':'closed');const v=localStorage.getItem(K);if(v)return v==='open'}catch(e){if(set!==undefined)return set}
+ return !matchMedia('(max-width:700px)').matches}
 /* What a release-calendar page says: {top, big, foot, until, full, soon}. Hardcover writes a date it only knows roughly as
    the 1st (of January, for a year), so a 1st more than six months off shows as its month, and 1 January as its year. */
 function releaseWhen(x,now=new Date()){
@@ -1143,7 +1155,7 @@ function releaseWhen(x,now=new Date()){
 /* A suggested book ({book_id, slug, title, cover}): its cover and title open it on Hardcover. */
 function hcLink(x,attrs,...kids){return h('a',{href:`https://hardcover.app/books/${encodeURIComponent(x.slug||x.book_id)}`,target:'_blank',rel:'noopener noreferrer',title:`Open “${x.title}” on Hardcover`,...attrs},...kids)}
 function hcCover(x){return hcLink(x,{class:'hc'},coverEl(coversOn()?x.cover:null,x.title,'rcover'),h('b',{},x.title))}
-function coverEl(src,title,cls){cls=cls||'bthumb';const ph=()=>h('div',{class:cls+' ph','aria-hidden':'true'},(title||'?').trim().charAt(0).toUpperCase());if(!src)return ph();
+function coverEl(src,title,cls){cls=cls||'bthumb';const ph=()=>h('div',{class:cls+' ph','aria-hidden':'true'},((title||'').trim().replace(/^untitled\s+(?=[\p{L}\p{N}])/iu,'')||'?').charAt(0).toUpperCase());if(!src)return ph();
  const i=h('img',{class:cls,src,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});i.addEventListener('error',()=>i.replaceWith(ph()),{once:true});return i}
 async function readPicture(f){const bad=()=>new Error('That picture couldn’t be read. Try a JPEG or PNG.');
  if(window.createImageBitmap){try{return await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){}}   // no URL needed
