@@ -875,6 +875,7 @@ class Engine(BookOrbitJobs):
 
     # ---- similar books, on a book's page (the idea is HardcoverSync.koplugin's: see similar.py)
     SIMILAR_TTL = 24 * 3600
+    ABOUT_KEEP = 50                                    # books whose series and authors are kept
     SIMILAR_KEEP = 200                                 # books whose lists are kept
 
     def _own_book_ids(self):
@@ -907,6 +908,26 @@ class Engine(BookOrbitJobs):
             self.state.set("similar_books", json.dumps(kept))
         own = self._own_book_ids()                     # applied on each look, so a book you add drops out
         return {"books": [x for x in hit["rows"] if x["book_id"] not in own][:similar.SHOWN], "at": hit["at"]}
+
+    def book_about(self, ub_id):
+        """The series (every book, in order, with your status) and the authors of one of your books: see about.py."""
+        from . import about
+        b = self.state.get_book(ub_id)
+        if not b or not b.book_id:
+            raise ValueError("This book isn't linked to a Hardcover book yet")
+        kept = json.loads(self.state.get("book_about") or "{}")
+        hit = kept.get(str(b.book_id))
+        if not hit or time.time() - hit["at"] > self.SIMILAR_TTL:
+            hc = self.hc()
+            book = hc._q(about.BOOK_QUERY, {"id": b.book_id})["books_by_pk"] or {}
+            ids = [bs["series"]["id"] for bs in about.memberships(book)[:1]]
+            rows = hc._q(about.SERIES_QUERY, {"ids": ids})["series"] if ids else []
+            hit = dict(about.keep(book, rows), at=time.time())
+            kept[str(b.book_id)] = hit
+            for k in sorted(kept, key=lambda k: kept[k]["at"])[:-self.ABOUT_KEEP]:
+                del kept[k]
+            self.state.set("book_about", json.dumps(kept))
+        return about.view(hit, b, self.state.books())
 
     def similar_want(self, ub_id, book_id):
         """Add one of a book's similar books to your Hardcover Want to Read; it then syncs like any other."""
@@ -971,6 +992,11 @@ class Engine(BookOrbitJobs):
             return {"added": False, "message": "Already on your Hardcover shelves"}
         self.hc().add_want_to_read(book_id)
         self._own_ids[1].add(book_id)
+        kept = json.loads(self.state.get("series_next") or "null")
+        if kept:                                         # Home stops suggesting it at once
+            for k in ("next", "coming"):
+                kept[k] = [x for x in kept[k] if x["book_id"] != book_id]
+            self.state.set("series_next", json.dumps(kept))
         self.log.info("Added Hardcover book %s to your Want to Read (from the app)", book_id)
         self.wake.set()
         return {"added": True, "message": "Added to Want to Read"}

@@ -1118,6 +1118,9 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.wrapped_status)
                 if path == "/api/wrapped/saved":
                     return {"saved": api.e.wrapped_seen()}
+                m = re.fullmatch(r"/api/book/(\d+)/about", path)
+                if m:
+                    return api._guard(api.e.book_about, int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/similar", path)
                 if m:
                     return api._guard(api.e.similar_books, int(m.group(1)),
