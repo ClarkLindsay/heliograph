@@ -17,8 +17,8 @@ services:
     ports:
       # Web UI at http://localhost:8080 - this PC only.
       # Port 8080 already in use? Set HELIOGRAPH_PORT in a .env file next to this one (e.g. HELIOGRAPH_PORT=8090);
-      # see README > "Changing the web UI port". The container side (:8080) stays the same.
-      # Remove "127.0.0.1:" to expose it on your network. Everyone signs in with their own account (README > Accounts).
+      # see the wiki > Installation. The container side (:8080) stays the same.
+      # Remove "127.0.0.1:" to expose it on your network. Everyone signs in with their own account (wiki > Security).
       - "127.0.0.1:${HELIOGRAPH_PORT:-8080}:8080"
     # Lets the container reach services published on the host, e.g. the Goodreads cookie refresher
     # (Docker Desktop provides this name already; the extra_hosts line makes the same file work on Linux).
@@ -27,7 +27,7 @@ services:
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
-    # --- Protecting secrets (optional but recommended; see README > Protecting secrets) ---
+    # --- Protecting secrets (optional but recommended; see the wiki > Security) ---
     # Create secrets/heliograph.key FIRST, then uncomment this block and the top-level secrets: block below.
     # secrets:
     #   - heliograph_key              # mounts the encryption key at /run/secrets/heliograph_key (found automatically)

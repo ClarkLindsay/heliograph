@@ -9,7 +9,7 @@ state.db
 imports/
 
 # Icons: only the placeholder is tracked. Service logos are other companies' trademarks;
-# drop your own copies in here locally (see README > Icons).
+# drop your own copies in here locally (see the wiki's FAQ).
 icons/*
 !icons/.gitkeep
 

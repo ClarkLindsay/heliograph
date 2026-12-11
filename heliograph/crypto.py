@@ -62,7 +62,7 @@ def load_key():
             raise CryptoError(f"Can't read the key file {path}: {e}")
         if not text:
             raise CryptoError(f"The key file {path} is empty. "
-                              "Create it again with --gen-key (README > Protecting secrets).")
+                              "Create it again with --gen-key (wiki > Security).")
         return _pick_key(text), path
     return None, None
 

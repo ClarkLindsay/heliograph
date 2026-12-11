@@ -386,7 +386,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
    for(const [el,t] of [[$('#top'),tt.toLowerCase()],[$('#msub'),tt]]){if(!el.firstChild||el.firstChild.className!=='sigdot')el.replaceChildren(h('span',{class:'sigdot','aria-hidden':'true'}),'');setText(el.lastChild,t)}}
   setText(ui.sum,s.last_end?`${s.examined} book(s) examined, ${s.pushed} update(s) pushed — ${s.result}`:s.result);
   setText(ui.nxt,next>0?`next in ~${Math.ceil(next/60)} min (every ${s.poll_minutes} min)`:'');
-  const pl=s.secrets&&s.secrets.plaintext;ui.sec.style.display=pl?'':'none';setText(ui.sec,pl?`${pl} secret(s) are stored unencrypted in config.json. See README → Protecting secrets.`:'');
+  const pl=s.secrets&&s.secrets.plaintext;ui.sec.style.display=pl?'':'none';setText(ui.sec,pl?`${pl} secret(s) are stored unencrypted in config.json. See the wiki → Security.`:'');
   {const steps=[[!!s.hardcover_token,'Add your Hardcover API token','hardcover'],[s.services.some(x=>x.enabled),'Turn on a service to sync to (Goodreads, StoryGraph, Fable, …)','services']];
    const sig=steps.map(x=>x[0]).join();if(sig!==ui.startSig){ui.startSig=sig;
     if(steps.every(x=>x[0]))ui.start.replaceChildren();
@@ -1264,7 +1264,7 @@ async function settings(){const m=$('#main');fill(m,h('p',{class:'mut'},'Loading
    api('/api/about').then(a=>{const r=a.refresher;fill(ab,row('Heliograph',a.heliograph.version,a.heliograph.latest,a.heliograph.url,null,a.heliograph.newer),
      r?row('Goodreads cookie refresher',r.version,r.latest,r.url,r.problem?'· '+r.problem:(!r.version?'(it doesn’t report its version)':null),r.newer):null)}).catch(e=>setText(ab,e.message));
    views.about=[card(h('h3',{style:'margin-top:0'},'About'),ab),
-    stt.secrets?card(h('h3',{style:'margin-top:0'},'Your secrets'),h('div',{class:'small'},stt.secrets.encrypted?'Passwords, tokens and cookies are stored encrypted in config.json, and are never shown here.':'Passwords, tokens and cookies are stored unencrypted in config.json — '+(stt.secrets.detail||'no key configured')+'. See README → Protecting secrets.')):null]}
+    stt.secrets?card(h('h3',{style:'margin-top:0'},'Your secrets'),h('div',{class:'small'},stt.secrets.encrypted?'Passwords, tokens and cookies are stored encrypted in config.json, and are never shown here.':'Passwords, tokens and cookies are stored unencrypted in config.json — '+(stt.secrets.detail||'no key configured')+'. See the wiki → Security.')):null]}
   const NAV=[['hardcover','Hardcover'],['services','Services'],['sync','Sync'],['alerts','Alerts'],['bookorbit','BookOrbit'],['appearance','Appearance'],['about','About']].filter(([k])=>views[k]);
   const panes={};NAV.forEach(([k])=>panes[k]=h('div',{style:'display:none'},...views[k].filter(Boolean)));
   if(!settingsSec||!panes[settingsSec])settingsSec=stt.hardcover_token===false?'hardcover':'services';
