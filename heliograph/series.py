@@ -50,6 +50,11 @@ def _released(b, today):
     return bool(b.get("release_year")) and int(b["release_year"]) < today.year
 
 
+def _due(x):
+    """Sorts books to come: by date, one with only a year after that year's dated ones, undated ones last."""
+    return x["release_date"] or (f"{x['release_year']}-99" if x["release_year"] else "9999-99")
+
+
 def suggestions(mine, series_rows, hidden=(), today=None):
     """{"next": [...released], "coming": [...not out yet]}, the series you read most recently first."""
     today, mine_by = today or date.today(), shelves(mine)
@@ -85,5 +90,5 @@ def suggestions(mine, series_rows, hidden=(), today=None):
                     "release_date": b.get("release_date"), "release_year": b.get("release_year"),
                     "released": _released(b, today)})
     out.sort(key=lambda x: x["last_read"], reverse=True)
-    coming = sorted((x for x in out if not x["released"]), key=lambda x: (x["release_date"] or "9999", x["series"]))
+    coming = sorted((x for x in out if not x["released"]), key=lambda x: (_due(x), x["series"]))
     return {"next": [x for x in out if x["released"]], "coming": coming}

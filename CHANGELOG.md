@@ -6,7 +6,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ### Changed
 - **Suggested books link to Hardcover.** In **Similar books** and **Next in your series**, a book's cover and title now
-  open it on Hardcover, so you can read about it before adding it. So do the titles under **Coming**.
+  open it on Hardcover, so you can read about it before adding it.
+- **A release calendar for your series.** The books still to come under **Next in your series** were one line of text.
+  Each now has its own calendar page with the date, a countdown, its cover, **Want to read** and **Hide series**. Where
+  Hardcover has only a month or a year, that's what it shows.
 - **Clearer message when a browser can't turn on notifications.** Brave has them off until you allow its push service,
   and Heliograph now says which setting to change instead of "Registration failed - push service error".
 

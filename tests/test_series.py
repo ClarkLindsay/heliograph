@@ -47,6 +47,11 @@ def test_suggestions():
     assert [(x["series"], x["position"], x["title"]) for x in r["next"]] == [("Carl", 4, "Carl Four")]
     carl = r["next"][0]
     assert carl["after"] == 2 and carl["authors"] == ["A. Writer"] and carl["cover"] == "https://img.example/14.jpg"
+    assert sorted([{"release_date": None, "release_year": None}, {"release_date": None, "release_year": 2027},
+                   {"release_date": "2028-01-05", "release_year": 2028},
+                   {"release_date": "2027-06-01", "release_year": 2027}], key=series._due) == [
+        {"release_date": "2027-06-01", "release_year": 2027}, {"release_date": None, "release_year": 2027},
+        {"release_date": "2028-01-05", "release_year": 2028}, {"release_date": None, "release_year": None}]
     # not out yet (or no date at all): coming, soonest first; the same book in two series once
     assert [(x["series"], x["title"]) for x in r["coming"]] == [("Saga", "Saga Two"), ("Untitled", "Untitled Vol 2")]
     assert series.shelves(MINE).keys() == {1, 2, 4, 5}                 # 3: a DNF; 6: nothing finished

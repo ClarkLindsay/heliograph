@@ -148,6 +148,16 @@ details[open].card>summary::before,details[open].more>summary::before{transform:
  box-shadow:0 6px 18px -6px #000a,0 0 0 1px var(--line);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
 .rb .rcover.ph{display:grid;place-items:center;font:700 44px/1 var(--ui);letter-spacing:-.04em;color:#fff;text-shadow:0 2px 6px #0006;
  background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}
+.relcal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
+.rel{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0}
+.calpg{flex:none;width:62px;border-radius:10px;overflow:hidden;background:var(--card2);border:1px solid var(--line2);text-align:center;box-shadow:0 4px 12px -6px #0008}
+.calpg i{display:block;font:700 11px/1 var(--ui);letter-spacing:.07em;text-transform:uppercase;padding:6px 0 5px;color:#fff;background:#7a3fe0}
+.calpg.soon i{background:var(--sun);color:#1a1405}
+.calpg b{display:block;font:700 26px/1 var(--ui);padding:9px 0 8px;letter-spacing:-.02em}.calpg b.yr{font-size:20px;padding:14px 0}
+.calpg span{display:block;font:500 11px/1 var(--mono);color:var(--mut);padding-bottom:7px}
+.relcov{flex:none;line-height:0}.relinfo{flex:1;min-width:0}.relttl{color:inherit;font-weight:600;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}.relttl:hover{text-decoration:underline}
+.relbtn{flex:0 0 100%;display:flex;gap:8px;margin-top:auto}.relbtn .btn{flex:1;white-space:nowrap}
+.relwhen{font:500 12px/1.4 var(--mono);color:var(--fg);margin-top:3px}
 .rb .hc{display:block;color:inherit;text-decoration:none;border-radius:10px}.rb .hc:hover b{text-decoration:underline}
 .rb:hover .rcover,.rb:focus-visible .rcover,.rb .hc:focus-visible .rcover{transform:translateY(-4px) scale(1.03);box-shadow:0 14px 28px -8px #000b,0 0 0 1px #7d7bff88,0 0 22px #6c5cff77}
 .rb b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.25;margin-top:9px}
@@ -416,7 +426,6 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
  async function series(force,all){let r;try{r=await api('/api/series'+(force?'?force=1':''))}catch(e){return}
   if(tok!==tabToken||!ui)return;
   if(!r.next.length&&!r.coming.length&&!r.hidden){ui.series.replaceChildren();return}
-  const when=x=>x.release_date?new Date(x.release_date+'T12:00').toLocaleDateString([],{year:'numeric',month:'short'}):x.release_year||'no date yet';
   const act=async(path,body,e)=>{e.target.disabled=true;try{const n=await api(path,body);r=n;draw()}catch(x){e.target.disabled=false;note(msg,x.message,'bad')}};
   const msg=h('div');
   const clamp='white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden';
@@ -425,6 +434,14 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
    h('div',{style:'display:grid;gap:4px;margin-top:auto;padding-top:6px'},
     h('button',{class:'btn small pri',title:'Adds it to Want to Read on Hardcover; it then syncs to your services',onclick:e=>act('/api/series/want',{book_id:x.book_id},e).then(()=>note(msg,`“${x.title}” is on your Hardcover Want to Read now.`,'good'))},'Want to read'),
     h('button',{class:'btn small',title:'Stop suggesting books from this series',onclick:e=>act('/api/series/hide',{series_id:x.series_id},e)},'Hide series')));
+  const release=x=>{const w=releaseWhen(x);return h('div',{class:'rel'},
+   h('div',{class:'calpg'+(w.soon?' soon':''),title:w.full},h('i',{},w.top),h('b',{class:w.big.length>2?'yr':''},w.big),w.foot?h('span',{},w.foot):null),
+   hcLink(x,{class:'relcov',tabindex:-1,'aria-hidden':'true'},coverEl(coversOn()?x.cover:null,x.title)),
+   h('div',{class:'relinfo'},hcLink(x,{class:'relttl'},x.title),h('div',{class:'small mut'},`${x.series} #${x.position}`),
+    h('div',{class:'relwhen'},w.until)),
+   h('div',{class:'relbtn'},
+     h('button',{class:'btn small pri',title:'Adds it to Want to Read on Hardcover; it then syncs to your services',onclick:e=>act('/api/series/want',{book_id:x.book_id},e).then(()=>note(msg,`“${x.title}” is on your Hardcover Want to Read now.`,'good'))},'Want to read'),
+     h('button',{class:'btn small',title:'Stop suggesting books from this series',onclick:e=>act('/api/series/hide',{series_id:x.series_id},e)},'Hide series')))};
   const draw=()=>{const nx=r.next,shown=all?nx:nx.slice(0,6);
    fill(ui.series,h('h3',{class:'sect'},'Next in your series',h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:4px;order:1'},String(nx.length))),msg,
     nx.length?h('div',{class:'shelf'},shown.map(card)):h('p',{class:'small mut'},'Nothing to suggest: every series you’ve finished a book of is up to date on your shelves.'),
@@ -433,7 +450,8 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,h('p',{class:
      h('a',{href:'#',onclick:e=>{e.preventDefault();series(true,all)}},'Check again'),
      r.hidden?h('a',{href:'#',onclick:e=>{e.preventDefault();act('/api/series/unhide-all',{},e)}},`Show the ${r.hidden} hidden series again`):null,
      h('span',{class:'mut'},'From your shelves and Hardcover’s series lists.')),
-    r.coming.length?h('div',{class:'small',style:'margin-top:8px'},h('b',{},'Coming: '),r.coming.map((x,i)=>h('span',{},i?' · ':'',hcLink(x,{},x.title),` (${x.series} #${x.position}, ${when(x)})`))):null)};
+    r.coming.length?[h('h3',{class:'sect'},'Release calendar',h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:4px;order:1'},String(r.coming.length))),
+     h('div',{class:'relcal'},r.coming.map(release))]:null)};
   draw()}
  dash.refresh=refresh;
  loop(async()=>{try{return await refresh()}catch(e){if(!ui)fill(m,h('div',{class:'msg bad'},e.message));else note(ui.res,e.message,'bad');return 8000}},tok)}
@@ -1112,6 +1130,16 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
 function coversOn(){try{return localStorage.getItem('heliograph-covers')!=='off'}catch(e){return true}}
 function setCovers(on){try{on?localStorage.removeItem('heliograph-covers'):localStorage.setItem('heliograph-covers','off')}catch(e){}document.documentElement.classList.toggle('nocovers',!on)}
 document.documentElement.classList.toggle('nocovers',!coversOn());
+/* What a release-calendar page says: {top, big, foot, until, full, soon}. Hardcover writes a date it only knows roughly as
+   the 1st (of January, for a year), so a 1st more than six months off shows as its month, and 1 January as its year. */
+function releaseWhen(x,now=new Date()){
+ if(!x.release_date)return x.release_year?{top:'Year',big:String(x.release_year),foot:'',until:'Month not announced',full:String(x.release_year)}:{top:'Date',big:'?',foot:'',until:'No date yet',full:'No date yet'};
+ const d=new Date(x.release_date.slice(0,10)+'T12:00'),t=new Date(now);t.setHours(12,0,0,0);
+ const days=Math.round((d-t)/864e5),mon=d.toLocaleDateString([],{month:'short'}),yr=String(d.getFullYear()),rough=d.getDate()===1&&days>183;
+ const months=(d.getFullYear()-t.getFullYear())*12+d.getMonth()-t.getMonth(),years=Math.round(months/12);
+ const until=days<=0?'Out now':days===1?'Tomorrow':days<=45?`In ${days} days`:months<18?`In ${months} month${months===1?'':'s'}`:`In about ${years} years`;
+ if(rough&&d.getMonth()===0)return{top:'Year',big:yr,foot:'',until,full:yr};
+ return{top:mon,big:rough?yr:String(d.getDate()),foot:rough?'':yr,until,soon:days<=45,full:d.toLocaleDateString([],rough?{year:'numeric',month:'long'}:{year:'numeric',month:'long',day:'numeric'})}}
 /* A suggested book ({book_id, slug, title, cover}): its cover and title open it on Hardcover. */
 function hcLink(x,attrs,...kids){return h('a',{href:`https://hardcover.app/books/${encodeURIComponent(x.slug||x.book_id)}`,target:'_blank',rel:'noopener noreferrer',title:`Open “${x.title}” on Hardcover`,...attrs},...kids)}
 function hcCover(x){return hcLink(x,{class:'hc'},coverEl(coversOn()?x.cover:null,x.title,'rcover'),h('b',{},x.title))}
