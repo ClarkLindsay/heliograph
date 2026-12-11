@@ -22,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
-from . import emailhtml, push
+from . import backup, emailhtml, push
 
 STATE_KEY = "alerts"
 ADDRESS_KEY = "app_url"                       # where you last opened Heliograph (web.py keeps it)
@@ -163,6 +163,11 @@ def problems(engine):
         out["cycle"] = ("Syncing has stopped",
                         f"The last sync failed: {result[6:].strip()[:300]}\nNothing goes to your services until this "
                         "is fixed. Check the Hardcover token in Settings, and that Hardcover is up.")
+    late = backup.late(engine)
+    if late:
+        out["backup"] = ("Your Hardcover library isn't being backed up",
+                         f"The daily backup has failed for a few days: {late}\nThe last good copy is kept. "
+                         "Tools → Backup has more.")
     auth = auth_failures(engine.state)
     active = [p for p in engine.providers if p.enabled]
     for p in active:

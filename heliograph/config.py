@@ -15,7 +15,11 @@ LOG_PATH = APP_DIR / "heliograph.log"
 HEARTBEAT_PATH = APP_DIR / "heartbeat"
 
 DEFAULTS = {
-    "hardcover": {"token": "", "home_url": ""},       # source of truth (api token from hardcover.app/account/api)
+    "hardcover": {                   # source of truth: sign in (hardcover_login.py), or a token you paste
+        "token": "", "access_token": "", "refresh_token": "", "access_until": 0,
+        "client_id": "",             # your own app on Hardcover, instead of Heliograph's (forks)
+        "home_url": "",
+    },
     "goodreads": {
         "enabled": False,
         "cookie": "",                 # full Cookie header; blank = pulled from the refresher
@@ -90,6 +94,10 @@ DEFAULTS = {
         "sync_reviews": False,               # send your Hardcover reviews to the services
         "sync_owned": True,                  # books on your Hardcover Owned list are marked owned on the services
         "sync_favorites": True,              # books on your Hardcover Favorites list go to each service's favorites
+        "lists": "",                         # your other Hardcover lists to send on (slugs, comma-separated): a shelf
+                                             # on Goodreads, a tag on StoryGraph
+        "sync_notes": False,                 # public notes and quotes on Hardcover -> StoryGraph's journal (notes.py)
+        "backup": True,                      # a daily copy of your Hardcover library (backup.py)
         "overwrite_reviews": False,          # ...even over a review you wrote there yourself
         "initial_sync": "baseline",          # baseline = record library, push only later changes | import_all
         "verbose_logging": False,
@@ -99,7 +107,8 @@ DEFAULTS = {
 ENV_PREFIX = "HELIOGRAPH__"
 # Values that are encrypted at rest in config.json when a key is configured (and accepted as "enc:v1:..." anywhere).
 SECRET_FIELDS = {
-    ("hardcover", "token"), ("goodreads", "cookie"), ("goodreads", "cookie_refresh_token"),
+    ("hardcover", "token"), ("hardcover", "access_token"), ("hardcover", "refresh_token"),
+    ("goodreads", "cookie"), ("goodreads", "cookie_refresh_token"),
     ("storygraph", "session_cookie"), ("storygraph", "remember_user_token"),
     ("fable", "password"), ("fable", "id_token"), ("fable", "refresh_token"),
     ("pagebound", "password"), ("pagebound", "id_token"), ("pagebound", "refresh_token"), ("pagebound", "api_token"),

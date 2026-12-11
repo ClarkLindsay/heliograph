@@ -8,9 +8,28 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Series and author on a book's page.** Above **Similar books**, each book now shows its series in order, with what
   you've read and **Want to read** on the ones you don't have, and its author: photo, short biography and how many of
   their books are on your shelves. The series and the author's name open on Hardcover.
+- **Daily backups of your Hardcover library.** Every book with all its reads, ratings, reviews, lists and notes is saved
+  once a day: the last 14 days, and one a month for a year. **Tools → Backup** downloads any of them, complete (JSON) or
+  in Goodreads' layout (CSV), which most book apps can import. You're told if backups stop working.
+- **When you'll finish.** Books you're reading show "done around Thursday", from your pace over the last two weeks. It
+  appears after a few days of reading, and stays away when the guess would be a poor one.
+- **Library checkup.** **Tools → Hardcover cleanup** lists likely mistakes in your library: a finish date before the
+  start, the same read or book twice, reads that overlap, and books marked Read without a finish date. Each opens on
+  Hardcover, or can be marked as fine.
+- **Re-reads on a book's page.** A book you've finished more than once says so ("Read twice · 2021 and 2026"), with the
+  dates of each read.
+- **Your other Hardcover lists.** Tick a list under **Settings → Sync** and it becomes a shelf on Goodreads and a tag on
+  StoryGraph, and follows your changes.
+- **Notes and quotes.** Public ones you write on Hardcover can go to your StoryGraph journal. Off by default
+  (**Settings → Sync**), and only what you write after turning it on.
+- **Pull down to refresh** on Home and Books in the installed app.
 - **A Pride app icon.** Settings → Appearance → App icon has **Pride**: Heliograph's icon with a rainbow beam.
 
 ### Changed
+- **Smoother screens.** A page shows its outline while it loads, and tabs fade in. Both respect your device's reduced
+  motion setting.
+- **Easier to make a Hardcover API key.** The link in Settings opens Hardcover with the permissions Heliograph needs
+  already ticked.
 - **Suggested books link to Hardcover.** In **Similar books** and **Next in your series**, a book's cover and title now
   open it on Hardcover, so you can read about it before adding it.
 - **A release calendar for your series.** The books still to come under **Next in your series** were one line of text.
@@ -18,6 +37,13 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   Hardcover has only a month or a year, that's what it shows. It folds away, and starts folded on a phone.
 - **Clearer message when a browser can't turn on notifications.** Brave has them off until you allow its push service,
   and Heliograph now says which setting to change instead of "Registration failed - push service error".
+
+### Fixed
+- **A corrected finish date no longer adds a second read.** Changing the date of a read you'd already synced left both
+  dates on Goodreads and LibraryThing. The read that was sent is now the one that's changed.
+- **A second read no longer replaces the first one's dates.** On StoryGraph and Pagebound, adding another finished read
+  on Hardcover could overwrite the dates of the read already there. It's now left alone, and the book's history says
+  that the new dates weren't sent.
 
 ## 0.11.0 (2026-12-10)
 

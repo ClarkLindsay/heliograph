@@ -2,6 +2,7 @@
 import html as htmllib
 import re
 from datetime import datetime
+from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 import requests
@@ -294,6 +295,95 @@ class StoryGraph(Provider):
             raise ProviderError(f"StoryGraph favorites -> HTTP {r.status_code}")
         if (rm in self._req("GET", f"/books/{remote_id}").text) != bool(on):
             raise ProviderError("StoryGraph didn't keep the change to favorites")
+        return True
+
+    supports_lists = True
+
+    def _json(self, path, **params):
+        r = self._req("GET", path, params=params or None, headers={
+            "Accept": "application/json", "X-Requested-With": "XMLHttpRequest"})
+        if r.status_code == 204:                                         # its way of saying there are none
+            return []
+        if r.status_code != 200 or r.sign_in_redirect:
+            raise ProviderError(f"StoryGraph {path} -> HTTP {r.status_code}")
+        try:
+            d = r.json()
+        except ValueError:
+            d = None
+        if not isinstance(d, list):
+            raise ProviderError(f"StoryGraph {path} didn't answer with a list")
+        return d
+
+    def _tags(self, remote_id):
+        """({lowercase name: id} of all your tags, [ids on this book]), as StoryGraph's own tag editor loads them."""
+        names = {str(x[0]).strip().lower(): str(x[1]) for x in self._json("/user_tag_options")
+                 if isinstance(x, list) and len(x) == 2}
+        return names, [str(x) for x in self._json("/book_user_tags", book_id=remote_id)]
+
+    def set_on_list(self, remote_id, book, on, name):
+        """Your Hardcover list as a tag. The form replaces all of a book's tags, so the others are sent back with it."""
+        names, have = self._tags(remote_id)
+        tag = names.get(name.strip().lower())
+        if (tag in have) == bool(on):
+            return False
+        if not set(have) <= set(names.values()):
+            raise ProviderError("StoryGraph: couldn't read all of this book's tags, so they were left alone")
+        csrf = self._page(remote_id)["csrf"]
+        tags = have + [tag or name.strip()] if on else [t for t in have if t != tag]      # a new tag goes by its name
+        r = self._req("POST", "/update-book-user-tags", headers=self._xhr(remote_id, csrf), data=[
+            ("authenticity_token", csrf), ("book_id", remote_id), *[("user_tags[]", t) for t in tags or [""]]])
+        if r.sign_in_redirect or not (200 <= r.status_code < 300 or r.status_code == 302):
+            raise ProviderError(f"StoryGraph tags -> HTTP {r.status_code}")
+        names, now = self._tags(remote_id)
+        tag = names.get(name.strip().lower())
+        if (tag in now) != bool(on) or not set(have) - {tag} <= set(now):
+            raise ProviderError("StoryGraph didn't keep the change to this book's tags")
+        return True
+
+    supports_notes = True
+
+    def _noted(self, remote_id, text):
+        """Is this text in the book's journal? (Its first pages: the newest entries.)"""
+        want = " ".join(text.split())[:120]
+        for page in (1, 2):
+            r = self._req("GET", "/journal", params={"book_id": remote_id, "page": str(page)})
+            if r.status_code != 200 or r.sign_in_redirect:
+                raise ProviderError(f"StoryGraph journal -> HTTP {r.status_code}")
+            if want in " ".join(BeautifulSoup(r.text, "html.parser").get_text(" ").split()):
+                return True
+            if f"page={page + 1}" not in r.text:
+                break
+        return False
+
+    def add_note(self, remote_id, text, quote, day, book):
+        """A journal entry with your note, through StoryGraph's "add a note" form (the request is ShelfSync's). Your
+        progress is sent back as the form has it, so it doesn't change."""
+        if book and book.status != "reading":             # on a finished book, a progress update might open it again
+            raise ProviderError("only a book you're reading can get a note")
+        if self._noted(remote_id, text):
+            return False
+        r = self._req("GET", "/progress-update", params={"book_id": remote_id})
+        form = BeautifulSoup(r.text, "html.parser").find("form", action="/update-progress-with-note")
+        if r.status_code != 200 or r.sign_in_redirect or not form:
+            raise ProviderError("StoryGraph has no note form for this book (it takes notes on books you're reading)")
+        data = {}
+        for el in form.find_all(["input", "select"]):
+            if el.get("name"):
+                opts = el.find_all("option") if el.name == "select" else []
+                picked = next((o for o in opts if o.has_attr("selected")), opts[0] if opts else None)
+                data[el["name"]] = (picked.get("value") or "") if picked else el.get("value") or ""
+        if not {"note", "book_id", "progress_number", "authenticity_token"} <= set(data):
+            raise ProviderError("StoryGraph's note form has changed")
+        y, m, d = (str(int(x)) for x in day.split("-"))
+        body = "<br>".join(escape(line) for line in text.splitlines())
+        data.update({"progress_update_date[year]": y, "progress_update_date[month]": m, "progress_update_date[day]": d,
+                     "note": f"<blockquote>{body}</blockquote>" if quote else f"<div>{body}</div>"})
+        r = self._req("POST", "/update-progress-with-note", data=data,
+                      headers=self._xhr(remote_id, data["authenticity_token"]))
+        if r.sign_in_redirect or not (200 <= r.status_code < 300 or r.status_code in (302, 303)):
+            raise ProviderError(f"StoryGraph note -> HTTP {r.status_code}")
+        if not self._noted(remote_id, text):
+            raise ProviderError("StoryGraph didn't keep the note")
         return True
 
     supports_owned = True

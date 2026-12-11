@@ -44,7 +44,7 @@ class State:
                 self.db.execute(f"alter table links add column {name} {ddl}")
         have = {r[1] for r in self.db.execute("pragma table_info(books)")}
         for name, ddl in (("audio", "integer default 0"), ("seconds", "integer"), ("total_seconds", "integer"),
-                          ("cover", "text")):
+                          ("cover", "text"), ("reads", "text")):
             if name not in have:
                 self.db.execute(f"alter table books add column {name} {ddl}")
         self.db.commit()
@@ -58,6 +58,11 @@ class State:
     def set(self, k, v):
         with self.lock:
             self.db.execute("insert or replace into kv values(?,?)", (k, v))
+            self.db.commit()
+
+    def forget(self, k):
+        with self.lock:
+            self.db.execute("delete from kv where k=?", (k,))
             self.db.commit()
 
     # ---- links
@@ -105,7 +110,14 @@ class State:
                             f"values({','.join('?' * len(self.BOOK_COLS))})", (
                 b.ub_id, b.title, json.dumps(b.authors), b.status, b.pages, b.total_pages, b.rating,
                 b.isbn13, b.isbn10, b.book_id, b.edition_id, b.finished_on, now, int(bool(b.audio)),
-                b.seconds, b.total_seconds, b.cover))
+                b.seconds, b.total_seconds, b.cover, json.dumps(b.reads)))
+            self.db.commit()
+
+    def set_reads(self, books):
+        """Your finished reads of each book, as Hardcover has them now (read dates can change on their own)."""
+        with self.lock:
+            self.db.executemany("update books set reads=? where ub_id=?",
+                                [(json.dumps(b.reads), b.ub_id) for b in books])
             self.db.commit()
 
     def set_covers(self, covers):
@@ -116,14 +128,15 @@ class State:
 
     BOOK_COLS = ("ub_id", "title", "authors", "status", "pages", "total_pages", "rating", "isbn13", "isbn10",
                  "book_id", "edition_id", "finished_on", "seen_at", "audio",
-                 "seconds", "total_seconds", "cover")
+                 "seconds", "total_seconds", "cover", "reads")
     _SELECT_BOOKS = f"select {','.join(BOOK_COLS)} from books"
 
     @staticmethod
     def _book(r):
         return Book(ub_id=r[0], title=r[1] or "", authors=json.loads(r[2] or "[]"), status=r[3], pages=r[4],
                     total_pages=r[5], rating=r[6], isbn13=r[7], isbn10=r[8], book_id=r[9], edition_id=r[10],
-                    finished_on=r[11], audio=bool(r[13]), seconds=r[14], total_seconds=r[15], cover=r[16])
+                    finished_on=r[11], audio=bool(r[13]), seconds=r[14], total_seconds=r[15], cover=r[16],
+                    reads=json.loads(r[17] or "[]"))
 
     def get_book(self, ub_id):
         with self.lock:

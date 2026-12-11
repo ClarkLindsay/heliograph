@@ -57,7 +57,7 @@ def make(tmp, initial="baseline", dry=False):
     cfg["goodreads"]["enabled"] = True
     cfg["common"]["initial_sync"] = initial
     cfg["common"]["min_update_interval_seconds"] = 0
-    cfg["common"]["read_wait_minutes"] = 0
+    cfg["common"].update(read_wait_minutes=0, backup=False)
     hc, log = FakeHC(), logging.getLogger("t")
     p = Fake(cfg, log)
     return hc, p, Engine(cfg, [p], State(os.path.join(tmp, "s.db")), log, hardcover=hc, dry_run=dry)

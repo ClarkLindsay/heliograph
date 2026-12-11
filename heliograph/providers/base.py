@@ -191,6 +191,17 @@ class Provider:
         Verifies."""
         raise NotImplementedError
 
+    supports_lists = False                                               # a shelf or tag per Hardcover list you pick
+    def set_on_list(self, remote_id, book, on, name):
+        """Put the book on the shelf (or give it the tag) for your Hardcover list `name`; on=False: take it off.
+        -> True if it changed. Verifies. Anything else on the book stays."""
+        raise NotImplementedError
+
+    supports_notes = False                                               # notes kept with the book, with a date
+    def add_note(self, remote_id, text, quote, day, book):
+        """Add one of your notes (or a quote) to the book. -> False if it was there already. Verifies."""
+        raise NotImplementedError
+
     def finalize(self, cand):
         """Hook after a candidate is chosen (e.g. StoryGraph edition resolution). -> Match | None"""
         return Match(cand["id"], cand.get("pages"))

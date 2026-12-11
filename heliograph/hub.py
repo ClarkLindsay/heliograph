@@ -14,6 +14,7 @@ import threading
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from . import hardcover_login
 from .accounts import Accounts, AccountError, clean_name
 from .config import APP_DIR, Config, HEARTBEAT_PATH
 from .crypto import verify_password
@@ -122,7 +123,7 @@ class Hub:
         return rt
 
     def _loop(self, rt):
-        if rt.state.book_count() == 0 and rt.config["hardcover"]["token"]:
+        if rt.state.book_count() == 0 and hardcover_login.connected(rt.config):
             try:
                 rt.log.info("Loaded %d books from Hardcover for the web UI", rt.engine.refresh_library())
             except Exception as e:

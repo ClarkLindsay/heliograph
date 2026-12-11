@@ -1,5 +1,6 @@
-"""Hardcover GraphQL client (official API). Hardcover is the source of truth: syncing only reads it. The only writes
-are set_edition() and set_read_dates(), used by the web UI's Tools → Hardcover cleanup when you press Apply.
+"""Hardcover GraphQL client (official API). Hardcover is the source of truth: syncing only reads it. It writes only
+when you press a button for it (Want to read, Tools → Hardcover cleanup) or turn on a BookOrbit option that says so
+(owned books, reviews): add_want_to_read, add_owned, set_review, set_edition and set_read_dates.
 Field names follow the ones ShelfSync's own Hardcover provider queries."""
 import json
 import time
@@ -131,16 +132,23 @@ def image_url(img):
 
 
 class HardcoverClient:
-    def __init__(self, token: str):
-        token = (token or "").strip()
-        if token.lower().startswith("bearer "):   # the account page shows it with the prefix
-            token = token[7:].strip()
+    def __init__(self, token: str, session=None):
+        """session: hardcover_login.Session, which keeps the token fresh when you signed in instead of pasting one."""
+        self.session = session
+        if session:
+            token = session.token()
+        token = self._bare(token)
         if not token:
-            raise HardcoverError("No Hardcover API token configured")
+            raise HardcoverError("Hardcover isn't connected yet (Settings → Hardcover)")
         self.token = token
         self._uid = None
         self.username = None
         self._ed_cache = {}
+
+    @staticmethod
+    def _bare(token):
+        token = (token or "").strip()
+        return token[7:].strip() if token.lower().startswith("bearer ") else token      # the account page shows it so
 
     def add_want_to_read(self, book_id):
         """Put a book on your Want to Read shelf (a new user_book). Only when you press the button for it."""
@@ -151,7 +159,10 @@ class HardcoverClient:
         return res["id"]
 
     def _q(self, query, variables=None):
+        renewed = False
         for attempt in range(4):
+            if self.session and not renewed:
+                self.token = self._bare(self.session.token())
             r = requests.post(API, json={"query": query, "variables": variables or {}}, timeout=30, headers={
                 "authorization": f"Bearer {self.token}", "content-type": "application/json",
                 "user-agent": "HardcoverSync/0.3"})
@@ -164,6 +175,11 @@ class HardcoverClient:
                     raise HardcoverDailyLimit(wait, r.headers.get("X-Ratelimit-Daily-Limit"))
                 time.sleep(10 * (attempt + 1))
                 continue
+            if r.status_code == 401 and self.session and not renewed:      # ended early: renew it once, then ask again
+                renewed, fresh = True, self._bare(self.session.token(rejected=self.token))
+                if fresh != self.token:
+                    self.token = fresh
+                    continue
             if r.status_code == 401:
                 raise HardcoverError("Hardcover rejected the token (expired or wrong)")
             if r.status_code == 403:
@@ -209,6 +225,13 @@ class HardcoverClient:
         if not lst:
             return None, {}
         return lst["id"], {lb["book_id"]: lb["id"] for lb in lst.get("list_books") or []}
+
+    def lists_with_books(self):
+        """Every list of yours: [{"slug", "name", "books": {book ids}}]."""
+        d = self._q("query { me { lists(order_by: {name: asc}) { slug name list_books { book_id } } } }")
+        me = (d.get("me") or [{}])[0] if isinstance(d.get("me"), list) else d.get("me") or {}
+        return [{"slug": x["slug"], "name": x["name"], "books": {lb["book_id"] for lb in x.get("list_books") or []}}
+                for x in me.get("lists") or []]
 
     def owned_list(self):
         """(the Owned list's id, {book id: list_book id}); (None, {}) if your account has no Owned list."""

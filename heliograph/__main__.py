@@ -34,11 +34,12 @@ def healthcheck():
 
 def check(cfg, log):
     from .hardcover import HardcoverClient
+    from .hardcover_login import Session
     ok = True
     log.info("Secrets: %s", cfg.crypto.describe())
     try:
-        HardcoverClient(cfg["hardcover"]["token"]).user_id
-        log.info("Hardcover token OK")
+        HardcoverClient("", Session(cfg, log, early=False)).user_id      # renewing is the running server's job
+        log.info("Hardcover OK")
     except Exception as e:
         log.error("Hardcover: %s", e)
         ok = False
@@ -55,7 +56,8 @@ def check(cfg, log):
 def inspect(cfg, log):
     """Print what Hardcover actually holds for your Currently Reading books (to debug 'nothing gets pushed')."""
     from .hardcover import HardcoverClient
-    hc = HardcoverClient(cfg["hardcover"]["token"])
+    from .hardcover_login import Session
+    hc = HardcoverClient("", Session(cfg, log, early=False))
     base = """query($uid: Int!) { user_books(where: {user_id: {_eq: $uid}, status_id: {_eq: 2}}) {
       id edition_id updated_at book { title pages } user_book_reads(order_by: {id: desc}, limit: 3) { %s } } }"""
     try:

@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import requests
 from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
-from . import alerts, dates, digest, smartmatch
+from . import alerts, backup, dates, digest, hardcover_login, notes, smartmatch
 from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
@@ -83,7 +83,8 @@ class Engine(BookOrbitJobs):
 
     def hc(self):
         if self._hc is None:
-            self._hc = HardcoverClient(self.config["hardcover"]["token"])
+            # a dry run may be a copy of the settings: renewing there would end the sign-in of the real one
+            self._hc = HardcoverClient("", hardcover_login.Session(self.config, self.log, early=not self.dry))
         return self._hc
 
     def reset_hardcover(self):
@@ -152,6 +153,12 @@ class Engine(BookOrbitJobs):
                 self.sync_owned()
             except Exception as e:
                 self.log.warning("Couldn't check your Hardcover Owned and Favorites lists: %s", e)
+            for what, job in (("send your notes and quotes", notes.sync), ("back up your library", backup.maybe_run)):
+                try:
+                    if not self.dry:
+                        job(self)
+                except Exception as e:
+                    self.log.warning("Couldn't %s: %s", what, e)
             try:
                 self.bookorbit_owned_auto()
             except Exception as e:
@@ -180,8 +187,10 @@ class Engine(BookOrbitJobs):
         last = float(self.state.get("dates_checked") or 0)
         if time.time() - last < DATES_CHECK:
             return []
-        out = []
-        for b in hc.fetch_library():
+        out, library = [], hc.fetch_library()
+        if not self.dry:
+            self.state.set_reads(library)
+        for b in library:
             sig = self.dates_sig(b)
             if not sig or b.ub_id in seen:
                 continue
@@ -881,6 +890,35 @@ class Engine(BookOrbitJobs):
         self.state.set("series_hidden", "[]")
         return self.series_next()
 
+    # ---- when you'll finish what you're reading, and likely mistakes in your library
+    PACE_TTL = 1800
+
+    def reading_pace(self):
+        """{user_book id: {"days", "by"}} (pace.py), kept half an hour or until your progress changes."""
+        from . import pace
+        reading = self.state.books(status="reading")
+        sig = (date.today(), tuple(sorted((b.ub_id, b.position) for b in reading)))
+        at, was, out = getattr(self, "_pace", (0, None, {}))
+        if was != sig or time.time() - at > self.PACE_TTL:
+            out = pace.for_books(self.hc(), reading)
+            self._pace = (time.time(), sig, out)
+        return out
+
+    def _checkup_hidden(self):
+        return set(json.loads(self.state.get("checkup_hidden") or "[]"))
+
+    def library_checkup(self):
+        from . import checkup
+        books = backup._pages(self.hc(), backup.BOOKS, "user_books", 100)
+        hidden = self._checkup_hidden()
+        return {"books": len(books), "found": checkup.find(books, hidden), "hidden": len(hidden), "at": time.time()}
+
+    def checkup_hide(self, key):
+        """This one's fine: don't list it again. key None: list them all again."""
+        hidden = sorted(self._checkup_hidden() | {str(key)[:300]})[-2000:] if key else []
+        self.state.set("checkup_hidden", json.dumps(hidden))
+        return {"hidden": len(hidden)}
+
     # ---- reading statistics for any range (the idea is HardcoverSync.koplugin's: see stats.py)
     def reading_stats(self, name="year", start=None, end=None):
         """Statistics for a named range (stats.RANGES) or your own start and end dates (YYYY-MM-DD)."""
@@ -1121,7 +1159,7 @@ class Engine(BookOrbitJobs):
         """Look up the covers these books don't have yet (one Hardcover request) and remember them. Books
         refreshed from Hardcover since 0.7 already carry theirs, so this is for the ones stored before."""
         missing = [b for b in books if b.cover is None or (b.cover and not web_image(b.cover))]   # a stored TIFF: again
-        if not missing or not (self.config["hardcover"].get("token") or "").strip():
+        if not missing or not hardcover_login.connected(self.config):
             return
         try:
             found = self.hc().covers(missing)
@@ -1145,7 +1183,7 @@ class Engine(BookOrbitJobs):
         return self.list_providers("owned")
 
     def list_providers(self, kind):
-        flag = self.LISTS[kind][2]
+        flag = self.LISTS[kind][2] if kind in self.LISTS else f"supports_{kind}"
         return [p for p in self.providers if p.enabled and getattr(p, flag, False)]
 
     def sync_owned(self):
@@ -1170,13 +1208,49 @@ class Engine(BookOrbitJobs):
             except ValueError:
                 prev = None
             work.append((kind, set(have), prev, provs))
+        picked = self.picked_lists()
+        provs = self.list_providers("lists")
+        if picked and provs:
+            for lst in self.hc().lists_with_books():
+                if lst["slug"] not in picked:
+                    continue
+                try:
+                    prev = json.loads(self.state.get(f"hc_list:{lst['slug']}") or "null")
+                except ValueError:
+                    prev = None
+                work.append((f"list:{lst['slug']}", lst["books"], prev, provs, lst["name"]))
         if work:
             self._owned_thread = threading.Thread(target=lambda: [self._sync_list(*w) for w in work], daemon=True,
                                                   name="lists-sync")
             self._owned_thread.start()
 
-    def _sync_list(self, kind, on_list, prev, provs):
-        slug, _setting, _flag, method, prefix, (did, undid, name) = self.LISTS[kind]
+    def picked_lists(self):
+        """The slugs of the other Hardcover lists you picked to send on (Settings → Sync)."""
+        return {s.strip() for s in (self.common.get("lists") or "").split(",") if s.strip()}
+
+    def other_lists(self):
+        """Your Hardcover lists apart from Owned and Favorites, for picking them in Settings."""
+        own, picked = {"owned", "favorites"}, self.picked_lists()
+        return {"lists": [{"slug": x["slug"], "name": x["name"], "books": len(x["books"]), "on": x["slug"] in picked}
+                          for x in self.hc().lists_with_books() if x["slug"] not in own],
+                "services": [p.label for p in self.list_providers("lists")]}
+
+    def pick_lists(self, slugs):
+        known = {x["slug"] for x in self.other_lists()["lists"]}
+        self.common["lists"] = ",".join(s for s in dict.fromkeys(slugs) if s in known)
+        self.config.save()
+        return self.other_lists()
+
+    def _sync_list(self, kind, on_list, prev, provs, list_name=None):
+        if list_name:
+            slug = prefix = kind
+            did, undid, name = f"put on '{list_name}'", f"taken off '{list_name}'", list_name
+            def mark(p, rid, b, want):
+                return p.set_on_list(rid, b, want, list_name)
+        else:
+            slug, _setting, _flag, method, prefix, (did, undid, name) = self.LISTS[kind]
+            def mark(p, rid, b, want):
+                return getattr(p, method)(rid, b, want)
         books = {b.book_id: b for b in self.state.books() if b.book_id}
         done, ours = self._owned_done(f"{prefix}_marked"), self._owned_done(f"{prefix}_ours")
         try:
@@ -1212,7 +1286,7 @@ class Engine(BookOrbitJobs):
                     continue
                 try:
                     with self.busy(p.key, timeout=120, why=f"syncing your {name} list"):
-                        changed = getattr(p, method)(link["remote_id"], b, want)
+                        changed = mark(p, link["remote_id"], b, want)
                     if want:
                         done.add(key)
                         if changed:

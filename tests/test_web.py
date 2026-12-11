@@ -883,6 +883,57 @@ def test_bookorbit_cover_shapes_route():
             srv.stop()
 
 
+def test_new_library_tools_routes():
+    """Backup and download, checkup, lists, pace, re-reads, and signing in to Hardcover."""
+    from datetime import date
+    from heliograph import hardcover_login
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        hc.user_id, hc.username = 7, "reader"
+        ub = {"id": 2, "book_id": 20, "status_id": 3, "book": {"title": "Emma", "slug": "emma", "contributions": []},
+              "user_book_reads": []}
+        def q(query, v=None):
+            if "user_books(" in query:
+                return {"user_books": [ub] if v["after"] < 2 else []}
+            return {"me": [{"lists": []}]} if "lists(" in query else {"reading_journals": []}
+        hc._q = q
+        hc.lists_with_books = lambda: [{"slug": "space", "name": "Space", "books": {20}}]
+        p.supports_lists = True
+        eng.refresh_library()
+        assert call(srv, "GET", "/api/backup")[1]["last"] is None
+        assert call(srv, "GET", "/api/backup/download")[0] == 404
+        code, r = call(srv, "POST", "/api/backup", {})
+        assert code == 200 and r["last"]["books"] == 1 and r["days"] == [date.today().isoformat()], r
+        assert call(srv, "GET", "/api/backup/download")[1]["books"][0]["book"]["title"] == "Emma"
+        code, head = call(srv, "GET", "/api/backup/download?fmt=csv", raw_resp=True)
+        assert code == 200 and "attachment" in head["Content-Disposition"]
+        assert head["Content-Type"].startswith("text/csv")
+        assert call(srv, "GET", "/api/backup/download?day=../../x")[0] == 404
+        assert call(srv, "GET", "/api/backup/download", cookie="")[0] == 401
+        found = call(srv, "GET", "/api/checkup")[1]["found"]
+        assert found[0]["kind"] == "nodate"
+        call(srv, "POST", "/api/checkup/hide", {"key": found[0]["key"]})
+        assert call(srv, "GET", "/api/checkup")[1]["found"] == []
+        assert call(srv, "GET", "/api/lists")[1]["lists"][0]["on"] is False
+        assert call(srv, "POST", "/api/lists", {"lists": ["space", "nope"]})[1]["lists"][0]["on"] is True
+        assert cfg["common"]["lists"] == "space" and call(srv, "POST", "/api/lists", {"lists": "space"})[0] == 400
+        assert call(srv, "GET", "/api/pace")[1] == {"pace": {}}
+        eng.state.set_reads([Book(2, "Emma", reads=[{"id": 1, "started": None, "finished": "2021-02-03"}])])
+        assert call(srv, "GET", "/api/book/2")[1]["reads"] == [{"started": None, "finished": "2021-02-03"}]
+        # signing in: not offered without an app id; tokens never reach the page
+        with mock.patch.object(hardcover_login, "CLIENT_ID", ""):
+            assert call(srv, "GET", "/api/hardcover/sign-in")[1]["can"] is False
+            assert call(srv, "POST", "/api/hardcover/sign-in/start", {})[0] >= 400
+        cfg["hardcover"].update(client_id="app", access_token="hc_at_x", refresh_token="hc_rt_x")
+        code, r = call(srv, "GET", "/api/hardcover/sign-in")
+        assert r["can"] and r["signed_in"] and "hc_rt_x" not in json.dumps(r) and "hc_at_x" not in json.dumps(r)
+        assert "hc_rt_x" not in json.dumps(call(srv, "GET", "/api/settings")[1])
+        with mock.patch.object(hardcover_login, "_post", lambda *a: (200, {})):
+            assert call(srv, "POST", "/api/hardcover/sign-in/sign-out", {})[1]["signed_in"] is False
+        assert not cfg["hardcover"]["refresh_token"]
+        srv.stop()
+
+
 def test_page_scripts_parse():
     """A syntax error anywhere in a page's inline script stops all of it: the sign-in form then just reloads."""
     import re
@@ -1223,7 +1274,8 @@ if __name__ == "__main__":
               test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded,
               test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices,
               test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions,
-              test_bookorbit_cover_shapes_route, test_page_scripts_parse):
+              test_bookorbit_cover_shapes_route, test_page_scripts_parse,
+              test_new_library_tools_routes):
         try:
             t()
         except Exception:

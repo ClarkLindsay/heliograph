@@ -358,6 +358,9 @@ def parse_read_list(html):
     return out
 
 
+EXCLUSIVE = set(SHELF.values()) | {"to-read", "currently-reading", "read", "did-not-finish", "dnf", "paused", "all"}
+
+
 def date_parts(v):
     if not isinstance(v, dict):
         return None
@@ -1063,7 +1066,19 @@ class Goodreads(Provider):
         return False
 
     def set_favorite(self, remote_id, book, on=True):
-        shelf = self._favorites_shelf()
+        return self._set_shelf(self._favorites_shelf(), remote_id, on)
+
+    supports_lists = True
+
+    def set_on_list(self, remote_id, book, on, name):
+        shelf = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")[:35]
+        if not shelf:
+            raise ProviderError(f"Goodreads can't have a shelf called '{name}'")
+        if shelf in EXCLUSIVE:                         # these say where a book is in your reading, not a list
+            shelf += "-list"
+        return self._set_shelf(shelf, remote_id, on)
+
+    def _set_shelf(self, shelf, remote_id, on):
         if self._on_shelf(shelf, remote_id) == bool(on):
             return False
         self._post(BASE + "/shelf/add_to_shelf", {"book_id": remote_id, "name": shelf, "a": "" if on else "remove"}, {

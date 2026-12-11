@@ -9,7 +9,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, digest, emailhtml, push
+from . import alerts, backup, digest, emailhtml, hardcover_login, push
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -150,7 +150,8 @@ PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png
 ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
               "jpeg": "image/jpeg", "gif": "image/gif"}
 # what an app token can't reach: your account itself (password, picture, users, invites, notifications, the tokens)
-APP_REFUSED = ("/api/account/", "/api/admin/", "/api/apps", "/api/push")
+APP_REFUSED = ("/api/account/", "/api/admin/", "/api/apps", "/api/push", "/api/hardcover/sign-in",
+               "/api/backup/download")
 HEADER = "X-Requested-With"
 HEADER_VALUE = "heliograph-ui"
 STATUS_ORDER = {"reading": 0, "paused": 1, "want": 2, "read": 3, "dnf": 4}
@@ -229,6 +230,9 @@ SPEC = {
          "Sync favorites: books on your Hardcover Favorites list go to StoryGraph's favorites, your Fable Favorites "
          "list, and a favorites shelf on Goodreads and Pagebound "
          "(taking one off takes it off where Heliograph added it)", "bool"),
+        ("sync_notes",
+         "Sync notes and quotes: the public ones you write on Hardcover from now on go to your StoryGraph journal",
+         "bool"),
         ("overwrite_reviews",
          "…even replacing a different review you wrote on a service yourself (off: that one is left alone)", "bool"),
         ("remove_from_services", "When you remove a book from Hardcover, also remove it from your services "
@@ -236,6 +240,8 @@ SPEC = {
                                  "deletes ratings and reviews there too)",
          "choice:off,want,all"),
         ("initial_sync", "First run for a newly enabled service", "choice:baseline,import_all"),
+        ("backup", "Back up your Hardcover library every day (kept here: the last 14 days, and one a month for a year)",
+         "bool"),
         ("verbose_logging", "Verbose logging", "bool")]),
     "alerts": ("Alerts", [
         ("push_for", "Use notifications on your devices for", "choice:all,alerts,digest,off"),
@@ -381,7 +387,7 @@ class Api:
     """The JSON API for one user: their engine, settings and log."""
     def __init__(self, engine, config, log, log_path=LOG_PATH):
         self.e, self.cfg, self.log, self.log_path = engine, config, log, log_path
-        self._sync_thread = None
+        self._sync_thread = self._sign_in = None
 
     @property
     def enabled_providers(self):
@@ -402,7 +408,7 @@ class Api:
                              "home": p.home_url()})
         st = dict(self.e.status)
         st["hardcover_home"] = self.hardcover_home()
-        st["hardcover_token"] = bool((self.cfg["hardcover"].get("token") or "").strip())
+        st["hardcover_token"] = hardcover_login.connected(self.cfg)
         st.update(books=self.e.state.book_count(), services=services, now=time.time(),
                   progress_back=len(self.e.held_back()),
                   bookorbit_stuck=getattr(self.e, "bo_stuck", None) or [],
@@ -441,6 +447,7 @@ class Api:
             raise ApiError(404, "Book not found (try Refresh library)")
         out = book_view(b, self.e.state.links_by_book().get(ub_id, {}), self.enabled_providers)
         labels = {p.key: p.label for p in self.e.providers}
+        out["reads"] = [{"started": r.get("started"), "finished": r["finished"]} for r in b.reads]
         out["history"] = [dict(h, label=labels.get(h["service"], h["service"])) for h in self.e.state.history(ub_id)]
         return out
 
@@ -585,8 +592,9 @@ class Api:
         try:
             if key == "hardcover":
                 from .hardcover import HardcoverClient
-                HardcoverClient(self.cfg["hardcover"]["token"]).user_id
-                return {"ok": True, "message": "Hardcover token OK"}
+                hc = HardcoverClient("", hardcover_login.Session(self.cfg, self.log, early=False))
+                hc.user_id
+                return {"ok": True, "message": f"Hardcover OK: connected as {hc.username or '?'}"}
             if key == "alerts":
                 return self.test_alert()
             if key in ("alerts_push", "alerts_ntfy", "alerts_webhook", "alerts_email"):
@@ -637,6 +645,32 @@ class Api:
             x["newer"] = bool(x["version"] and x["latest"] and _vkey(x["latest"]) > _vkey(x["version"]))
         return out
 
+    # ---- Sign in with Hardcover
+    def hardcover_sign_in(self, action=None):
+        if self._sign_in is None:
+            self._sign_in = hardcover_login.SignIn(self.cfg, self.log, self._signed_in)
+        s = self._sign_in
+        if action == "start":
+            self._guard(s.start)
+        elif action == "cancel":
+            s.cancel()
+        elif action == "sign-out":
+            s.cancel()
+            hardcover_login.sign_out(self.cfg, self.log)
+            self.e.reset_hardcover()
+        return dict(s.view(), can=bool(hardcover_login.client_id(self.cfg)),
+                    signed_in=hardcover_login.signed_in(self.cfg),
+                    token=bool((self.cfg["hardcover"].get("token") or "").strip()),
+                    user=getattr(self.e._hc, "username", None),
+                    new_token=f"{hardcover_login.NEW_TOKEN_URL}?scope={hardcover_login.SCOPES.replace(' ', '+')}")
+
+    def _signed_in(self):
+        self.e.reset_hardcover()
+        hc = self.e.hc()
+        hc.user_id                                       # one request: it works, and it's this account
+        self.e.request_sync()
+        return hc.username
+
     # ---- settings
     def settings(self):
         out = []
@@ -661,7 +695,7 @@ class Api:
         if custom.startswith(("https://", "http://")):
             return custom
         user = getattr(self.e._hc, "username", None)
-        if not user and (self.cfg["hardcover"].get("token") or "").strip():
+        if not user and hardcover_login.connected(self.cfg):
             try:
                 hc = self.e.hc()
                 hc.user_id  # one request, then cached by the client
@@ -1046,6 +1080,10 @@ def make_handler(hub, cfg, server_log):
                                 "again.\n")
                         return self._send(404, gone.encode(), "text/plain; charset=utf-8")
                     return self._send(302, b"", "text/plain", extra={"Location": url})
+                if method == "GET" and path == "/api/backup/download":
+                    data, name, ctype = api._guard(backup.download, api.e, (q.get("fmt") or ["json"])[0],
+                                                   (q.get("day") or [None])[0])
+                    return self._send(200, data, ctype, extra={"Content-Disposition": f'attachment; filename="{name}"'})
                 if method == "GET" and path == "/api/import/log":
                     data, name, ctype = api.import_log((q.get("fmt") or ["txt"])[0])
                     return self._send(200, data, ctype, extra={"Content-Disposition": f'attachment; filename="{name}"'})
@@ -1130,6 +1168,16 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.reading_stats, rng or "year", a, b)
                 if path == "/api/series":
                     return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
+                if path == "/api/pace":
+                    return {"pace": api._guard(api.e.reading_pace)}
+                if path == "/api/backup":
+                    return backup.status(api.e)
+                if path == "/api/lists":
+                    return api._guard(api.e.other_lists)
+                if path == "/api/checkup":
+                    return api._guard(api.e.library_checkup)
+                if path == "/api/hardcover/sign-in":
+                    return api.hardcover_sign_in()
                 if path == "/api/goal":
                     return {"goal": api._guard(api.e.reading_goal)}
                 if path == "/api/push":                          # Settings → Alerts → This device
@@ -1160,6 +1208,18 @@ def make_handler(hub, cfg, server_log):
                     return api.refresh_library()
                 if path == "/api/settings":
                     return api.save_settings(body)
+                if path == "/api/backup":
+                    return api._guard(backup.run, api.e)
+                if path == "/api/lists":
+                    slugs = body.get("lists")
+                    if not isinstance(slugs, list) or not all(isinstance(x, str) for x in slugs):
+                        raise ApiError(400, "Send lists: the slugs of your Hardcover lists")
+                    return api._guard(api.e.pick_lists, slugs)
+                if path == "/api/checkup/hide":
+                    return api.e.checkup_hide(body.get("key"))
+                m = re.fullmatch(r"/api/hardcover/sign-in/(start|cancel|sign-out)", path)
+                if m:
+                    return api.hardcover_sign_in(m.group(1))
                 if path == "/api/import":
                     return api.import_start(body)
                 if path == "/api/import/cancel":
