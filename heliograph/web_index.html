@@ -1361,7 +1361,10 @@ function devicesBox(first,count){const box=h('div'),list=h('div'),out=h('div');l
     const reg=await worker;if(!reg)throw new Error('This browser didn’t start Heliograph’s background worker');await navigator.serviceWorker.ready;
     const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
     const raw=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw}).catch(e=>{
+     if(!/push service/i.test(e.message))throw e;             // the browser couldn't reach its own push service
+     throw new Error(navigator.brave?'Brave has push messages turned off. Open brave://settings/privacy, turn on “Use Google services for push messaging”, restart Brave, then try again.':
+      'Your browser couldn’t reach its push service, so this device can’t get notifications yet. A VPN, firewall or ad blocker may be blocking it, or push messages may be off in the browser’s settings.')});
     devices=(await api('/api/push',{subscription:sub.toJSON(),name:deviceName()})).devices;await draw();note(out,'On. Press “Send a test alert” above to try it.','good')}
    catch(x){b.disabled=false;note(out,x.message,'bad')}}},'Turn on for this device'))};
  if(first){key=first.key;devices=first.devices;draw()}else note(out,'Couldn’t load your devices. Reload the page to try again.','bad');

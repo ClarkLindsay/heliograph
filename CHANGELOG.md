@@ -4,6 +4,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Changed
+- **Clearer message when a browser can't turn on notifications.** Brave has them off until you allow its push service,
+  and Heliograph now says which setting to change instead of "Registration failed - push service error".
+
 ## 0.11.0 (2026-12-10)
 
 ### Changed
