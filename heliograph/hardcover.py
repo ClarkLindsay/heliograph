@@ -17,8 +17,8 @@ UB_FIELDS = """
   book { id slug title pages cached_image contributions { contribution author { name } } }
   edition { reading_format_id audio_seconds cached_image }
   user_book_reads(order_by: {id: desc}, limit: 1) { id progress_pages progress_seconds started_at finished_at }
-  last_finished: user_book_reads(where: {finished_at: {_is_null: false}}, order_by: {finished_at: desc}, limit: 1) {
-  started_at finished_at }
+  last_finished: user_book_reads(where: {finished_at: {_is_null: false}}, order_by: {finished_at: desc}) {
+  id started_at finished_at }
 """
 
 
@@ -50,6 +50,8 @@ class Book:
     edition_id: Optional[int] = None
     finished_on: Optional[str] = None   # YYYY-MM-DD of the latest read
     started_on: Optional[str] = None    # when that read started, if Hardcover knows
+    reads: list = field(default_factory=list)   # finished reads, latest first: [{"id", "started", "finished"}]
+    finished_was: Optional[str] = None  # set while sending: the date a service has for the latest read, if it's old
     reading_since: Optional[str] = None # start date of the read in progress (none finished), if Hardcover knows
     audio: bool = False                 # your Hardcover edition is an audiobook ("Listened")
     seconds: Optional[int] = None       # audiobook progress: time listened
@@ -89,13 +91,15 @@ def book_from_ub(ub: dict) -> Book:
         if c.get("author") and role in ("", "author"):      # not narrators / illustrators / translators
             authors.append(c["author"]["name"])
     done = read if read.get("finished_at") else (ub.get("last_finished") or [{}])[0]
+    reads_done = [{"id": r.get("id"), "started": (r.get("started_at") or "")[:10] or None,
+                   "finished": r["finished_at"][:10]} for r in ub.get("last_finished") or [] if r.get("finished_at")]
     ed = ub.get("edition") or {}
     asked = "cached_image" in book or "cached_image" in ed      # only queries that ask for covers can say there's none
     cover = (image_url(ed.get("cached_image")) or image_url(book.get("cached_image")) or "") if asked else None
     return Book(ub_id=ub["id"], title=book.get("title") or "", authors=authors, status=STATUS.get(ub.get("status_id")),
                 pages=read.get("progress_pages"), total_pages=book.get("pages") or None, rating=ub.get("rating"),
                 book_id=ub.get("book_id"), edition_id=ub.get("edition_id"), finished_on=done.get("finished_at") or None,
-                started_on=done.get("started_at") or None,
+                started_on=done.get("started_at") or None, reads=reads_done,
                 reading_since=(read.get("started_at") or None) if read and not read.get("finished_at") else None,
                 audio=(ub.get("edition") or {}).get("reading_format_id") == AUDIO_FORMAT,
                 seconds=read.get("progress_seconds"),

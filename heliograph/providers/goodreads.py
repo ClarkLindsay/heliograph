@@ -368,8 +368,9 @@ def date_parts(v):
     return (y, m, d) if y >= 1 and 1 <= m <= 12 and 1 <= d <= 31 else None
 
 
-def prepare_finished_sessions(sessions, book_id, finished, stamp_ms, started=None):
-    """-> (new_sessions, already_has_date, error). `started`: the read's start date, if known."""
+def prepare_finished_sessions(sessions, book_id, finished, stamp_ms, started=None, was=None):
+    """-> (new_sessions, already_has_date, error). `started`: the read's start date, if known. `was`: the finish date
+    this same read had before it was corrected on Hardcover."""
     fd = date_parts(finished)
     out = list(sessions)
     for i, s in enumerate(sessions):
@@ -379,6 +380,13 @@ def prepare_finished_sessions(sessions, book_id, finished, stamp_ms, started=Non
                 out[i] = {**s, "startedDate": started}        # no start, or the old same-day placeholder: fill it
                 return out, False, None
             return out, True, None
+    wd = date_parts(was)
+    for i, s in enumerate(sessions):
+        if wd and isinstance(s, dict) and date_parts(s.get("endedDate")) == wd:      # corrected: the same read, redated
+            keep = date_parts(s.get("startedDate"))
+            out[i] = {**s, "startedDate": started or (s["startedDate"] if keep and keep <= fd else None),
+                      "endedDate": finished}
+            return out, False, None
     for i, s in enumerate(sessions):
         if (isinstance(s, dict) and s.get("bookId") == book_id and s.get("state") == "READING"
                 and not date_parts(s.get("endedDate"))
@@ -921,7 +929,8 @@ class Goodreads(Provider):
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
         if status == "read" and book.finished_on:     # Hardcover's finish date; none there = none invented here
             try:
-                self.set_date_finished(remote_id, book.finished_on, book.started_on)
+                self.set_date_finished(remote_id, book.finished_on, book.started_on,
+                                       getattr(book, "finished_was", None))
             except (ProviderError, requests.RequestException, ValueError) as e:
                 self.log.warning("Goodreads: finish date for '%s' not saved: %s", book.title, e)
         since = (getattr(book, "reading_since", None) or "")[:10]
@@ -1155,7 +1164,7 @@ class Goodreads(Provider):
                 return c["id"]
         return None
 
-    def set_date_finished(self, book_id, finished_on=None, started_on=None):
+    def set_date_finished(self, book_id, finished_on=None, started_on=None, was=None):
         if finished_on and re.match(r"^\d{4}-\d{2}-\d{2}", finished_on):
             y, m, d = (int(x) for x in finished_on[:10].split("-"))
         else:
@@ -1173,8 +1182,9 @@ class Goodreads(Provider):
         state = parse_review_state(r.text)
         if not state:
             raise ProviderError("couldn't read the Goodreads review editor state")
+        before = dict(zip(("year", "month", "day"), (int(x) for x in was.split("-")))) if was else None
         sessions, already, err = prepare_finished_sessions(state["reading_sessions"], state["book_id"],
-                                                           finished, int(time.time() * 1000), started)
+                                                           finished, int(time.time() * 1000), started, before)
         if err:
             raise ProviderError(err)
         if already:

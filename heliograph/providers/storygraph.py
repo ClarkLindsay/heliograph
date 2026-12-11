@@ -6,7 +6,8 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
-from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_cover, is_audio
+from .base import (Provider, AuthError, ProviderError, Match, ReadMissing, mapped_page, clean_cover, is_audio,
+                   read_to_date)
 
 FORMAT_RANK = ("paperback", "hardcover", "mass market", "digital", "ebook", "kindle")   # print first, then digital
 
@@ -566,6 +567,8 @@ class StoryGraph(Provider):
         if status == "read" and book is not None and getattr(book, "finished_on", None):
             try:
                 self._set_read_dates(remote_id, book, info)
+            except ReadMissing:
+                raise
             # the status is right: the dates don't fail it
             except (ProviderError, requests.RequestException, ValueError) as e:
                 self.log.warning("StoryGraph: read dates for '%s' not saved: %s", book.title, e)
@@ -599,12 +602,15 @@ class StoryGraph(Provider):
 
     def _set_read_dates(self, remote_id, book, info=None):
         """Hardcover's start and finish dates on the finished read, through that read's own dates form: the read
-        finished that day, else the newest. A read is never made from here (StoryGraph makes it with the status)."""
+        that's the same one (read_to_date). A read is never made from here (StoryGraph makes it with the status)."""
         fin = book.finished_on[:10]
         reads = self._reads(remote_id, (info or self._page(remote_id))["read_edits"])
         if not reads:
             return
-        read = next((x for x in reads if x["finished"] == fin), None) or max(reads, key=lambda x: x["id"])
+        read = read_to_date(reads, book, lambda x: x["id"])
+        if not read:
+            raise ReadMissing("StoryGraph has your earlier read but not this one: add it there (Read again) to keep "
+                              "both dates")
         start = (book.started_on or "")[:10]
         start = start if start and start <= fin else None
         if read["finished"] == fin and (not start or read["started"] == start):

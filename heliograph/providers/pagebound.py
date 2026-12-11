@@ -5,7 +5,7 @@ from datetime import datetime
 from urllib.parse import quote
 import requests
 from . import firebase
-from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_cover
+from .base import Provider, AuthError, ProviderError, Match, ReadMissing, mapped_page, clean_cover, read_to_date
 
 API = "https://prod-pagebound-api.onrender.com"
 # Pagebound's public Firebase web key (shipped to every browser; not a secret)
@@ -351,8 +351,11 @@ class Pagebound(Provider):
         if not reads:
             return
         fin = book.finished_on[:10]
-        r = (next((x for x in reads if iso_date(x.get("finished_reading_at_date")) == fin), None)
-             or max(reads, key=lambda x: x["id"]))
+        hit = read_to_date([{"finished": iso_date(x.get("finished_reading_at_date")), "read": x} for x in reads], book,
+                           lambda x: x["read"]["id"])
+        if not hit:
+            raise ReadMissing("Pagebound has your earlier read but not this one: add it there to keep both dates")
+        r = hit["read"]
         start = book.started_on and book.started_on[:10] <= fin and book.started_on[:10]
         want = {"started_reading_at": form_date(start)
                 if start else form_date(iso_date(r.get("started_reading_at_date"))),

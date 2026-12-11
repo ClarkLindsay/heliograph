@@ -540,14 +540,18 @@ class LibraryThing(Provider):
         rows.append({"started": time.strftime("%Y-%m-%d"), "finished": ""})
         self._save_reading_date_rows(st["book_id"], st["id"], usernum, rows)
 
-    def _finish_read(self, st, date):
+    def _finish_read(self, st, date, was=None):
+        """was: the finish date this same read had before it was corrected on Hardcover."""
         usernum = st.get("usernum") or self._usernum()
         rows = self._reading_date_rows(st["book_id"], st["id"], usernum)
         if any((r["finished"] or "")[:10] == date for r in rows):
             return                                           # that read is there already (any row, not just the last)
         last = rows[-1] if rows else None
+        same = next((r for r in rows if was and (r["finished"] or "")[:10] == was), None)
         if last and last["started"] and not last["finished"]:
             last["finished"] = date
+        elif same:
+            same["finished"] = date
         else:
             rows.append({"started": "", "finished": date})
         self._save_reading_date_rows(st["book_id"], st["id"], usernum, rows)
@@ -565,7 +569,7 @@ class LibraryThing(Provider):
         if status == "reading":
             self._start_read(st)
         elif status == "read" and book.finished_on:  # no finish date in Hardcover: none invented here
-            self._finish_read(st, book.finished_on[:10])
+            self._finish_read(st, book.finished_on[:10], getattr(book, "finished_was", None))
 
     def normalize_rating(self, rating):
         return int(float(rating) * 2) / 2

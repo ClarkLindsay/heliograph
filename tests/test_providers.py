@@ -417,7 +417,7 @@ def test_goodreads_writes_and_headers():
             assert dated.call_count == 0                     # no finish date in Hardcover: none invented
             b.finished_on = "2026-02-03"
             p.set_status("77", "read", b)
-            dated.assert_called_once_with("77", "2026-02-03", None)
+            dated.assert_called_once_with("77", "2026-02-03", None, None)
         posts = [x for x in calls if x[0] == "POST"]
         assert posts[0][2] == {"book_id": "77", "name": "currently-reading", "a": ""}
         assert (posts[0][4]["X-Prototype-Version"] == "1.7" and posts[0][4]["X-CSRF-Token"] == "C"

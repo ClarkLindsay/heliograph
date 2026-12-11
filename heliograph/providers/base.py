@@ -23,6 +23,24 @@ class ProviderError(Exception):
     pass
 
 
+class ReadMissing(ProviderError):
+    """The service has no read of its own for these dates, and Heliograph can't add one there: the dates of the read
+    it does have are left alone. Not a failure: it isn't retried."""
+
+
+def read_to_date(reads, book, newest):
+    """Which of a service's reads ([{"finished": "YYYY-MM-DD" or None}]) is the book's latest read on Hardcover: the one
+    finished that day, the one with the date it was corrected from, else the newest (key: newest) that isn't another
+    read Hardcover knows. None: they're all other reads, so none of them may be given its dates."""
+    fin, was = book.finished_on[:10], getattr(book, "finished_was", None)
+    for day in filter(None, (fin, was)):
+        hit = next((r for r in reads if r["finished"] == day), None)
+        if hit:
+            return hit
+    others = {r["finished"] for r in getattr(book, "reads", None) or ()} - {fin, was}
+    return max((r for r in reads if r["finished"] not in others), key=newest, default=None)
+
+
 class Match:
     """switch_from: your existing entry sits on this other (wrong-language / audio) edition of the same work and
     should be moved to `id` before writing (the engine does it, never in a preview). note: why this edition."""
