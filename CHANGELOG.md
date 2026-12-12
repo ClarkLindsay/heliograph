@@ -4,6 +4,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+## 0.12.0 (2026-12-12)
+
 ### Added
 - **Sign in with Hardcover.** Press the button in **Settings → Hardcover** and approve a short code on Hardcover: no API
   key to copy, and the sign-in renews itself. A key you've already pasted keeps working.
