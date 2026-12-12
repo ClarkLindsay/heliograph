@@ -500,7 +500,7 @@ function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'mar
  ({import:importTab,health:healthTool,cleanup:hardcoverTab,editions:editionsTool,backup:backupTool,bookorbit:bookorbitTool,log:logTool})[cur[0]]()}
 /* Backup (backup.py): what there is, and a file to keep elsewhere. */
 function backupTool(){const m=toolMount||$('#main'),tok=tabToken,head=h('div'),out=h('div'),day=h('select',{'aria-label':'Which day'});
- const get=fmt=>async e=>{const url='/api/backup/download?fmt='+fmt+(day.value?'&day='+day.value:'');
+ const get=fmt=>async e=>{const url='/api/backup/download?fmt='+fmt+(day.value?'&day='+encodeURIComponent(day.value):'');
   if(!ON_PHONE){location.href=url;return}              // an installed app on a phone has no way back from a download: share it
   e.target.disabled=true;note(out,'Getting the file…');
   try{const r=await fetch(url);if(!r.ok)throw new Error((await r.json()).error||'HTTP '+r.status);const b=await r.blob();

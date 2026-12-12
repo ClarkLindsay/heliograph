@@ -183,7 +183,7 @@ def test_about_shows_versions():
                 assert call(srv, "GET", "/api/about")[1]["refresher"]["version"] is None    # asked at most every 5 min
                 web._refresher_seen.clear()
                 assert call(srv, "GET", "/api/about")[1]["refresher"]["version"] == "1.10.0"
-                assert sum("api.github.com" in u for u in seen) == 3                 # cached after the first look
+                assert sum(u.startswith("https://api.github.com/") for u in seen) == 3      # cached after that
             finally:
                 srv.stop()
     finally:
@@ -947,7 +947,7 @@ def test_page_scripts_parse():
     pages = os.path.join(os.path.dirname(__file__), "..", "heliograph")
     for name in ("web_login.html", "web_index.html"):
         html = open(os.path.join(pages, name), encoding="utf-8").read()
-        for i, js in enumerate(re.findall(r"<script>(.*?)</script>", html, re.S)):
+        for i, js in enumerate(re.findall(r"<script[^>]*>(.*?)</script[^>]*>", html, re.S | re.I)):
             with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
                 f.write(js)
             try:
