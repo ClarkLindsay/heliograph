@@ -875,28 +875,32 @@ def test_add_owned_waits_for_hardcover_to_show_it():
 
 
 def test_bookorbit_shelves_become_hardcover_lists():
-    from heliograph.hardcover import HardcoverError
+    from heliograph import bookorbit_jobs as bj
+    from heliograph.hardcover import HardcoverDailyLimit, HardcoverError
 
     class Client:
         def __init__(self):
-            self.shelves_ = [{"id": 1, "name": "Cosmere", "bookCount": 2}, {"id": 2, "name": "Horror", "bookCount": 1},
-                             {"id": 3, "name": "Kobo", "bookCount": 1}]
-            self.on = {1: ["the-way-of-kings", "mistborn", ""], 2: ["dracula"], 3: ["dune"]}
+            self.shelves_ = [{"key": "1", "id": 1, "name": "Cosmere", "bookCount": 2, "smart": False},
+                             {"key": "2", "id": 2, "name": "Horror", "bookCount": 1, "smart": False},
+                             {"key": "3", "id": 3, "name": "Kobo", "bookCount": 1, "smart": False},
+                             {"key": "s:1", "id": 1, "name": "Sci-Fi", "bookCount": 1, "smart": True}]
+            self.on = {"1": ["the-way-of-kings", "mistborn", ""], "2": ["dracula"], "3": ["dune"], "s:1": ["dune"]}
         def shelves(self):
             return self.shelves_
-        def shelf_books(self, sid):
-            return [{"id": i, "hardcoverId": s} for i, s in enumerate(self.on[sid])]
+        def shelf_books(self, key):
+            return [{"id": i, "hardcoverId": s} for i, s in enumerate(self.on[key])]
 
     class HC:
         def __init__(self):
             self.lists = [{"id": 50, "slug": "horror", "name": "horror", "books": {99: 900}}]
-            self.calls, self.fail = [], set()
+            self.calls, self.fail, self.limit_at, self.n = [], set(), None, 5000
         def my_lists(self):
             return [dict(x, books=dict(x["books"])) for x in self.lists]
         def book_ids(self, slugs):
             self.calls.append(("ids", sorted(slugs)))
-            return {s: i for s, i in {"the-way-of-kings": 1, "mistborn": 2, "dracula": 3, "dune": 4,
-                                       "elantris": 5}.items() if s in slugs}
+            known = {"the-way-of-kings": 1, "mistborn": 2, "dracula": 3, "dune": 4, "elantris": 5}
+            known.update({f"b{i}": 100 + i for i in range(20)})
+            return {s: i for s, i in known.items() if s in slugs}
         def create_list(self, name):
             self.lists.append({"id": 60 + len(self.lists), "slug": name.lower(), "name": name, "books": {}})
             self.calls.append(("make", name))
@@ -904,11 +908,14 @@ def test_bookorbit_shelves_become_hardcover_lists():
         def lst(self, lid):
             return next(x for x in self.lists if x["id"] == lid)
         def add_to_list(self, lid, bid):
+            if bid == self.limit_at:
+                raise HardcoverDailyLimit(3600, 5000)
             if bid in self.fail:
                 raise HardcoverError("nope")
-            self.lst(lid)["books"][bid] = 1000 + bid
+            self.n += 1                                       # entry ids are unique across lists
+            self.lst(lid)["books"][bid] = self.n
             self.calls.append(("add", lid, bid))
-            return 1000 + bid
+            return self.n
         def take_off_list(self, lbid):
             for x in self.lists:
                 for b, i in list(x["books"].items()):
@@ -923,8 +930,9 @@ def test_bookorbit_shelves_become_hardcover_lists():
         client, hc = Client(), HC()
         eng.bookorbit, eng.hc = (lambda: client), (lambda: hc)
         eng.config["bookorbit"].update(url="http://bo", api_key="k")
-        r = eng.pick_shelves([1, 2, 77])
-        assert eng.config["bookorbit"]["shelves"] == "1,2" and [x["on"] for x in r["shelves"]] == [True, True, False]
+        r = eng.pick_shelves(["1", "2", "77"])
+        assert eng.config["bookorbit"]["shelves"] == "1,2"
+        assert [x["on"] for x in r["shelves"]] == [True, True, False, False]
         eng.copy_shelves()
         cosmere = next(x for x in hc.lists if x["name"] == "Cosmere")
         assert ("make", "Cosmere") in hc.calls and set(cosmere["books"]) == {1, 2}
@@ -937,7 +945,7 @@ def test_bookorbit_shelves_become_hardcover_lists():
         assert len(hc.calls) == n
         # one leaves the shelf, one comes on; a book you took off the list yourself isn't put back
         del hc.lst(50)["books"][3]
-        client.on[1] = ["the-way-of-kings", "elantris"]
+        client.on["1"] = ["the-way-of-kings", "elantris"]
         hc.fail = {5}
         eng.copy_shelves()
         assert set(cosmere["books"]) == {1} and ("off", cosmere["id"], 2) in hc.calls
@@ -946,10 +954,10 @@ def test_bookorbit_shelves_become_hardcover_lists():
         eng.copy_shelves()                                     # the failed one is tried again
         assert set(cosmere["books"]) == {1, 5}
         # a book you put on the list yourself doesn't come off when it leaves the shelf
-        client.on[2] = ["dracula", "dune"]
+        client.on["2"] = ["dracula", "dune"]
         hc.lst(50)["books"][4] = 777
         eng.copy_shelves()
-        client.on[2] = ["dracula"]
+        client.on["2"] = ["dracula"]
         eng.copy_shelves()
         assert 4 in hc.lst(50)["books"]
         # all shelves, including later ones
@@ -957,9 +965,64 @@ def test_bookorbit_shelves_become_hardcover_lists():
         assert r["all"] and all(x["on"] for x in r["shelves"])
         eng.copy_shelves()
         assert any(x["name"] == "Kobo" for x in hc.lists)
+        scifi = next(x for x in hc.lists if x["name"] == "Sci-Fi")
+        assert set(scifi["books"]) == {4}
+        # a smart shelf: a book that stops matching its rules comes off
+        client.on["s:1"] = ["elantris"]
+        eng.copy_shelves()
+        assert set(scifi["books"]) == {5}
+        # a big shelf goes SHELF_ADDS books a run; the rest follow next time
+        eng.pick_shelves(["3"])
+        client.on["3"] = ["dune"] + [f"b{i}" for i in range(20)]
+        old, bj.SHELF_ADDS = bj.SHELF_ADDS, 8
+        try:
+            eng.copy_shelves()
+            kobo = next(x for x in hc.lists if x["name"] == "Kobo")
+            assert len(kobo["books"]) == 9 and json.loads(eng.state.get("bo_shelves_last"))["later"] == 12
+            eng.copy_shelves()
+            eng.copy_shelves()
+            assert len(kobo["books"]) == 21
+        finally:
+            bj.SHELF_ADDS = old
+        # Hardcover's daily limit midway: what was added is remembered, the rest comes later
+        client.on["3"] = ["dune"]
+        eng.copy_shelves()
+        assert set(kobo["books"]) == {4}
+        client.on["3"] = ["dune"] + [f"b{i}" for i in range(6)]
+        hc.limit_at = 103
+        eng.copy_shelves()
+        assert set(kobo["books"]) == {4, 100, 101, 102}
+        hc.limit_at = None
+        eng.copy_shelves()
+        assert set(kobo["books"]) == {4} | {100 + i for i in range(6)}
+        client.on["3"] = ["dune"]
+        eng.copy_shelves()
+        assert set(kobo["books"]) == {4}                     # all of them were remembered as Heliograph's
 
 
-ALL = [test_bookorbit_shelves_become_hardcover_lists, test_add_owned_waits_for_hardcover_to_show_it,
+def test_bookorbit_client_reads_shelves_and_smart_shelves():
+    calls = []
+
+    class C(bo.BookOrbitClient):
+        def _req(self, method, path, **kw):
+            calls.append((method, path, kw.get("json")))
+            if path == "/api/v1/collections":
+                return [{"id": 4, "name": "Horror"}]
+            if path == "/api/v1/smart-scopes":
+                return [{"id": 2, "name": "Fantasy"}]
+            page = kw["json"]["pagination"]["page"]
+            return {"items": [{"hardcoverId": f"x{page}-{i}"} for i in range(100 if page == 0 else 5)], "total": 105}
+
+    c = C("http://bo", "k")
+    assert [(s["key"], s["smart"]) for s in c.shelves()] == [("4", False), ("s:2", True)]
+    assert len(c.shelf_books("s:2")) == 105
+    assert calls[-1][:2] == ("POST", "/api/v1/smart-scopes/2/books/query")
+    c.shelf_books("4")
+    assert calls[-1][:2] == ("POST", "/api/v1/collections/4/books/query")
+
+
+ALL = [test_bookorbit_shelves_become_hardcover_lists, test_bookorbit_client_reads_shelves_and_smart_shelves,
+       test_add_owned_waits_for_hardcover_to_show_it,
        test_hardcover_owned_list_syncs_to_services,
        test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned,
        test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition,

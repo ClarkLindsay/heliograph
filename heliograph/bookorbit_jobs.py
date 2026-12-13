@@ -19,6 +19,7 @@ STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardco
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
 REVIEWS_EVERY = 3600             # how often BookOrbit's Personal Reviews are checked for Hardcover
 SHELVES_EVERY = 3600             # how often the BookOrbit shelves you picked are copied to your Hardcover lists
+SHELF_ADDS = 300                 # at most this many books put on lists a run (Hardcover allows 5,000 calls a day)
 HALF_STARS = (3, 12, 0)          # first BookOrbit whose Hardcover sync keeps half stars (bookorbit#2451)
 
 
@@ -73,19 +74,19 @@ class BookOrbitJobs:
 
     # ---- your BookOrbit shelves as Hardcover lists (and from there to the services, like any list)
     def picked_shelves(self, shelves):
-        """The shelves to send: the ones you ticked, or with "*" all of them, including any you make later."""
+        """The shelves to send: the ones you ticked, or with "*" all of them (smart ones too), including later ones."""
         raw = str(self.config["bookorbit"].get("shelves") or "").strip()
         if raw == "*":
             return [s for s in shelves if s.get("id") is not None]
-        ids = {x.strip() for x in raw.split(",") if x.strip()}
-        return [s for s in shelves if str(s.get("id")) in ids]
+        keys = {x.strip() for x in raw.split(",") if x.strip()}
+        return [s for s in shelves if s.get("key") in keys]
 
     def bookorbit_shelves(self):
         """For Settings: your shelves, which are sent, and how the last run went."""
         shelves = self.bookorbit().shelves()
-        on = {s["id"] for s in self.picked_shelves(shelves)}
-        return {"shelves": [{"id": s["id"], "name": s.get("name") or "", "books": s.get("bookCount") or 0,
-                             "on": s["id"] in on} for s in shelves],
+        on = {s["key"] for s in self.picked_shelves(shelves)}
+        return {"shelves": [{"id": s["key"], "name": s.get("name") or "", "books": s.get("bookCount") or 0,
+                             "smart": s["smart"], "on": s["key"] in on} for s in shelves],
                 "all": str(self.config["bookorbit"].get("shelves") or "").strip() == "*",
                 "last": json.loads(self.state.get("bo_shelves_last") or "null"), "running": self._shelves_running()}
 
@@ -93,7 +94,7 @@ class BookOrbitJobs:
         if every:
             self.config["bookorbit"]["shelves"] = "*"
         else:
-            known = {str(s["id"]) for s in self.bookorbit().shelves()}
+            known = {s["key"] for s in self.bookorbit().shelves()}
             self.config["bookorbit"]["shelves"] = ",".join(dict.fromkeys(str(i) for i in ids if str(i) in known))
         self.config.save()
         self.state.set("bo_shelves_at", "0")                     # the next cycle sends them, not in an hour
@@ -117,7 +118,9 @@ class BookOrbitJobs:
     def copy_shelves(self):
         """Each picked shelf -> the Hardcover list of the same name (made the first time, only you can see it).
         A book that comes onto the shelf goes on the list; one that leaves the shelf comes off, but only if Heliograph
-        put it there. Books BookOrbit hasn't matched to Hardcover are skipped. Changes nothing on BookOrbit."""
+        put it there. Books BookOrbit hasn't matched to Hardcover are skipped. Changes nothing on BookOrbit.
+        Smart shelves work the same way: BookOrbit works out their books, and a book that stops matching comes off.
+        A big first run is spread out: SHELF_ADDS books a run, the rest next time."""
         last = {"at": time.time(), "added": 0, "removed": 0, "skipped": 0, "made": [], "errors": []}
         try:
             client, hc = self.bookorbit(), self.hc()
@@ -128,9 +131,9 @@ class BookOrbitJobs:
             ids = json.loads(self.state.get("bo_slug_ids") or "{}")
             for sh in picked:
                 name = (sh.get("name") or "").strip()
-                key = f"bo_shelf:{sh['id']}"
+                key = f"bo_shelf:{sh['key']}"
                 st = json.loads(self.state.get(key) or "{}")
-                slugs = [str(b.get("hardcoverId") or "") for b in client.shelf_books(sh["id"])]
+                slugs = [str(b.get("hardcoverId") or "") for b in client.shelf_books(sh["key"])]
                 last["skipped"] += sum(1 for s in slugs if not s)
                 unknown = [s for s in slugs if s and s not in ids]
                 if unknown:
@@ -149,32 +152,47 @@ class BookOrbitJobs:
                     self.log.info("Hardcover: made the list '%s' for your BookOrbit shelf", name)
                 prev = set(st["prev"]) if "prev" in st else None
                 ours, failed = set(st.get("ours") or []), set()
-                for b in sorted(books - (prev or set()) - set(lst["books"])):
-                    try:
-                        lst["books"][b] = hc.add_to_list(lst["id"], b)
-                        ours.add(b)
-                        last["added"] += 1
-                    except HardcoverDailyLimit:
-                        raise
-                    except Exception as e:
-                        failed.add(b)
-                        last["errors"].append(f"{name}: {e}"[:200])
-                for b in sorted((prev or set()) - books):
-                    if b not in ours or b not in lst["books"]:
-                        ours.discard(b)
-                        continue
-                    try:
-                        hc.take_off_list(lst["books"].pop(b))
-                        ours.discard(b)
-                        last["removed"] += 1
-                    except HardcoverDailyLimit:
-                        raise
-                    except Exception as e:
-                        failed.add(b)
-                        last["errors"].append(f"{name}: {e}"[:200])
-                # a book that failed counts as not seen yet (to add) or still seen (to take off): tried again next time
-                seen = (books - failed) | (failed & (prev or set()))
-                self.state.set(key, json.dumps({"list": lst["id"], "prev": sorted(seen), "ours": sorted(ours)}))
+                to_add, to_off = sorted(books - (prev or set()) - set(lst["books"])), sorted((prev or set()) - books)
+                done = set()                                     # reached, whatever happened
+                try:
+                    for b in to_add:
+                        done.add(b)
+                        if last["added"] >= SHELF_ADDS:
+                            failed.add(b)                            # not tried: counts as not seen, so it's next time
+                            last["later"] = last.get("later", 0) + 1
+                            continue
+                        try:
+                            lst["books"][b] = hc.add_to_list(lst["id"], b)
+                            ours.add(b)
+                            last["added"] += 1
+                        except HardcoverDailyLimit:
+                            failed.add(b)                        # not done: tried again next time
+                            raise
+                        except Exception as e:
+                            failed.add(b)
+                            last["errors"].append(f"{name}: {e}"[:200])
+                    for b in to_off:
+                        done.add(b)
+                        if b not in ours or b not in lst["books"]:
+                            ours.discard(b)
+                            continue
+                        try:
+                            hc.take_off_list(lst["books"].pop(b))
+                            ours.discard(b)
+                            last["removed"] += 1
+                        except HardcoverDailyLimit:
+                            failed.add(b)                        # not done: tried again next time
+                            raise
+                        except Exception as e:
+                            failed.add(b)
+                            last["errors"].append(f"{name}: {e}"[:200])
+                finally:
+                    # a book that failed or wasn't reached counts as not seen yet (to add) or still seen (to take
+                    # off): tried again next time. Saved even when Hardcover's daily limit stops the run midway.
+                    again = failed | (set(to_add) | set(to_off)) - done
+                    seen = (books - (again & set(to_add))) | (again & set(to_off))
+                    self.state.set(key, json.dumps({"list": lst["id"], "prev": sorted(seen),
+                                                    "ours": sorted(ours)}))
             if last["added"] or last["removed"]:
                 self.log.info("BookOrbit shelves: %d book(s) put on your Hardcover lists, %d taken off",
                               last["added"], last["removed"])

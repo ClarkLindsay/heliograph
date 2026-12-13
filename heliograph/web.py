@@ -1254,8 +1254,10 @@ def make_handler(hub, cfg, server_log):
                     return dict(api._guard(api.e.start_bookorbit_owned))
                 if path == "/api/bookorbit/shelves":
                     ids, every = body.get("shelves") or [], body.get("all") is True
-                    if not isinstance(ids, list) or not all(isinstance(x, int) for x in ids):
+                    if not isinstance(ids, list) or not all(isinstance(x, (int, str)) and len(str(x)) < 30
+                                                            for x in ids):
                         raise ApiError(400, "Send shelves: the ids of your BookOrbit shelves")
+                    ids = [str(x) for x in ids]
                     return api.bookorbit_shelves(ids, every)
                 if path == "/api/bookorbit/covers":
                     return dict(api._guard(api.e.start_bookorbit_covers, body.get("apply") is True,

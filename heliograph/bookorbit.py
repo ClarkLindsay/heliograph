@@ -75,14 +75,23 @@ class BookOrbitClient:
             page += 1
 
     def shelves(self):
-        """Your BookOrbit shelves ("collections" in its API): [{"id", "name", "bookCount", ...}]."""
-        return self._req("GET", "/api/v1/collections") or []
+        """Your BookOrbit shelves and smart shelves ("collections" and "smart-scopes" in its API), each with a "key":
+        the shelf's id, or "s:" and the id for a smart shelf. [{"key", "id", "name", "bookCount", "smart", ...}]"""
+        out = [dict(s, key=str(s.get("id")), smart=False) for s in self._req("GET", "/api/v1/collections") or []]
+        try:
+            smart = self._req("GET", "/api/v1/smart-scopes") or []
+        except BookOrbitError:
+            smart = []                                   # an older BookOrbit, or a key that can't see them
+        return out + [dict(s, key=f"s:{s.get('id')}", smart=True) for s in smart]
 
-    def shelf_books(self, shelf_id):
-        """Every book on one shelf, however many pages."""
+    def shelf_books(self, key):
+        """Every book on one shelf or smart shelf (by its key), however many pages. A smart shelf's books are worked
+        out by BookOrbit from its rules each time. Uses the query route, the one BookOrbit lets an API key read."""
+        kind, sid = ("smart-scopes", str(key)[2:]) if str(key).startswith("s:") else ("collections", str(key))
         out, page = [], 0
         while True:
-            d = self._req("GET", f"/api/v1/collections/{int(shelf_id)}/books?page={page}&size=100") or {}
+            d = self._req("POST", f"/api/v1/{kind}/{int(sid)}/books/query",
+                          json={"pagination": {"page": page, "size": 100}}) or {}
             items = d.get("items") or []
             out += items
             if len(items) < 100 or (d.get("total") is not None and len(out) >= d["total"]) or page > 500:
