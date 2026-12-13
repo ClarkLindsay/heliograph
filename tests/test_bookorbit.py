@@ -1000,6 +1000,46 @@ def test_bookorbit_shelves_become_hardcover_lists():
         assert set(kobo["books"]) == {4}                     # all of them were remembered as Heliograph's
 
 
+def test_shelves_go_when_they_change_not_every_sync():
+    shelves = [{"key": "1", "id": 1, "name": "Horror", "bookCount": 3, "updatedAt": "a", "smart": False},
+               {"key": "2", "id": 2, "name": "Kobo", "bookCount": 1, "updatedAt": "a", "smart": False}]
+
+    class Client:
+        reads = 0
+        def shelves(self):
+            Client.reads += 1
+            return [dict(x) for x in shelves]
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, *_ = owned_setup(tmp, [])
+        eng.bookorbit = lambda: Client()
+        runs = []
+        eng.copy_shelves = lambda: runs.append(1)
+        eng.config["bookorbit"].update(url="http://bo", api_key="k", shelves="1")
+
+        def sync():
+            eng.bookorbit_shelves_auto()
+            t = getattr(eng, "_shelves_thread", None)
+            if t:
+                t.join()
+            return len(runs)
+
+        assert sync() == 1                                   # the first time
+        assert sync() == 1 and Client.reads == 2             # nothing changed: BookOrbit asked, Hardcover not
+        shelves[1]["bookCount"] = 2
+        assert sync() == 1                                   # a shelf you didn't pick changed
+        shelves[0]["bookCount"] = 4
+        assert sync() == 2                                   # yours did: sent at this sync
+        eng.state.set("bo_shelves_last", json.dumps({"later": 40}))
+        assert sync() == 3                                   # a big shelf with books left: the next sync goes on
+        eng.state.set("bo_shelves_last", json.dumps({"later": 0}))
+        assert sync() == 3
+        eng.state.set("bo_shelves_at", str(time.time() - 3700))
+        assert sync() == 4                                   # the hourly full copy
+        eng.config["bookorbit"]["shelves"] = ""
+        assert sync() == 4 and Client.reads == 7             # nothing picked: BookOrbit isn't asked either
+
+
 def test_bookorbit_client_reads_shelves_and_smart_shelves():
     calls = []
 
@@ -1021,7 +1061,8 @@ def test_bookorbit_client_reads_shelves_and_smart_shelves():
     assert calls[-1][:2] == ("POST", "/api/v1/collections/4/books/query")
 
 
-ALL = [test_bookorbit_shelves_become_hardcover_lists, test_bookorbit_client_reads_shelves_and_smart_shelves,
+ALL = [test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
+       test_bookorbit_client_reads_shelves_and_smart_shelves,
        test_add_owned_waits_for_hardcover_to_show_it,
        test_hardcover_owned_list_syncs_to_services,
        test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned,

@@ -18,7 +18,8 @@ OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books adde
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
 REVIEWS_EVERY = 3600             # how often BookOrbit's Personal Reviews are checked for Hardcover
-SHELVES_EVERY = 3600             # how often the BookOrbit shelves you picked are copied to your Hardcover lists
+SHELVES_EVERY = 3600             # a full copy of your picked BookOrbit shelves at least this often (each sync checks
+                                 # BookOrbit for changed shelves and sends those straight away)
 SHELF_ADDS = 300                 # at most this many books put on lists a run (Hardcover allows 5,000 calls a day)
 HALF_STARS = (3, 12, 0)          # first BookOrbit whose Hardcover sync keeps half stars (bookorbit#2451)
 
@@ -104,14 +105,36 @@ class BookOrbitJobs:
         t = getattr(self, "_shelves_thread", None)
         return bool(t and t.is_alive())
 
+    @staticmethod
+    def _shelves_sig(picked):
+        """What BookOrbit's shelf list says about the picked shelves: a shelf whose name, count or last change
+        differs from last time has changed. (A smart shelf that swaps one book for another keeps its count: the
+        full copy every SHELVES_EVERY catches that.)"""
+        return json.dumps(sorted([s.get("key"), s.get("name"), s.get("bookCount"), s.get("workCount"),
+                                  s.get("updatedAt")] for s in picked))
+
     def bookorbit_shelves_auto(self):
-        """Every SHELVES_EVERY, in the background: the shelves you picked are copied to your Hardcover lists."""
+        """Each sync: one look at BookOrbit's shelf list, and a copy to Hardcover (in the background) only when a
+        picked shelf changed, a big shelf has books left to send, or the hourly full copy is due. Nothing is asked of
+        Hardcover otherwise."""
         c = self.config["bookorbit"]
         if self.dry or not (c.get("url") and c.get("api_key") and str(c.get("shelves") or "").strip()):
             return
-        if self._shelves_running() or time.time() - float(self.state.get("bo_shelves_at") or 0) < SHELVES_EVERY:
+        if self._shelves_running():
+            return
+        try:
+            picked = self.picked_shelves(self.bookorbit().shelves())
+        except Exception as e:
+            self.log.debug("BookOrbit: couldn't read your shelves: %s", e)
+            return
+        if not picked:
+            return
+        sig, last = self._shelves_sig(picked), json.loads(self.state.get("bo_shelves_last") or "{}") or {}
+        due = time.time() - float(self.state.get("bo_shelves_at") or 0) >= SHELVES_EVERY
+        if not (due or sig != self.state.get("bo_shelves_sig") or last.get("later")):
             return
         self.state.set("bo_shelves_at", str(time.time()))
+        self.state.set("bo_shelves_sig", sig)
         self._shelves_thread = threading.Thread(target=self.copy_shelves, daemon=True, name="bookorbit-shelves")
         self._shelves_thread.start()
 
@@ -120,7 +143,7 @@ class BookOrbitJobs:
         A book that comes onto the shelf goes on the list; one that leaves the shelf comes off, but only if Heliograph
         put it there. Books BookOrbit hasn't matched to Hardcover are skipped. Changes nothing on BookOrbit.
         Smart shelves work the same way: BookOrbit works out their books, and a book that stops matching comes off.
-        A big first run is spread out: SHELF_ADDS books a run, the rest next time."""
+        A big first run is spread out: SHELF_ADDS books a run, the rest at the next syncs."""
         last = {"at": time.time(), "added": 0, "removed": 0, "skipped": 0, "made": [], "errors": []}
         try:
             client, hc = self.bookorbit(), self.hc()
