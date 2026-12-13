@@ -386,8 +386,7 @@ function account(){const m=$('#main'),tok=tabToken;
  api('/api/admin/users').then(render).catch(e=>note(out,e.message,'bad'))}
 function note(el,text,cls){el.replaceChildren(h('div',{class:'msg '+(cls||'')},text))}
 /* A box that saves as you tick (shelves, lists): "Saved" beside the tick, and Save settings knows it's done. */
-let tickSaved=0;
-function savedBeside(box,attr,val){tickSaved=Date.now();const c=[...box.querySelectorAll('input')].find(i=>i.dataset[attr]===String(val));
+function savedBeside(box,attr,val){const c=[...box.querySelectorAll('input')].find(i=>i.dataset[attr]===String(val));
  const l=c&&c.closest('label');if(!l)return;const s=h('span',{class:'small',style:'color:var(--ok);margin-left:8px;white-space:nowrap'},'✓ Saved');
  (l.lastElementChild||l).append(s);setTimeout(()=>s.remove(),2500)}
 
@@ -1323,7 +1322,9 @@ const SMTP_PRESETS=[
 async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
  try{const [s,hcs,stt,pd]=await Promise.all([api('/api/settings'),api('/api/hardcover/sign-in').catch(()=>({})),api('/api/status').catch(()=>({})),api('/api/push').catch(()=>null)]);
   const res=h('div'),inputs=[],bySec={};s.sections.forEach(S=>bySec[S.section]=S);
-  const dirty=h('span',{class:'small mut'});settingsDirty=false;const touched=()=>{settingsDirty=true;setText(dirty,'Unsaved changes')};
+  const dirty=h('span',{class:'small mut'});settingsDirty=false;const touched=()=>{settingsDirty=true;setText(dirty,'Unsaved changes');showBar()};
+  /* Save settings only shows once a field has changed, or for a moment after saving to say how it went. */
+  const showBar=()=>{saveBar.style.display=settingsDirty||res.childNodes.length?'':'none'};
   const field=(S,f)=>{let inp;
    if(f.kind==='bool')inp=h('input',{type:'checkbox',checked:!!f.value,disabled:f.locked});
    else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},(CHOICE_TEXT[f.key.replace(/^(push|ntfy|webhook|email)_for$/,'_for')]||{})[o]||o)));
@@ -1432,11 +1433,11 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
   if(!settingsSec||!panes[settingsSec])settingsSec=stt.hardcover_token===false?'hardcover':'services';
   const nav=h('div',{class:'row pills',style:'margin-bottom:12px;gap:6px'});
   const show=k=>{settingsSec=k;NAV.forEach(([x])=>panes[x].style.display=x===k?'':'none');[...nav.children].forEach(b=>b.classList.toggle('pri',b.dataset.k===k));
-   saveBar.style.display=['appearance','about'].includes(k)?'none':''};
+   showBar()};
   nav.append(...NAV.map(([k,l])=>{const b=h('button',{class:'btn small',type:'button',onclick:()=>show(k)},l);b.dataset.k=k;return b}));
   const saveBar=h('div',{class:'savebar row'},h('button',{class:'btn pri',onclick:async()=>{const body={};for(const{S,f,inp}of inputs){if(f.locked)continue;let v=f.kind==='bool'?inp.checked:inp.value;if(f.auto&&!f.value&&v===f.auto)v='';body[S]=body[S]||{};body[S][f.key]=v}
-     try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):(Date.now()-tickSaved<6e5?'Nothing else to save: ticked shelves and lists save as you tick them.':'No changes.')+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings'),dirty,h('span',{class:'grow'}),res);
-  if(savedMsg){note(res,savedMsg.t,savedMsg.c);savedMsg=null}
+     try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):'No changes.'+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings'),dirty,h('span',{class:'grow'}),res);
+  if(savedMsg){note(res,savedMsg.t,savedMsg.c);savedMsg=null;setTimeout(()=>{if(res.isConnected&&!settingsDirty){res.replaceChildren();showBar()}},4000)}
   const warn=stt.secrets&&!stt.secrets.encrypted?h('div',{class:'msg warn small'},'Secrets are stored unencrypted. ',h('a',{href:'#',onclick:e=>{e.preventDefault();sq.value='';search();show('about')}},'Why, and how to fix it')):null;
   /* Search: every section at once, only the settings that match (a match in a card's title keeps the whole card),
      folded parts opened to show them. Clearing it puts everything back as it was. */
@@ -1451,7 +1452,7 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
    const hit=el=>{const t=(el.textContent+' '+[...el.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' ')).toLowerCase();return words.every(w=>t.includes(w))};
    const own=f=>{const t=[f.textContent];f.querySelectorAll('.field').forEach(g=>t[0]=t[0].replace(g.textContent,''));return t[0]};   // its text, not the settings inside it
    const reveal=(el,top)=>{for(let p=el;p;p=p.parentElement){p.classList.remove('sx-hide');if(p.tagName==='DETAILS'&&!p.open){p.open=true;opened.push(p)}if(p===top)break}};
-   nav.style.display='none';saveBar.style.display='';let found=0;
+   nav.style.display='none';showBar();let found=0;
    NAV.forEach(([k])=>{let n=0;
     [...panes[k].children].forEach(c=>{if(c===heads[k])return;
      const fs=[...c.querySelectorAll('.field')],head=c.querySelector('h3,summary>b');let ok=false;

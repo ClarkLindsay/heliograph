@@ -21,7 +21,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ### Changed
 - **Settings where you'd look for them.** The daily backup is turned on and off in **Tools → Backup**, and verbose
   logging in **Tools → Log**. What a service gets when you turn it on is at the bottom of **Settings → Services**. Only
-  the progress step for the mode you use is shown.
+  the progress step for the mode you use is shown. **Save settings** appears once you change something.
 
 ### Fixed
 - **Pull down to refresh** works on iPhone, on every page of the installed app, and brings in a new version of
