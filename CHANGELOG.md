@@ -5,8 +5,24 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
+- **Search settings.** Type in the box at the top of **Settings** to find a setting wherever it is. Only the ones that
+  match show, with folded options opened.
+- **Send all your lists.** **All my lists** under **Settings → Sync** sends every Hardcover list, including ones you make
+  later, so you don't have to tick each one.
+- **Your lists on Pagebound.** Lists you send now also become shelves on Pagebound. A list called **TBR** or **To Be
+  Read** moves its Want to Read books from Pagebound's *Interested* shelf to its own *TBR* shelf.
 - **A way to support Heliograph.** **Settings → About** has a link to buy its developer a coffee. It's optional and
   unlocks nothing: Heliograph stays free.
+
+### Changed
+- **Settings where you'd look for them.** The daily backup is turned on and off in **Tools → Backup**, and verbose
+  logging in **Tools → Log**. What a service gets when you turn it on is at the bottom of **Settings → Services**. Only
+  the progress step for the mode you use is shown.
+
+### Fixed
+- A list named like a reading status, such as *Paused* or *Read*, is no longer sent as a list. Its books already go to
+  each service's shelf for that status, and a second shelf with the same name could fight it.
+- Labels in folded settings, such as **Timing and progress**, were centered on phones.
 
 ## 0.12.0 (2026-12-12)
 

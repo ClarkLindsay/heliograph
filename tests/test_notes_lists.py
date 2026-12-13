@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.dirname(__file__))
 from heliograph import notes, pace
 from heliograph.hardcover import Book
-from heliograph.providers import goodreads
+from heliograph.providers import goodreads, pagebound
 from heliograph.providers.base import ProviderError
 from heliograph.providers.storygraph import StoryGraph
 from test_engine import make
@@ -218,6 +218,81 @@ def test_lists_go_out_and_only_ours_come_off():
         hc.lists[1]["books"] = set()
         run()
         assert p.listed[-1] == ("R1", False, "Space") and len(p.listed) == 2
+
+
+def test_all_lists_and_status_names():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, e = world(tmp)
+        def run():
+            e.sync_owned()
+            t = getattr(e, "_owned_thread", None)
+            if t:
+                t.join(5)
+        hc.lists = [{"slug": s, "name": n, "books": {10}} for s, n in
+                    (("owned", "Owned"), ("space", "Space"), ("paused", "Paused"), ("dnf-2", "Did not finish"))]
+        got = e.other_lists()["lists"]
+        assert [(x["slug"], x["builtin"]) for x in got] == [("space", None), ("paused", "Paused"),
+                                                             ("dnf-2", "Did Not Finish")], got
+        # a list named like a status can't be picked, nor sent if it was picked before
+        assert [x["on"] for x in e.pick_lists(["space", "paused"])["lists"]] == [True, False, False]
+        e.common["lists"] = "space,paused"
+        run()
+        run()
+        assert p.listed == [("R1", True, "Space")], p.listed
+        # all of them, and one made later
+        r = e.pick_lists([], every=True)
+        assert r["all"] and [x["on"] for x in r["lists"]] == [True, False, False]
+        hc.lists.append({"slug": "later", "name": "Later", "books": {10}})
+        run()
+        run()
+        assert p.listed[-1] == ("R1", True, "Later") and len(p.listed) == 2, p.listed
+        assert not e.pick_lists(["space"])["all"]
+
+
+class PB:
+    """Enough of Pagebound to hold statuses and shelves."""
+    def __init__(self, status="interested"):
+        self.ub = {"id": "U1", "status": status, "shelves": [], "owned": False}
+        self.shelves, self.puts = [{"id": 1, "name": "favorites"}], []
+    def req(self, path, method="GET", body=None):
+        if path == "/api/v1/shelves" and method == "GET":
+            return 200, list(self.shelves)
+        if path == "/api/v1/shelves":
+            self.shelves.append({"id": len(self.shelves) + 1, "name": body["shelf"]["name"]})
+            return 201, self.shelves[-1]
+        if path == "/api/v1/user_books/U1" and method == "PUT":
+            self.puts.append(body)
+            self.ub.update(status=body["status"], shelves=list(body["shelf_ids"]))
+            return 200, {}
+        raise AssertionError(path)
+    def provider(self):
+        p = pagebound.Pagebound.__new__(pagebound.Pagebound)
+        p.log, p._req = LOG, self.req
+        p._user_book = lambda rid: (dict(self.ub), None)
+        return p
+
+
+def test_pagebound_tbr_and_shelves():
+    pb = PB()
+    p = pb.provider()
+    b = Book(1, "Dune", status="want")
+    assert p.set_on_list("1:u", b, True, "TBR") and pb.ub["status"] == "tbr"
+    assert not p.set_on_list("1:u", b, True, "To Be Read")             # already there
+    assert pagebound.STATUS_BY["tbr"] == "want"
+    assert p.set_favorite("1:u", b, True) and pb.ub["status"] == "tbr"   # other changes keep it on TBR
+    p.set_status("1:u", "want", b)
+    assert pb.ub["status"] == "tbr"
+    assert p.set_on_list("1:u", b, False, "tbr") and pb.ub["status"] == "interested"
+    assert not p.set_on_list("1:u", b, True, "Interested") and not pb.puts[-1]["status"] == "tbr"
+    # a finished book stays finished, whatever list it's on
+    pb.ub["status"] = "finished"
+    assert not p.set_on_list("1:u", b, True, "TBR") and pb.ub["status"] == "finished"
+    # any other list: a shelf of that name, made the first time
+    assert p.set_on_list("1:u", b, True, "Cosy winter") and pb.ub["status"] == "finished"
+    shelf = next(s["id"] for s in pb.shelves if s["name"] == "Cosy winter")
+    assert shelf in pb.ub["shelves"] and not p.set_on_list("1:u", b, True, "cosy winter")
+    assert p.set_on_list("1:u", b, False, "Cosy winter") and shelf not in pb.ub["shelves"]
+    assert len(pb.shelves) == 2
 
 
 # ---- pace

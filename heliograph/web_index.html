@@ -124,7 +124,7 @@ a{color:var(--cyan);text-decoration:none;transition:color .12s,text-shadow .12s}
 .logos button:hover{color:var(--fg);border-color:color-mix(in srgb,var(--sun) 55%,var(--line2))}
 .logos button.on{color:var(--fg);border-color:var(--sun);box-shadow:0 0 0 1px var(--sun),0 0 14px var(--sunglow)}
 .logos img{width:44px;height:44px;border-radius:10px;display:block}
-.prog{margin:8px 0}.more{text-align:center}
+.prog{margin:8px 0}p.more{text-align:center}.sx-hide{display:none!important}
 .field.check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.field.check>input{margin-top:3px;flex:none}.field .hint{display:block;margin-top:2px}
 #offline{margin:10px auto 0;width:min(1068px,calc(100% - 32px));box-sizing:border-box;padding:8px 13px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13px}
 .savebar{position:sticky;bottom:12px;z-index:5;flex-wrap:wrap;gap:10px;margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 8px 24px -12px #0008}
@@ -500,6 +500,7 @@ function toolsTab(){const m=$('#main'),nav=h('div',{class:'row pills',style:'mar
  ({import:importTab,health:healthTool,cleanup:hardcoverTab,editions:editionsTool,backup:backupTool,bookorbit:bookorbitTool,log:logTool})[cur[0]]()}
 /* Backup (backup.py): what there is, and a file to keep elsewhere. */
 function backupTool(){const m=toolMount||$('#main'),tok=tabToken,head=h('div'),out=h('div'),day=h('select',{'aria-label':'Which day'});
+ const auto=h('input',{type:'checkbox',onchange:async()=>{try{await api('/api/settings',{common:{backup:auto.checked}});draw(await api('/api/backup'))}catch(e){auto.checked=!auto.checked;note(out,e.message,'bad')}}});
  const get=fmt=>async e=>{const url='/api/backup/download?fmt='+fmt+(day.value?'&day='+encodeURIComponent(day.value):'');
   if(!ON_PHONE){location.href=url;return}              // an installed app on a phone has no way back from a download: share it
   e.target.disabled=true;note(out,'Getting the file…');
@@ -514,12 +515,13 @@ function backupTool(){const m=toolMount||$('#main'),tok=tabToken,head=h('div'),o
  const draw=r=>{if(tok!==tabToken)return;const l=r.last;
   fill(head,l?h('div',{},h('b',{},`${l.books} books and ${l.reads} reads`),h('span',{class:'mut'},`, backed up ${ago(l.at)}`)):h('div',{class:'mut'},r.on?'The first backup is made after the next sync.':'No backup yet.'),
    r.error?h('div',{class:'msg warn small'},`The last try failed: ${r.error}. It tries again every hour.`):null,
-   r.on?null:h('p',{class:'small mut'},'The daily backup is turned off in Settings → Sync → Timing and progress.'));
+   null);auto.checked=r.on;
   fill(day,r.days.map(d=>h('option',{value:d},when(d))));[day,json,csv].forEach(x=>x.disabled=!r.days.length)};
  const now=h('button',{class:'btn pri',onclick:async()=>{now.disabled=true;note(out,'Reading your Hardcover library…');
   try{draw(await api('/api/backup',{}));note(out,'Backed up.','good')}catch(e){note(out,e.message,'bad')}now.disabled=false}},'Back up now');
  fill(m,h('div',{class:'card'},h('h3',{},'Your Hardcover library'),head,
    h('div',{class:'row',style:'margin-top:12px'},day,json,csv,h('span',{class:'grow'}),now),out,
+   h('label',{class:'field check',style:'margin-top:12px'},auto,h('span',{},'Back up every day',h('span',{class:'small mut hint'},'Kept here: the last 14 days, and one a month for a year'))),
    h('p',{class:'small mut',style:'margin:12px 0 0'},'Every book with all its reads, ratings, reviews, lists and notes, and what each is linked to. The last 14 days are kept, and one a month for a year. The CSV uses Goodreads’ layout, which most book apps can import; it has one finish date per book and whole stars.')));
  api('/api/backup').then(draw).catch(e=>note(out,e.message,'bad'))}
 /* Library checkup (checkup.py): likely mistakes, each with a link to Hardcover. Changes nothing. */
@@ -583,6 +585,7 @@ function healthTool(){const m=toolMount||$('#main'),tok=tabToken;
    h('div',{class:'prog'},h('div',{class:'bar'},k.bar)),k.out,k.list));
  loop(async()=>{try{return await poll()}catch(e){note(k.out,e.message,'bad');return 8000}},tok)}
 function logTool(){const tok=tabToken;let lines=null,shown=null;
+ const vb=h('input',{type:'checkbox',onchange:async()=>{try{await api('/api/settings',{common:{verbose_logging:vb.checked}})}catch(e){vb.checked=!vb.checked}}});
  const pre=h('pre',{style:'max-height:70vh;margin:10px 0 0'},'Loading…');
  const find=h('input',{type:'search',class:'grow',style:'min-width:14em',placeholder:'Filter: a title, a service, a word…',oninput:()=>draw()});
  const issues=h('input',{type:'checkbox',onchange:()=>draw()});
@@ -590,8 +593,9 @@ function logTool(){const tok=tabToken;let lines=null,shown=null;
   const v=lines.filter(l=>(!issues.checked||/ (WARNING|ERROR|CRITICAL) /.test(l))&&(!f||l.toLowerCase().includes(f)));
   const txt=v.length?v.join('\n'):(f||issues.checked?'Nothing matches.':'The log is empty.');if(txt===shown)return;
   const atEnd=shown===null||pre.scrollTop+pre.clientHeight>=pre.scrollHeight-24;shown=txt;pre.textContent=txt;if(atEnd)pre.scrollTop=pre.scrollHeight}
- fill(toolMount,h('div',{class:'card'},h('div',{class:'row'},find,h('label',{class:'small row',style:'gap:6px'},issues,'Warnings and errors only')),pre));
- loop(async()=>{const r=await api('/api/log?n=500');if(tok!==tabToken)return;lines=r.lines;draw();return 8000},tok)}
+ fill(toolMount,h('div',{class:'card'},h('div',{class:'row'},find,h('label',{class:'small row',style:'gap:6px'},issues,'Warnings and errors only'),
+   h('label',{class:'small row',style:'gap:6px',title:'Every book checked on every cycle: for tracking down a problem'},vb,'Verbose logging')),pre));
+ loop(async()=>{const r=await api('/api/log?n=500');if(tok!==tabToken)return;if(lines===null)vb.checked=!!r.verbose;lines=r.lines;draw();return 8000},tok)}
 async function bookorbitTool(){const tok=tabToken;let j={};try{j=await api('/api/bookorbit')}catch(e){}
  if(tok!==tabToken)return;
  if(j.bo_url){bookorbitTab();return}
@@ -1287,7 +1291,7 @@ function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-labe
    Every field is built once: switching section only hides the others, so unsaved changes survive it, and one
    Save sends them all. Options most people never touch fold away under "More options". */
 let settingsSec=null;
-const CHOICE_TEXT={_for:{all:'Alerts and the weekly digest',alerts:'Alerts only',digest:'Weekly digest only',off:'Nothing (off, settings are kept)'}};
+const CHOICE_TEXT={initial_sync:{baseline:'Send only what changes from then on',import_all:'Send your whole library'},_for:{all:'Alerts and the weekly digest',alerts:'Alerts only',digest:'Weekly digest only',off:'Nothing (off, settings are kept)'}};
 /* "Sync reviews: your review goes to ..." -> ["Sync reviews", "Your review goes to ..."]: a short name, the rest as a hint. */
 function splitLabel(l){const at=[l.indexOf(': '),l.indexOf(' (')].filter(i=>i>=6);if(!at.length)return [l,null];
  const i=Math.min(...at),rest=l[i]===':'?l.slice(i+2):l.slice(i+1);return [l.slice(0,i),rest.charAt(0).toUpperCase()+rest.slice(1)]}
@@ -1296,7 +1300,7 @@ const SERVICES=['goodreads','storygraph','fable','pagebound','librarything'];
 const MORE={hardcover:['home_url'],goodreads:['cookie_refresh_account','favorites_shelf','user_agent','request_delay_seconds','waf_cooldown_minutes','home_url'],
  storygraph:['home_url'],fable:['home_url'],pagebound:['home_url'],librarything:['session_cookie','read_collection_id','user_agent','home_url'],
  bookorbit:['web_url'],alerts:['after_minutes','failing_books','app_url'],
- common:['poll_interval_minutes','min_update_interval_seconds','progress_mode','progress_step_percent','progress_step_pages','initial_sync','backup','verbose_logging']};
+ common:['poll_interval_minutes','min_update_interval_seconds','progress_mode','progress_step_percent','progress_step_pages']};
 const SYNC_GROUPS=[['What to sync',['sync_want_to_read','sync_paused_dnf','sync_ratings','read_wait_minutes','sync_reviews','overwrite_reviews','sync_notes','sync_owned','sync_favorites','remove_from_services']],
  ['Finding your books on each service',['link_by_isbn','link_by_title','preferred_language','avoid_audiobooks']]];
 const SMTP=['smtp_host','smtp_port','smtp_security','smtp_user','smtp_password','smtp_from'];
@@ -1365,13 +1369,20 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
      h('div',{style:'margin-top:8px'},plain(S),more(S,MORE[k])));
     const box=inputs.find(x=>x.S===k&&x.f.key==='enabled');if(box)box.inp.addEventListener('change',()=>{pill.textContent=box.inp.checked?'On':'Off'});
     return d});
-   views.services=[intro('Turn on the services you want your Hardcover reading copied to. A service you turn on first records your current library and sends nothing until something changes (unless “First run” under Sync → More options says import_all). Changes apply on the next sync.'),...svc]}
+   const first=bySec.common&&pick(bySec.common,['initial_sync'])[0];
+   views.services=[intro('Turn on the services you want your Hardcover reading copied to. Changes apply on the next sync.'),...svc,
+    first?card(field(bySec.common,first),h('div',{class:'small mut hint'},'Usually only what changes, so nothing you already have there is sent again. To copy your whole library once, see Your first sync in the wiki.')):null]}
   if(bySec.common){const S=bySec.common,mt=h('div',{class:'small'});
    const showM=r=>{const n=Object.keys(r.adjusted).length;setText(mt,r.learned_from?`Learned from ${r.learned_from} edition(s) you picked by hand; ${n} of its weights have moved from the defaults.`:'Using its built-in judgement; it hasn’t learned from your picks yet.')};
    api('/api/matching').then(showM).catch(()=>{});
+   /* Only the progress step for the mode you're in shows. */
+   const timing=S=>{const d=more(S,MORE.common,'Show these options'),x=k=>(inputs.find(y=>y.S==='common'&&y.f.key===k)||{}).inp;
+    const flip=()=>{const pc=x('progress_mode')?.value==='percent';[['progress_step_percent',pc],['progress_step_pages',!pc]].forEach(([k,on])=>{const el=x(k)?.closest('.field');if(el)el.style.display=on?'':'none'})};
+    x('progress_mode')?.addEventListener('change',flip);flip();
+    return card(h('h3',{style:'margin-top:0'},'Timing and progress'),h('p',{class:'small mut',style:'margin:0'},'How often Heliograph checks Hardcover, and how progress is sent.'),d)};
    views.sync=[intro('How Heliograph syncs. The defaults suit most people.'),
     ...SYNC_GROUPS.map(([t,keys],i)=>card(h('h3',{style:'margin-top:0'},t),pick(S,keys).map(f=>field(S,f)),i?null:listsBox())),
-    card(h('h3',{style:'margin-top:0'},'Timing and progress'),h('p',{class:'small mut',style:'margin:0'},'How often Heliograph checks Hardcover, and how progress is sent.'),more(S,MORE.common,'Show these options')),
+    timing(S),
     card(h('h3',{style:'margin-top:0'},'Smart matching'),
      h('p',{class:'small mut'},'Decides whether a search result is your book: it understands volume numbers (Vol. / Volume / Book / #, roman numerals), series tags and subtitles, never links box sets, study guides or adaptations to a single book, tries a second search when the first finds nothing, and offers its best near miss as a one-click suggestion. It runs entirely on this server (no AI service, nothing sent anywhere) and learns from the editions you pick in “Find edition…”.'),
      h('div',{class:'row'},mt,h('span',{class:'grow'}),h('button',{class:'btn small',onclick:async()=>{if(!confirm('Forget what matching has learned from your picks?'))return;try{showM(await api('/api/matching/reset',{}))}catch(e){setText(mt,e.message)}}},'Reset what it learned')))]}
@@ -1419,8 +1430,34 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
   const saveBar=h('div',{class:'savebar row'},h('button',{class:'btn pri',onclick:async()=>{const body={};for(const{S,f,inp}of inputs){if(f.locked)continue;let v=f.kind==='bool'?inp.checked:inp.value;if(f.auto&&!f.value&&v===f.auto)v='';body[S]=body[S]||{};body[S][f.key]=v}
      try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):'No changes.'+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings'),dirty,h('span',{class:'grow'}),res);
   if(savedMsg){note(res,savedMsg.t,savedMsg.c);savedMsg=null}
-  const warn=stt.secrets&&!stt.secrets.encrypted?h('div',{class:'msg warn small'},'Secrets are stored unencrypted. ',h('a',{href:'#',onclick:e=>{e.preventDefault();show('about')}},'Why, and how to fix it')):null;
-  fill(m,warn,nav,...NAV.map(([k])=>panes[k]),saveBar);show(settingsSec);
+  const warn=stt.secrets&&!stt.secrets.encrypted?h('div',{class:'msg warn small'},'Secrets are stored unencrypted. ',h('a',{href:'#',onclick:e=>{e.preventDefault();sq.value='';search();show('about')}},'Why, and how to fix it')):null;
+  /* Search: every section at once, only the settings that match (a match in a card's title keeps the whole card),
+     folded parts opened to show them. Clearing it puts everything back as it was. */
+  const sq=h('input',{type:'search',placeholder:'Search settings','aria-label':'Search settings',style:'width:100%;margin-bottom:10px',oninput:()=>search()});
+  const heads={},opened=[],away=h('div'),none=h('p',{class:'small mut',style:'display:none'},'No setting matches that.');
+  NAV.forEach(([k,l])=>{heads[k]=h('h3',{style:'display:none;margin:16px 0 8px'},l);panes[k].prepend(heads[k])});
+  const ELSEWHERE=[['verbose logging debug detail log','Verbose logging','Tools → Log','log'],['daily backup back up copy export download','Daily backup','Tools → Backup','backup']];
+  function search(){const words=sq.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+   m.querySelectorAll('.sx-hide').forEach(e=>e.classList.remove('sx-hide'));opened.splice(0).forEach(d=>d.open=false);
+   Object.values(heads).forEach(x=>x.style.display='none');away.replaceChildren();none.style.display='none';
+   if(!words.length){nav.style.display='';show(settingsSec);return}
+   const hit=el=>{const t=(el.textContent+' '+[...el.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' ')).toLowerCase();return words.every(w=>t.includes(w))};
+   const own=f=>{const t=[f.textContent];f.querySelectorAll('.field').forEach(g=>t[0]=t[0].replace(g.textContent,''));return t[0]};   // its text, not the settings inside it
+   const reveal=(el,top)=>{for(let p=el;p;p=p.parentElement){p.classList.remove('sx-hide');if(p.tagName==='DETAILS'&&!p.open){p.open=true;opened.push(p)}if(p===top)break}};
+   nav.style.display='none';saveBar.style.display='';let found=0;
+   NAV.forEach(([k])=>{let n=0;
+    [...panes[k].children].forEach(c=>{if(c===heads[k])return;
+     const fs=[...c.querySelectorAll('.field')],head=c.querySelector('h3,summary>b');let ok=false;
+     const yes=c.tagName==='P'?[]:fs.filter(f=>words.every(w=>(own(f)+' '+(f.querySelector('[aria-label]')?.getAttribute('aria-label')||'')).toLowerCase().includes(w)));
+     if(yes.length){fs.forEach(f=>{if(!yes.some(y=>y===f||y.contains(f)||f.contains(y)))f.classList.add('sx-hide')});yes.forEach(f=>reveal(f,c));ok=true}
+     else if(c.tagName!=='P'&&(head?hit(head):!fs.length&&hit(c))){ok=true;[c,...c.querySelectorAll('details')].forEach(d=>{if(d.tagName==='DETAILS'&&!d.open){d.open=true;opened.push(d)}})}
+     if(ok)n++;else c.classList.add('sx-hide')});
+    heads[k].style.display=n?'':'none';panes[k].style.display=n?'':'none';found+=n});
+   const aw=ELSEWHERE.filter(([t,l])=>words.every(w=>(t+' '+l.toLowerCase()).includes(w)));
+   fill(away,aw.length?card(h('h3',{style:'margin-top:0'},'Elsewhere'),aw.map(([,l,where,sub])=>h('div',{class:'row small',style:'margin:4px 0'},h('span',{class:'grow'},l),
+     h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub=sub;setTab('tools')}},where+' →')))):null);
+   none.style.display=found||aw.length?'none':''}
+  fill(m,warn,sq,nav,...NAV.map(([k])=>panes[k]),away,none,saveBar);show(settingsSec);
   {const on=nav.querySelector('.pri');if(on&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-16}
  }catch(e){fill(m,appearanceCard(),h('div',{class:'msg bad'},e.message))}}
 /* Sign in with Hardcover (hardcover_login.py): a code to approve there, and the page notices when you have. */
@@ -1436,13 +1473,20 @@ function signInBox(r,tok){const box=h('div'),out=h('div');
    r.state==='failed'?h('div',{class:'msg bad small'},r.error):null,out)};
  draw(r);return box}
 /* Your other Hardcover lists: each one ticked becomes a shelf on Goodreads and a tag on StoryGraph. Saved as you tick. */
+/* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
+   reading status is shown but can't be ticked: its books already go to each service's own shelf for that status. */
 function listsBox(){const box=h('div'),out=h('div');
+ const save=async body=>{try{draw(await api('/api/lists',body));note(out,'Saved. The next sync sends it.','good')}catch(e){note(out,e.message,'bad');api('/api/lists').then(draw).catch(()=>{})}};
  const draw=r=>{if(!r.lists.length||!r.services.length){box.replaceChildren();return}
-  const boxes=r.lists.map(x=>{const c=h('input',{type:'checkbox',checked:x.on});c.dataset.slug=x.slug;c.addEventListener('change',async()=>{
-     try{await api('/api/lists',{lists:boxes.filter(b=>b.checked).map(b=>b.dataset.slug)});note(out,'Saved. The next sync sends it.','good')}catch(e){c.checked=!c.checked;note(out,e.message,'bad')}});return c});
-  fill(box,h('div',{style:'margin-top:14px;padding-top:12px;border-top:1px solid var(--line)'},h('div',{},'Your other Hardcover lists'),
-   h('div',{class:'small mut hint',style:'margin:2px 0 6px'},'Each list you tick becomes a shelf on Goodreads and a tag on StoryGraph, and follows your changes. A shelf or tag you gave a book yourself is never removed.'),
-   r.lists.map((x,i)=>h('label',{class:'field check'},boxes[i],h('span',{},x.name,h('span',{class:'small mut'},` · ${x.books} book${x.books===1?'':'s'}`)))),out))};
+  const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{lists:r.lists.filter(x=>x.on).map(x=>x.slug)})});
+  const boxes=r.lists.map(x=>{const c=h('input',{type:'checkbox',checked:x.on,disabled:r.all||!!x.builtin});c.dataset.slug=x.slug;
+   c.addEventListener('change',()=>save({lists:boxes.filter(b=>b.checked&&!b.disabled).map(b=>b.dataset.slug)}));return c});
+  const on=r.services,where=[on.includes('Goodreads')||on.includes('Pagebound')?'a shelf on '+on.filter(s=>s!=='StoryGraph').join(' and '):null,on.includes('StoryGraph')?'a tag on StoryGraph':null].filter(Boolean).join(' and ');
+  fill(box,h('div',{class:'field',style:'display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)'},h('div',{},'Your other Hardcover lists'),
+   h('div',{class:'small mut hint',style:'margin:2px 0 6px'},`Each list you send becomes ${where}, and follows your changes.`+(on.includes('Pagebound')?' A list called TBR fills Pagebound’s own TBR shelf instead.':'')+' A shelf or tag you gave a book yourself is never removed.'),
+   h('label',{class:'field check'},every,h('span',{},'All my lists',h('span',{class:'small mut hint'},'Including any you make later'))),
+   r.lists.map((x,i)=>h('label',{class:'field check',style:'margin-left:26px'+(x.builtin?';opacity:.6':'')},boxes[i],h('span',{},x.name,h('span',{class:'small mut'},` · ${x.books} book${x.books===1?'':'s'}`),
+    x.builtin?h('span',{class:'small mut hint'},x.builtin==='Owned'||x.builtin==='Favorites'?`Sent with ${x.builtin} (Sync owned books, Sync favorites)`:`Not needed: your ${x.builtin} books already go to each service’s ${x.builtin} shelf`):null))),out))};
  api('/api/lists').then(draw).catch(()=>{});return box}
 const IC={refresh:'<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
  home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',

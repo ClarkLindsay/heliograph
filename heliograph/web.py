@@ -209,8 +209,8 @@ SPEC = {
         ("poll_interval_minutes", "Poll Hardcover every (minutes)", "int"),
         ("min_update_interval_seconds", "Min seconds between progress updates", "int"),
         ("progress_mode", "Progress mode", "choice:pages,percent"),
-        ("progress_step_percent", "Progress step (%) in percent mode", "int"),
-        ("progress_step_pages", "Progress step (pages) in pages mode", "int"),
+        ("progress_step_percent", "Progress step: how far you read, in percent, before it's sent", "int"),
+        ("progress_step_pages", "Progress step: how far you read, in pages, before it's sent", "int"),
         ("link_by_isbn", "Automatically link by ISBN", "bool"),
         ("link_by_title", "Automatically link by title and author", "bool"),
         ("preferred_language", "Preferred edition language (blank = any)", "str"),
@@ -239,10 +239,11 @@ SPEC = {
                                  "(off / want = only Want to Read books / all = any status, "
                                  "deletes ratings and reviews there too)",
          "choice:off,want,all"),
-        ("initial_sync", "First run for a newly enabled service", "choice:baseline,import_all"),
+        ("initial_sync", "When you turn on a service", "choice:baseline,import_all"),
         ("backup", "Back up your Hardcover library every day (kept here: the last 14 days, and one a month for a year)",
          "bool"),
-        ("verbose_logging", "Verbose logging", "bool")]),
+        ("verbose_logging", "Verbose logging: every book checked on every cycle, for tracking down a problem",
+         "bool")]),
     "alerts": ("Alerts", [
         ("push_for", "Use notifications on your devices for", "choice:all,alerts,digest,off"),
         ("ntfy_url", "ntfy topic URL, for phone notifications (e.g. https://ntfy.sh/a-topic-only-you-know)", "str"),
@@ -499,7 +500,7 @@ class Api:
         return self.import_status()
 
     def log_lines(self, n):
-        return {"lines": tail(self.log_path, n)}
+        return {"lines": tail(self.log_path, n), "verbose": bool(self.cfg["common"]["verbose_logging"])}
 
     # ---- actions
     def _guard(self, fn, *a, **kw):
@@ -1211,10 +1212,10 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/backup":
                     return api._guard(backup.run, api.e)
                 if path == "/api/lists":
-                    slugs = body.get("lists")
+                    slugs, every = body.get("lists") or [], body.get("all") is True
                     if not isinstance(slugs, list) or not all(isinstance(x, str) for x in slugs):
                         raise ApiError(400, "Send lists: the slugs of your Hardcover lists")
-                    return api._guard(api.e.pick_lists, slugs)
+                    return api._guard(api.e.pick_lists, slugs, every)
                 if path == "/api/checkup/hide":
                     return api.e.checkup_hide(body.get("key"))
                 m = re.fullmatch(r"/api/hardcover/sign-in/(start|cancel|sign-out)", path)

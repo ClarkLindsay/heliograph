@@ -14,7 +14,8 @@ TYPESENSE_URL = "https://hztadco4ku1vqi6lp.a1.typesense.net"
 TYPESENSE_KEY = "SgSrp2Vx4V4wjJAwnME6uWUufNdi9BxM"
 SIGN_IN = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 SYSTEM = {"want": "interested", "reading": "current", "read": "finished", "paused": "paused", "dnf": "dnf"}
-STATUS_BY = {v: k for k, v in SYSTEM.items()}
+STATUS_BY = {**{v: k for k, v in SYSTEM.items()}, "tbr": "want"}   # TBR: want to read, on your Hardcover "TBR" list
+TBR_LISTS = {"tbr", "toberead"}                # a Hardcover list by one of these names fills Pagebound's TBR
 UA = "HardcoverSync/0.2 (ShelfSync-compatible)"
 
 
@@ -49,7 +50,8 @@ def status_payload(status, existing, finished_on=None, started_on=None):
     body = {
         "user_book": {"owned": bool(e.get("owned")), "muted": bool(e.get("muted"))},
         "shelf_ids": [s.get("id", s.get("shelf_id")) if isinstance(s, dict) else s for s in e.get("shelves") or []],
-        "status": SYSTEM[status], "date": e.get("date_added") or today,
+        "status": "tbr" if status == "want" and e.get("status") == "tbr" else SYSTEM[status],   # TBR stays TBR
+        "date": e.get("date_added") or today,
         "started_reading_at": started or "", "finished_reading_at": finished or "",
         "challenge_year": e.get("challenge_year"), "format": e.get("format") or "print",
         "tracking_mode": e.get("tracking_mode") or "pages", "total_page_count": "",
@@ -376,16 +378,60 @@ class Pagebound(Provider):
     FAVORITES = "favorites"
 
     def _favorites_shelf(self, create=False):
+        return self._shelf(self.FAVORITES, create)
+
+    def _shelf(self, name, create=False):
+        """The id of your shelf called `name` (any case); create=True makes it if there's none."""
         code, shelves = self._req("/api/v1/shelves")
         if code != 200 or not isinstance(shelves, list):
             raise ProviderError(f"Pagebound: couldn't load your shelves (HTTP {code})")
-        mine = next((s for s in shelves if (s.get("name") or "").strip().lower() == self.FAVORITES), None)
+        mine = next((s for s in shelves if (s.get("name") or "").strip().lower() == name.strip().lower()), None)
         if mine or not create:
             return mine and mine["id"]
-        code, made = self._req("/api/v1/shelves", "POST", {"shelf": {"name": self.FAVORITES}})
+        code, made = self._req("/api/v1/shelves", "POST", {"shelf": {"name": name}})
         if not (code and 200 <= code < 300) or not (made or {}).get("id"):
-            raise ProviderError(f"Pagebound: couldn't make a favorites shelf (HTTP {code})")
+            raise ProviderError(f"Pagebound: couldn't make a '{name}' shelf (HTTP {code})")
         return made["id"]
+
+    supports_lists = True
+
+    def set_on_list(self, remote_id, book, on, name):
+        """Your Hardcover list `name` as a shelf of the same name. Two names mean Pagebound's own shelves instead: a
+        list called TBR (or To Be Read) moves its books from Interested, where Want to Read goes, to TBR; a list
+        called Interested is where those books are already."""
+        key = re.sub(r"[^a-z]", "", name.lower())
+        if key == "interested":
+            return False
+        existing, _ = self._user_book(remote_id)
+        if not existing:
+            raise ProviderError("Pagebound: the book isn't on your shelves")
+        if key in TBR_LISTS:
+            have, want = ("interested", "tbr") if on else ("tbr", "interested")
+            if existing.get("status") != have:              # read, reading...: its own status says more than the list
+                return False
+            body = status_payload("want", existing)
+            body["status"] = want
+            code, _d = self._req(f"/api/v1/user_books/{existing['id']}", "PUT", body)
+            if not (code and 200 <= code < 300):
+                raise ProviderError(f"Pagebound TBR -> HTTP {code}")
+            if (self._user_book(remote_id)[0] or {}).get("status") != want:
+                raise ProviderError("Pagebound didn't keep the change to TBR")
+            return True
+        shelf = self._shelf(name, create=on)
+        ids = self._shelf_ids(existing)
+        if not shelf or (shelf in ids) == bool(on):
+            return False
+        status = STATUS_BY.get(existing.get("status"))
+        if not status:
+            raise ProviderError(f"Pagebound: unknown status {existing.get('status')!r}")
+        body = status_payload(status, existing)          # everything as it is, the shelf added/removed
+        body["shelf_ids"] = ids + [shelf] if on else [i for i in ids if i != shelf]
+        code, _d = self._req(f"/api/v1/user_books/{existing['id']}", "PUT", body)
+        if not (code and 200 <= code < 300):
+            raise ProviderError(f"Pagebound shelf -> HTTP {code}")
+        if (shelf in self._shelf_ids(self._user_book(remote_id)[0] or {})) != bool(on):
+            raise ProviderError(f"Pagebound didn't keep the change to your '{name}' shelf")
+        return True
 
     @staticmethod
     def _shelf_ids(existing):

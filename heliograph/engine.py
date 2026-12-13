@@ -1208,10 +1208,11 @@ class Engine(BookOrbitJobs):
             except ValueError:
                 prev = None
             work.append((kind, set(have), prev, provs))
-        picked = self.picked_lists()
         provs = self.list_providers("lists")
-        if picked and provs:
-            for lst in self.hc().lists_with_books():
+        if self.common.get("lists") and provs:
+            lists = self.hc().lists_with_books()
+            picked = self.picked_lists(lists)
+            for lst in lists:
                 if lst["slug"] not in picked:
                     continue
                 try:
@@ -1224,20 +1225,47 @@ class Engine(BookOrbitJobs):
                                                   name="lists-sync")
             self._owned_thread.start()
 
-    def picked_lists(self):
-        """The slugs of the other Hardcover lists you picked to send on (Settings → Sync)."""
-        return {s.strip() for s in (self.common.get("lists") or "").split(",") if s.strip()}
+    # A list named like a reading status (or Owned, Favorites) isn't sent as a list: Heliograph already puts those
+    # books on each service's own shelf for it, and a second shelf of the same name would fight it.
+    BUILTIN_LISTS = {"wanttoread": "Want to Read", "toread": "Want to Read", "currentlyreading": "Currently Reading",
+                     "reading": "Currently Reading", "read": "Read", "finished": "Read", "paused": "Paused",
+                     "dnf": "Did Not Finish", "didnotfinish": "Did Not Finish", "owned": "Owned",
+                     "favorites": "Favorites", "favourites": "Favorites"}
+
+    @classmethod
+    def builtin_list(cls, name):
+        """The reading status (or Owned, Favorites) a list called `name` stands for, or None."""
+        return cls.BUILTIN_LISTS.get(re.sub(r"[^a-z]", "", (name or "").lower()))
+
+    def picked_lists(self, lists=None):
+        """The slugs of the other Hardcover lists to send on (Settings → Sync): the ones you ticked, or with "*" all of
+        them, including any you make later. A list named like a reading status is never among them."""
+        raw = (self.common.get("lists") or "").strip()
+        if raw == "*":
+            lists = self.hc().lists_with_books() if lists is None else lists
+            return {x["slug"] for x in lists
+                    if x["slug"] not in ("owned", "favorites") and not self.builtin_list(x["name"])}
+        picked = {s.strip() for s in raw.split(",") if s.strip()}
+        if lists is not None:
+            picked -= {x["slug"] for x in lists if self.builtin_list(x["name"])}
+        return picked
 
     def other_lists(self):
         """Your Hardcover lists apart from Owned and Favorites, for picking them in Settings."""
-        own, picked = {"owned", "favorites"}, self.picked_lists()
-        return {"lists": [{"slug": x["slug"], "name": x["name"], "books": len(x["books"]), "on": x["slug"] in picked}
-                          for x in self.hc().lists_with_books() if x["slug"] not in own],
+        lists = [x for x in self.hc().lists_with_books() if x["slug"] not in ("owned", "favorites")]
+        picked = self.picked_lists(lists)
+        return {"lists": [{"slug": x["slug"], "name": x["name"], "books": len(x["books"]), "on": x["slug"] in picked,
+                           "builtin": self.builtin_list(x["name"])} for x in lists],
+                "all": (self.common.get("lists") or "").strip() == "*",
                 "services": [p.label for p in self.list_providers("lists")]}
 
-    def pick_lists(self, slugs):
-        known = {x["slug"] for x in self.other_lists()["lists"]}
-        self.common["lists"] = ",".join(s for s in dict.fromkeys(slugs) if s in known)
+    def pick_lists(self, slugs, every=False):
+        """Send on the lists `slugs`; every=True: all of them, now and later."""
+        if every:
+            self.common["lists"] = "*"
+        else:
+            known = {x["slug"] for x in self.other_lists()["lists"] if not x["builtin"]}
+            self.common["lists"] = ",".join(s for s in dict.fromkeys(slugs) if s in known)
         self.config.save()
         return self.other_lists()
 
