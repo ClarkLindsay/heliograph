@@ -1055,7 +1055,7 @@ async function openWrapped(year,offered){
 function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;display:none'});
  api('/api/goal').then(r=>{const g=r.goal;if(!g||!g.goal)return;box.style.display='';
   const pct=Math.min(g.percent,100),mark=Math.min(g.expected/g.goal*100,100);
-  fill(box,h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},g.title),h('b',{},`${g.progress.toLocaleString()} / ${g.goal.toLocaleString()}`),h('span',{class:'mut small'},g.metric==='book'?'books':g.metric+'s')),
+  fill(box,h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},g.url?h('a',{href:g.url,target:'_blank',rel:'noopener noreferrer',title:'Your goals on Hardcover'},g.title):g.title),h('b',{},`${g.progress.toLocaleString()} / ${g.goal.toLocaleString()}`),h('span',{class:'mut small'},g.metric==='book'?'books':g.metric+'s')),
    h('div',{role:'progressbar','aria-valuemin':0,'aria-valuemax':g.goal,'aria-valuenow':g.progress,'aria-label':g.title,style:'position:relative;height:10px;border-radius:5px;margin:10px 0 6px;background:var(--track)'},
     h('div',{style:`height:100%;width:${pct}%;border-radius:5px;background:var(--grad,var(--acc))`}),
     g.reached||g.days_left===0?null:h('div',{title:'Where an even pace would have you today',style:`position:absolute;top:-3px;bottom:-3px;left:calc(${mark}% - 1px);width:2px;background:var(--fg,currentColor);opacity:.6`})),

@@ -1034,6 +1034,10 @@ def test_reading_goal_route():
             eng.hc = lambda: hc
             g = call(srv, "GET", "/api/goal")[1]["goal"]
             assert g["title"] == "2026 Reading Goal" and g["goal"] == 10 and g["progress"] == 4 and g["pace"]
+            assert "url" not in g                                 # no username known: no link
+            hc.username = "a reader"
+            g = call(srv, "GET", "/api/goal")[1]["goal"]
+            assert g["url"] == "https://hardcover.app/@a%20reader/goals"
             goals.clear()
             assert call(srv, "GET", "/api/goal")[1] == {"goal": None}
         finally:

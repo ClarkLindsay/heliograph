@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
+from urllib.parse import quote
 import requests
 from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
@@ -1082,7 +1083,12 @@ class Engine(BookOrbitJobs):
         from . import wrapped
         hc = self.hc()
         g = wrapped.pick_goal(hc._q(wrapped.GOALS_QUERY, {"u": hc.user_id})["goals"])
-        return wrapped.goal_view(g) if g else None
+        if not g:
+            return None
+        out, user = wrapped.goal_view(g), getattr(hc, "username", None)
+        if user:                                         # your goals on your Hardcover profile
+            out["url"] = f"https://hardcover.app/@{quote(str(user), safe='')}/goals"
+        return out
 
     def wrapped_seen(self):
         return sorted({int(y) for y in json.loads(self.state.get("wrapped_seen") or "[]")}, reverse=True)
