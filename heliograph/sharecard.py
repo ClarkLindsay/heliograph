@@ -144,14 +144,35 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
         y += 80
     if text and y < H - 240:
         rf = font(40, "Light")
-        room = max(1, min(5, (H - 140 - y - 30) // 56))
+        room = max(1, min(5, (H - 190 - y - 30) // 56))   # clear of the name at the bottom
         y += 30
         for line in wrap(d, f"“{text}”", rf, W - 200, room):
             d.text((W / 2, y), line, font=rf, fill=(240, 240, 244), anchor="ma")
             y += 56
+    sign(img)
     out = io.BytesIO()
     img.convert("RGB").save(out, "PNG", optimize=True)
     return out.getvalue()
+
+
+ICON = Path(__file__).with_name("icon-512.png")
+
+
+def sign(img, y=H - 70, size=52):
+    """Heliograph's icon and name, centred, sitting on line y (the bottom of the card)."""
+    d, f = ImageDraw.Draw(img), font(34, "Medium")
+    gap, tw = 16, ImageDraw.Draw(img).textlength("Heliograph", font=f)
+    x = int((W - (size + gap + tw)) / 2)
+    try:
+        icon = Image.open(ICON).convert("RGBA").resize((size, size), Image.LANCZOS)
+        m = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(m).rounded_rectangle([0, 0, size - 1, size - 1], size // 4.5, fill=255)
+        icon.putalpha(Image.composite(icon.getchannel("A"), m, m))
+        img.alpha_composite(icon, (x, y - size))
+    except OSError:
+        x -= (size + gap) // 2                            # no icon file: just the name, still centred
+        size = -gap
+    d.text((x + size + gap, y - 26 if size > 0 else y), "Heliograph", font=f, fill=(225, 225, 235), anchor="lm")
 
 
 def filename(title):

@@ -19,6 +19,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   unlocks nothing: Heliograph stays free.
 
 ### Changed
+- **A book's share card** has Heliograph's icon and name at the bottom.
 - **Your reading goal, most-read authors and genres** on the Reading page link to their pages on Hardcover.
 - **Settings where you'd look for them.** The daily backup is turned on and off in **Tools → Backup**, and verbose
   logging in **Tools → Log**. What a service gets when you turn it on is at the bottom of **Settings → Services**. Only
