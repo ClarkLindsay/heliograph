@@ -20,7 +20,7 @@ def read(title, fin, start=None, rating=None, pages=300, author="A. Writer", aud
                           "book": {"id": bid or hash(title) % 10000, "title": title, "pages": pages,
                                    "release_year": year,
                           "cached_tags": {"Genre": [{"tag": g} for g in genres], "Mood": [{"tag": m} for m in moods]},
-                          "contributions": [{"contribution": None, "author": {"name": author}},
+                          "contributions": [{"contribution": None, "author": {"name": author, "slug": author.lower()}},
                                             {"contribution": "Narrator", "author": {"name": "Voice"}}]}}}
 
 
@@ -53,6 +53,8 @@ def test_summary_of_a_year():
     # your edition's cover, as on the Books page
     assert wrapped.entry(mine)["cover"] == "https://assets.hardcover.app/mine.jpg"
     assert wrapped.entry(ROWS[1])["cover"] == "https://assets.hardcover.app/Emma.jpg"       # else the read's edition
+    e = wrapped.entry(ROWS[1])
+    assert e["author_slugs"] == {e["authors"][0]: e["authors"][0].lower()}      # the narrator isn't an author
     assert wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg"}, {"tag": "LitRPG"}, {"tag": "space opera"}]}},
                          "Genre") == ["LitRPG", "Space opera"]
     assert s["average"] == round((5 + 4 + 4.5 + 5) / 4, 2) and s["five_stars"] == 2

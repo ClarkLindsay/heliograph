@@ -11,7 +11,7 @@ READS_QUERY = """query($u: Int!, $a: date!, $b: date!) {
     id started_at finished_at
     edition { pages audio_seconds reading_format_id cached_image }
     user_book { id rating edition { cached_image } book { id slug title pages cached_image cached_tags release_year
-    contributions { contribution author { name } } } }
+    contributions { contribution author { name slug } } } }
   } }"""
 AUDIO = 2                              # Hardcover's reading_format_id for audiobooks
 SPELLING = {"litrpg": "LitRPG", "gamelit": "GameLit", "ya": "YA", "lgbt": "LGBT", "lgbtq": "LGBTQ", "sci-fi": "Sci-Fi"}
@@ -53,12 +53,14 @@ def entry(r):
     """One finished read, flattened: what the summary and the page need."""
     ub = r.get("user_book") or {}
     b, ed = ub.get("book") or {}, r.get("edition") or {}
-    authors = [c["author"]["name"] for c in b.get("contributions") or []
-               if (c.get("author") or {}).get("name")
-               and (c.get("contribution") or "").strip().lower() in ("", "author")]
+    credited = [c["author"] for c in b.get("contributions") or []
+                if (c.get("author") or {}).get("name")
+                and (c.get("contribution") or "").strip().lower() in ("", "author")]
+    authors = [a["name"] for a in credited]
     audio = ed.get("reading_format_id") == AUDIO
     start, fin = _day(r.get("started_at")), _day(r.get("finished_at"))
     return {"title": b.get("title") or "?", "authors": authors[:2], "rating": ub.get("rating"),
+            "author_slugs": {a["name"]: a["slug"] for a in credited[:2] if a.get("slug")},
             "finished": fin.isoformat() if fin else None, "started": start.isoformat() if start else None,
             "days": (fin - start).days + 1 if start and fin and start <= fin else None,
             "pages": None if audio else (ed.get("pages") or b.get("pages") or None),

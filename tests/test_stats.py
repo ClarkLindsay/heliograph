@@ -46,7 +46,11 @@ def test_numbers():
     assert s["average"] == round((4.5 + 4.5 + 5) / 3, 2) and s["rated"] == 3
     assert {r["stars"]: r["books"] for r in s["ratings"]}[4.5] == 2
     assert s["median_days"] == 20                       # of 4, 9, 20, 30
-    assert s["authors"][0] == {"name": "A. Writer", "books": 2} and s["genres"][0] == {"name": "Sci-Fi", "books": 3}
+    assert s["authors"][0] == {"name": "A. Writer", "books": 2, "slug": None}
+    assert s["genres"][0] == {"name": "Sci-Fi", "books": 3}
+    # with Hardcover's address for the author, the page links the name to it
+    linked = [dict(r, author_slugs={"A. Writer": "a-writer"}) for r in READS]
+    assert stats.stats(linked, date(2026, 1, 1), date(2026, 12, 10))["authors"][0]["slug"] == "a-writer"
     assert s["by"] == "month" and len(s["periods"]) == 12
     assert [p["books"] for p in s["periods"]][:3] == [1, 2, 0] and s["periods"][1]["pages"] == 600
     assert s["periods"][0]["label"] == "Jan" and s["last"]["title"] == "Emma"

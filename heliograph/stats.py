@@ -71,6 +71,7 @@ def stats(reads, start, end, label=""):
     halves = Counter(round(x * 2) / 2 for x in rated)
     timed = [r["days"] for r in reads if r["days"]]
     authors = Counter(r["authors"][0] for r in reads if r["authors"])
+    slugs = {n: s for r in reads for n, s in (r.get("author_slugs") or {}).items()}   # for links to Hardcover
     genres = Counter(g for r in reads for g in r["genres"])
     distinct = {r["book_id"] or r["title"] for r in reads}
     since = date.fromisoformat(reads[0]["finished"][:10]) if start == EARLIEST else start
@@ -84,7 +85,7 @@ def stats(reads, start, end, label=""):
         "average": round(sum(rated) / len(rated), 2) if rated else None, "rated": len(rated),
         "ratings": [{"stars": s / 2, "books": halves.get(s / 2, 0)} for s in range(1, 11)],
         "median_days": sorted(timed)[len(timed) // 2] if timed else None,
-        "authors": [{"name": n, "books": k} for n, k in authors.most_common(5)],
+        "authors": [{"name": n, "books": k, "slug": slugs.get(n)} for n, k in authors.most_common(5)],
         "author_count": len(authors),
         "genres": [{"name": g, "books": k} for g, k in genres.most_common(5)],
         "last": {k: reads[-1][k] for k in ("title", "authors", "finished", "cover")},
