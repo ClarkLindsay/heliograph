@@ -98,22 +98,23 @@ Everything else is in the **[wiki](https://github.com/ClarkLindsay/heliograph/wi
 [development](https://github.com/ClarkLindsay/heliograph/wiki/Development)
 
 ## Disclaimers
-- **Unofficial.** Heliograph is an independent, non-commercial hobby project. It is not affiliated with, endorsed by or
-  supported by Hardcover, Goodreads (Amazon), The StoryGraph, Fable, Pagebound, LibraryThing or BookOrbit. Please don't
-  contact them for help with it. Their names are trademarks of their respective owners, used only to say what
-  Heliograph works with.
-- **It can break, and terms of use apply.** Goodreads, StoryGraph and LibraryThing are reached by unofficial means: your
-  own signed-in session and their web pages. Pagebound is reached through the API its own website uses. Any of these
-  can stop working without notice, and automated access may go against a service's terms. Making sure your use complies
-  is up to you.
-- **Your credentials** are sent only to the service they belong to. LibraryThing's sign-in puts your password in the URL
-  (over HTTPS); you can [use session cookies instead](https://github.com/ClarkLindsay/heliograph/wiki/LibraryThing).
-- **Keep it private.** The web UI is plain HTTP and listens only on your own computer by default. Don't expose it to the
-  internet without [HTTPS in front of it](https://github.com/ClarkLindsay/heliograph/wiki/Security#using-the-web-ui-from-other-devices).
-- **Built with AI.** Heliograph's code is written largely by [Claude Code](https://claude.com/claude-code), an AI coding
-  tool. Commits made with it say so. Automated tests run on every change, and the code is open for anyone to check. The
-  app itself uses no AI and sends your reading data to no AI service.
-- **No warranty.** Use it at your own risk, and keep your own exports of your reading data.
+> [!IMPORTANT]
+> - **Unofficial.** Heliograph is an independent, non-commercial hobby project. It is not affiliated with, endorsed by or
+>   supported by Hardcover, Goodreads (Amazon), The StoryGraph, Fable, Pagebound, LibraryThing or BookOrbit. Please don't
+>   contact them for help with it. Their names are trademarks of their respective owners, used only to say what
+>   Heliograph works with.
+> - **It can break, and terms of use apply.** Goodreads, StoryGraph and LibraryThing are reached by unofficial means: your
+>   own signed-in session and their web pages. Pagebound is reached through the API its own website uses. Any of these
+>   can stop working without notice, and automated access may go against a service's terms. Making sure your use complies
+>   is up to you.
+> - **Your credentials** are sent only to the service they belong to. LibraryThing's sign-in puts your password in the URL
+>   (over HTTPS); you can [use session cookies instead](https://github.com/ClarkLindsay/heliograph/wiki/LibraryThing).
+> - **Keep it private.** The web UI is plain HTTP and listens only on your own computer by default. Don't expose it to the
+>   internet without [HTTPS in front of it](https://github.com/ClarkLindsay/heliograph/wiki/Security#using-the-web-ui-from-other-devices).
+> - **Built with AI.** Heliograph's code is written largely by [Claude Code](https://claude.com/claude-code), an AI coding
+>   tool. Commits made with it say so. Automated tests run on every change, and the code is open for anyone to check. The
+>   app itself uses no AI and sends your reading data to no AI service.
+> - **No warranty.** Use it at your own risk, and keep your own exports of your reading data.
 
 ## License and credits
 [MIT](LICENSE), © 2026 Clark Lindsay.
