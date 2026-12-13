@@ -24,6 +24,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   the progress step for the mode you use is shown. **Save settings** appears once you change something.
 
 ### Fixed
+- **The reading chart's table** keeps its rows on a phone, instead of putting every number on its own line.
 - **Pull down to refresh** works on iPhone, on every page of the installed app, and brings in a new version of
   Heliograph too. It didn't work on iPhone before, where the screen's own bounce took the gesture over, and it only
   refreshed Home and Books. Settings with unsaved changes aren't reloaded.

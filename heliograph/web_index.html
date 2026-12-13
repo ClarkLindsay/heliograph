@@ -273,6 +273,8 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
  .seg button.on{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 0 16px #6c5cff66}
  .pills{flex-wrap:nowrap;overflow-x:auto;margin-left:-16px;margin-right:-16px;padding:2px 16px 8px;scrollbar-width:none}.pills::-webkit-scrollbar{display:none}.pills>*{flex:none}
  table,tbody,tr,td{display:block;width:100%}thead{display:none}
+ table.grid{display:table;width:auto}table.grid tbody{display:table-row-group}table.grid tr{display:table-row;margin:0;padding:0;border:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+ table.grid td,table.grid th{display:table-cell;width:auto;padding:4px 18px 4px 0}
  tbody tr{position:relative;margin-bottom:10px;padding:12px 14px;border-radius:18px;background:var(--glass2);border:1px solid var(--glassline);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:hidden}
  td{border:0;padding:3px 0}
@@ -1104,7 +1106,7 @@ function statsCard(){const box=h('div',{class:'card',style:'margin-bottom:12px'}
       p===top&&p.books?h('div',{style:'position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font:500 11px var(--mono);color:var(--fg,currentColor)'},String(p.books)):null)))),
    h('div',{style:'display:flex;gap:2px;margin-top:3px'},ps.map((p,i)=>h('div',{class:'mut',style:'flex:1;min-width:0;max-width:28px;font-size:10px;text-align:center;overflow:visible;white-space:nowrap'},i%every?'':p.label))),
    read,
-   h('details',{class:'small'},h('summary',{},'As a table'),h('table',{class:'small'},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{},'Books'),h('th',{},'Pages')),
+   h('details',{class:'small'},h('summary',{},'As a table'),h('table',{class:'small grid'},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{},'Books'),h('th',{},'Pages')),
     ps.map(p=>h('tr',{},h('td',{},p.label),h('td',{},String(p.books)),h('td',{},p.pages.toLocaleString()))))))};
  const list=(t,xs)=>xs&&xs.length?h('div',{style:'margin-top:10px'},h('div',{class:'small mut'},t),h('div',{class:'small'},xs.map((x,i)=>h('span',{},i?' · ':'',`${x.name} (${x.books})`)))):null;
  const draw=s=>{if(!s.books){fill(body,h('p',{class:'small mut'},`${s.label}: no finished books on Hardcover.`));return}
