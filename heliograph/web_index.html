@@ -1481,9 +1481,9 @@ function listsBox(){const box=h('div'),out=h('div');
   const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{lists:r.lists.filter(x=>x.on).map(x=>x.slug)})});
   const boxes=r.lists.map(x=>{const c=h('input',{type:'checkbox',checked:x.on,disabled:r.all||!!x.builtin});c.dataset.slug=x.slug;
    c.addEventListener('change',()=>save({lists:boxes.filter(b=>b.checked&&!b.disabled).map(b=>b.dataset.slug)}));return c});
-  const on=r.services,where=[on.includes('Goodreads')||on.includes('Pagebound')?'a shelf on '+on.filter(s=>s!=='StoryGraph').join(' and '):null,on.includes('StoryGraph')?'a tag on StoryGraph':null].filter(Boolean).join(' and ');
+  const on=r.services,last=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a[0];
   fill(box,h('div',{class:'field',style:'display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)'},h('div',{},'Your other Hardcover lists'),
-   h('div',{class:'small mut hint',style:'margin:2px 0 6px'},`Each list you send becomes ${where}, and follows your changes.`+(on.includes('Pagebound')?' A list called TBR fills Pagebound’s own TBR shelf instead.':'')+' A shelf or tag you gave a book yourself is never removed.'),
+   h('div',{class:'small mut hint',style:'margin:2px 0 6px'},`Each list you send goes to ${last(on)} under the same name (a shelf, list, tag or collection, whichever the service has) and follows your changes.`+(on.includes('Pagebound')?' A list called TBR fills Pagebound’s own TBR shelf.':'')+(on.includes('LibraryThing')?' On LibraryThing, make the collection there first.':'')+' Anything you added there yourself is never removed.'),
    h('label',{class:'field check'},every,h('span',{},'All my lists',h('span',{class:'small mut hint'},'Including any you make later'))),
    r.lists.map((x,i)=>h('label',{class:'field check',style:'margin-left:26px'+(x.builtin?';opacity:.6':'')},boxes[i],h('span',{},x.name,h('span',{class:'small mut'},` · ${x.books} book${x.books===1?'':'s'}`),
     x.builtin?h('span',{class:'small mut hint'},x.builtin==='Owned'||x.builtin==='Favorites'?`Sent with ${x.builtin} (Sync owned books, Sync favorites)`:`Not needed: your ${x.builtin} books already go to each service’s ${x.builtin} shelf`):null))),out))};

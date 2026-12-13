@@ -433,6 +433,7 @@ class LibraryThing(Provider):
         if not allc:
             raise ProviderError("LibraryThing's collections couldn't be read")
         self._learn(allc)
+        self._every_collection = allc
         mine = [c for c in allc if c["checked"]]
         saved = self._ids()
         for c in mine:                       # renamed collections are known by id
@@ -514,6 +515,28 @@ class LibraryThing(Provider):
         now_in = any(c["id"] == cid for c in parse_toggle_response(body))
         if now_in != bool(add):
             raise ProviderError("LibraryThing didn't update the collection")
+
+    supports_lists = True
+
+    def set_on_list(self, remote_id, book, on, name):
+        """Your Hardcover list `name` as the LibraryThing collection of the same name (Wishlist, Favorites or one you
+        made). LibraryThing's own collection page isn't used, so a collection that isn't there has to be made first."""
+        st = self._user_book(remote_id)
+        if not st.get("id"):
+            if not on:
+                return False
+            raise ProviderError("LibraryThing: the book isn't in your library there")
+        have = self._copy_collections(st["id"])                   # also learns every collection you have
+        cid = next((int(c["id"]) for c in self._every_collection
+                    if (c.get("name") or "").strip().lower() == name.strip().lower()), None)
+        if not cid:
+            if not on:
+                return False
+            raise ProviderError(f"LibraryThing: make a collection called '{name}' there first")
+        if any(int(c["id"]) == cid for c in have) == bool(on):
+            return False
+        self._set_collection(st["id"], cid, on)
+        return True
 
     def _move_to_status_collection(self, st, status):
         keep = self._status_collection(status) if status else None

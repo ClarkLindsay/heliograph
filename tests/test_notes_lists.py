@@ -1,6 +1,7 @@
 """Notes and quotes, your other Hardcover lists as shelves and tags, and when you'll finish a book."""
 import logging
 import os
+import re
 import sys
 import tempfile
 import time
@@ -11,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 sys.path.insert(0, os.path.dirname(__file__))
 from heliograph import notes, pace
 from heliograph.hardcover import Book
-from heliograph.providers import goodreads, pagebound
+from heliograph.providers import fable, goodreads, pagebound
 from heliograph.providers.base import ProviderError
 from heliograph.providers.storygraph import StoryGraph
 from test_engine import make
@@ -293,6 +294,64 @@ def test_pagebound_tbr_and_shelves():
     assert shelf in pb.ub["shelves"] and not p.set_on_list("1:u", b, True, "cosy winter")
     assert p.set_on_list("1:u", b, False, "Cosy winter") and shelf not in pb.ub["shelves"]
     assert len(pb.shelves) == 2
+
+
+def test_fable_lists():
+    lists = [{"id": "S", "type": "system", "system_type": "finished", "name": "Finished"},
+             {"id": "C1", "type": "custom", "name": "Book club"}]
+    on, made = {"C1": set()}, []
+    def req(path, method="GET", body=None):
+        if path.startswith("/api/v2/users/U/book_lists?"):
+            return 200, {"results": lists, "next": None}
+        if path == "/api/v2/users/U/book_lists" and method == "POST":
+            made.append(body)
+            lists.append({"id": f"C{len(lists)}", "type": "custom", "name": body["name"]})
+            on[lists[-1]["id"]] = set()
+            return 201, lists[-1]
+        m = re.fullmatch(r"/api/v2/users/U/book_lists/(\w+)/books\?limit=50&offset=0", path)
+        if m:
+            return 200, {"results": [{"book": {"id": b}} for b in on[m.group(1)]]}
+        if path == "/api/v2/users/U/book_lists/book":
+            for lid in body["book_list_ids"]:
+                on[lid].add(body["book_id"])
+            for lid in body["exclude_from"]:
+                on[lid].discard(body["book_id"])
+            return 200, {}
+        raise AssertionError(path)
+    p = fable.Fable.__new__(fable.Fable)
+    p.log, p._req, p._uid = LOG, req, lambda: "U"
+    b = Book(1, "Dune")
+    assert p.set_on_list("B9", b, True, "book CLUB") and on["C1"] == {"B9"} and not made
+    assert not p.set_on_list("B9", b, True, "Book club")
+    assert p.set_on_list("B9", b, True, "Space") and made == [{"name": "Space", "privacy": "everyone"}]
+    assert p.set_on_list("B9", b, False, "Book club") and on["C1"] == set()
+    assert not p.set_on_list("B9", b, False, "Never made") and len(made) == 1
+
+
+def test_librarything_lists_use_its_collections():
+    from heliograph.providers import librarything as lt
+    cols = [{"id": 1, "name": "Your library", "checked": True}, {"id": 4, "name": "Wishlist", "checked": False}]
+    toggled = []
+    p = lt.LibraryThing.__new__(lt.LibraryThing)
+    p.log = LOG
+    p._user_book = lambda rid: {"id": "77", "book_id": rid}
+    def copy_collections(copy_id):
+        p._every_collection = cols
+        return [c for c in cols if c["checked"]]
+    def set_collection(copy_id, cid, add):
+        toggled.append((copy_id, cid, add))
+        next(c for c in cols if c["id"] == cid)["checked"] = add
+    p._copy_collections, p._set_collection = copy_collections, set_collection
+    b = Book(1, "Dune")
+    assert p.set_on_list("5", b, True, "wishlist") and toggled == [("77", 4, True)]
+    assert not p.set_on_list("5", b, True, "Wishlist")
+    assert p.set_on_list("5", b, False, "Wishlist") and toggled[-1] == ("77", 4, False)
+    try:
+        p.set_on_list("5", b, True, "Space")
+        raise AssertionError("should ask for the collection to be made first")
+    except ProviderError as e:
+        assert "make a collection called 'Space'" in str(e)
+    assert not p.set_on_list("5", b, False, "Space") and len(toggled) == 2
 
 
 # ---- pace

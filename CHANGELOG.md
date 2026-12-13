@@ -9,8 +9,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   match show, with folded options opened.
 - **Send all your lists.** **All my lists** under **Settings → Sync** sends every Hardcover list, including ones you make
   later, so you don't have to tick each one.
-- **Your lists on Pagebound.** Lists you send now also become shelves on Pagebound. A list called **TBR** or **To Be
-  Read** moves its Want to Read books from Pagebound's *Interested* shelf to its own *TBR* shelf.
+- **Your lists on every service.** Lists you send now also go to Pagebound (a shelf), Fable (a list) and LibraryThing
+  (a collection you've made there), as well as Goodreads and StoryGraph. A list called **TBR** or **To Be Read** moves
+  its Want to Read books from Pagebound's *Interested* shelf to its own *TBR* shelf.
 - **A way to support Heliograph.** **Settings → About** has a link to buy its developer a coffee. It's optional and
   unlocks nothing: Heliograph stays free.
 

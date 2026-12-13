@@ -363,12 +363,12 @@ class Fable(Provider):
         return next((lst["id"] for lst in self._all_lists()
                      if (lst.get("name") or "").strip().lower() == self.FAVORITES), None)
 
-    def _on_list(self, lid, remote_id):
+    def _on_list(self, lid, remote_id, name="Favorites"):
         offset = 0
         while True:
             code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists/{lid}/books?limit=50&offset={offset}")
             if code != 200:
-                raise ProviderError(f"Fable: couldn't read your Favorites (HTTP {code})")
+                raise ProviderError(f"Fable: couldn't read your {name} list (HTTP {code})")
             res = (d or {}).get("results") or []
             if any(((x.get("book") or {}).get("id")) == remote_id for x in res):
                 return True
@@ -391,6 +391,33 @@ class Fable(Provider):
             raise ProviderError(f"Fable favorites -> HTTP {code}")
         if self._on_list(lid, remote_id) != bool(on):
             raise ProviderError("Fable didn't keep the change to Favorites")
+        return True
+
+    supports_lists = True
+
+    def _named_list(self, name, create=False):
+        """The id of your own Fable list called `name` (any case); create=True makes it, public like Fable's own."""
+        lid = next((lst["id"] for lst in self._all_lists() if lst.get("type") != "system"
+                    and (lst.get("name") or "").strip().lower() == name.strip().lower()), None)
+        if lid or not create:
+            return lid
+        code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists", "POST", {"name": name, "privacy": "everyone"})
+        if not (code and 200 <= code < 300) or not (d or {}).get("id"):
+            raise ProviderError(f"Fable: couldn't make a '{name}' list (HTTP {code})")
+        return d["id"]
+
+    def set_on_list(self, remote_id, book, on, name):
+        """Your Hardcover list `name` as your own Fable list of the same name, made the first time."""
+        lid = self._named_list(name, create=on)
+        if not lid or self._on_list(lid, remote_id, name) == bool(on):
+            return False
+        code, _ = self._req(f"/api/v2/users/{self._uid()}/book_lists/book", "POST", {
+            "type": "multiselect", "book_id": remote_id, "book_list_ids": [lid] if on else [],
+            "exclude_from": [] if on else [lid]})
+        if not (200 <= (code or 0) < 300 or code == 409):
+            raise ProviderError(f"Fable list -> HTTP {code}")
+        if self._on_list(lid, remote_id, name) != bool(on):
+            raise ProviderError(f"Fable didn't keep the change to your '{name}' list")
         return True
 
     def set_progress(self, remote_id, book, by_pages, remote_pages):
