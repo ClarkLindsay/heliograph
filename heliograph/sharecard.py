@@ -104,6 +104,8 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
     for y in range(H):                                   # darker towards the bottom, where the text is
         shade.putpixel((0, y), int(40 + 150 * max(0, (y - 700) / (H - 700))))
     img.paste(Image.new("RGBA", (W, H), (0, 0, 0, 255)), (0, 0), shade.resize((W, H)))
+    card = img                                           # the background; what's below goes on its own layer,
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))        # so it can be centred once its height is known
     d = ImageDraw.Draw(img)
 
     text = re.sub(r"\s+", " ", review or "").strip() if not spoilers else ""
@@ -119,8 +121,6 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
         ImageDraw.Draw(m).rounded_rectangle([0, 0, a.width - 1, a.height - 1], 18, fill=255)
         img.paste(a, (x, y), m)
         y += a.height + 90
-    else:
-        y = 520
 
     tf = font(70, "Bold")
     for line in wrap(d, title, tf, W - 160, 3):
@@ -149,9 +149,18 @@ def render(title, authors, rating=None, finished_on=None, started_on=None, statu
         for line in wrap(d, f"“{text}”", rf, W - 200, room):
             d.text((W / 2, y), line, font=rf, fill=(240, 240, 244), anchor="ma")
             y += 56
-    sign(img)
+    # centred in the room above the name: no long empty stretch when there's no review, rating or cover
+    box = img.getbbox()
+    if box:
+        top, bottom = 90, H - 160
+        shift = max(top - box[1], min(((top + bottom) - (box[1] + box[3])) // 2, bottom - box[3]))
+        if shift >= 0:
+            card.alpha_composite(img, (0, shift))
+        else:                                            # taller than the room: moved up, never above the top
+            card.alpha_composite(img, (0, 0), (0, -shift))
+    sign(card)
     out = io.BytesIO()
-    img.convert("RGB").save(out, "PNG", optimize=True)
+    card.convert("RGB").save(out, "PNG", optimize=True)
     return out.getvalue()
 
 
