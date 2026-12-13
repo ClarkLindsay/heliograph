@@ -4,6 +4,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ## Unreleased
 
+### Added
+- **A way to support Heliograph.** **Settings → About** has a link to buy its developer a coffee. It's optional and
+  unlocks nothing: Heliograph stays free.
+
 ## 0.12.0 (2026-12-12)
 
 ### Added
