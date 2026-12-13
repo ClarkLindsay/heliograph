@@ -74,6 +74,21 @@ class BookOrbitClient:
                 return out                               # a short page is the last, whether or not a total is sent
             page += 1
 
+    def shelves(self):
+        """Your BookOrbit shelves ("collections" in its API): [{"id", "name", "bookCount", ...}]."""
+        return self._req("GET", "/api/v1/collections") or []
+
+    def shelf_books(self, shelf_id):
+        """Every book on one shelf, however many pages."""
+        out, page = [], 0
+        while True:
+            d = self._req("GET", f"/api/v1/collections/{int(shelf_id)}/books?page={page}&size=100") or {}
+            items = d.get("items") or []
+            out += items
+            if len(items) < 100 or (d.get("total") is not None and len(out) >= d["total"]) or page > 500:
+                return out
+            page += 1
+
     def update(self, book_id, fields):
         return self._req("PATCH", f"/api/v1/books/{int(book_id)}/metadata", json=fields)
 

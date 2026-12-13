@@ -163,6 +163,10 @@ class Engine(BookOrbitJobs):
                 self.bookorbit_owned_auto()
             except Exception as e:
                 self.log.warning("BookOrbit: couldn't start marking books as owned: %s", e)
+            try:
+                self.bookorbit_shelves_auto()
+            except Exception as e:
+                self.log.warning("BookOrbit: couldn't start copying your shelves: %s", e)
             return n
         except Exception as e:
             self.status["result"] = f"error: {e}"

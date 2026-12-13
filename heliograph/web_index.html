@@ -1408,7 +1408,8 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
     more(S,MORE.alerts)]}
   if(bySec.bookorbit){const S=bySec.bookorbit;
    views.bookorbit=[intro('Only if you use BookOrbit, the self-hosted library: Heliograph keeps it and Hardcover in step. Leave it blank otherwise.'),
-    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'BookOrbit'),...tester('bookorbit','Test login')),plain(S),more(S,MORE.bookorbit))]}
+    card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'BookOrbit'),...tester('bookorbit','Test login')),plain(S),more(S,MORE.bookorbit)),
+    S.fields.some(f=>f.key==='url'&&f.value)?card(h('h3',{style:'margin-top:0'},'Your shelves'),shelvesBox()):null]}
   views.appearance=[appearanceCard()];
   {const ab=h('div',{class:'small mut'},'Loading…');
    const row=(name,v,latest,url,extra,newer)=>h('div',{class:'row',style:'gap:8px;margin:4px 0'},h('b',{style:'min-width:13em'},name),
@@ -1474,6 +1475,21 @@ function signInBox(r,tok){const box=h('div'),out=h('div');
    r.state==='failed'?h('div',{class:'msg bad small'},r.error):null,out)};
  draw(r);return box}
 /* Your other Hardcover lists: each one ticked becomes a shelf on Goodreads and a tag on StoryGraph. Saved as you tick. */
+/* Your BookOrbit shelves, sent to Hardcover as lists of the same name (and from there on, like any list). */
+function shelvesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h('div');
+ const save=async body=>{try{draw(await api('/api/bookorbit/shelves',body));note(out,'Saved. The next sync sends them.','good')}catch(e){note(out,e.message,'bad');load()}};
+ const load=()=>api('/api/bookorbit/shelves').then(draw).catch(e=>setText(box,e.message));
+ const draw=r=>{if(!r.shelves.length){fill(box,h('div',{class:'small mut'},'You have no shelves in BookOrbit.'));return}
+  const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{shelves:r.shelves.filter(x=>x.on).map(x=>x.id)})});
+  const boxes=r.shelves.map(x=>{const c=h('input',{type:'checkbox',checked:x.on,disabled:r.all});c.dataset.id=x.id;
+   c.addEventListener('change',()=>save({shelves:boxes.filter(b=>b.checked).map(b=>+b.dataset.id)}));return c});
+  const l=r.last,how=l?[l.added||l.removed?`${l.added} put on, ${l.removed} taken off`:'Nothing to change',l.skipped?`${l.skipped} not matched to Hardcover in BookOrbit, so left out`:null,l.made&&l.made.length?`new list${l.made.length>1?'s':''}: ${l.made.join(', ')}`:null].filter(Boolean).join(' · '):'';
+  fill(box,h('div',{class:'field',style:'display:block'},
+   h('div',{class:'small mut hint',style:'margin:0 0 6px'},'Each shelf you send becomes a Hardcover list of the same name, made the first time and only visible to you there. Books that come onto the shelf go on the list, and ones that leave come off (only those Heliograph put on). To send those lists on to your services, tick them, or All my lists, under Sync.'),
+   h('label',{class:'field check'},every,h('span',{},'All my shelves',h('span',{class:'small mut hint'},'Including any you make later'))),
+   r.shelves.map((x,i)=>h('label',{class:'field check',style:'margin-left:26px'},boxes[i],h('span',{},x.name,h('span',{class:'small mut'},` · ${x.books} book${x.books===1?'':'s'}`)))),
+   l?h('div',{class:'small mut',style:'margin-top:6px'},`Last sent ${ago(l.at)}: ${how}.`,l.errors&&l.errors.length?h('div',{class:'msg warn small'},l.errors.slice(0,3).join('; ')):null):null,out))};
+ load();return box}
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
    reading status is shown but can't be ticked: its books already go to each service's own shelf for that status. */
 function listsBox(){const box=h('div'),out=h('div');

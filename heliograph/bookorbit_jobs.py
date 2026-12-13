@@ -18,6 +18,7 @@ OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books adde
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
 REVIEWS_EVERY = 3600             # how often BookOrbit's Personal Reviews are checked for Hardcover
+SHELVES_EVERY = 3600             # how often the BookOrbit shelves you picked are copied to your Hardcover lists
 HALF_STARS = (3, 12, 0)          # first BookOrbit whose Hardcover sync keeps half stars (bookorbit#2451)
 
 
@@ -69,6 +70,120 @@ class BookOrbitJobs:
                         "services": [], "message": "Reading your BookOrbit and Hardcover libraries..."}
         threading.Thread(target=self._bo_owned, args=(client,), daemon=True, name="bookorbit-owned").start()
         return self.own_job
+
+    # ---- your BookOrbit shelves as Hardcover lists (and from there to the services, like any list)
+    def picked_shelves(self, shelves):
+        """The shelves to send: the ones you ticked, or with "*" all of them, including any you make later."""
+        raw = str(self.config["bookorbit"].get("shelves") or "").strip()
+        if raw == "*":
+            return [s for s in shelves if s.get("id") is not None]
+        ids = {x.strip() for x in raw.split(",") if x.strip()}
+        return [s for s in shelves if str(s.get("id")) in ids]
+
+    def bookorbit_shelves(self):
+        """For Settings: your shelves, which are sent, and how the last run went."""
+        shelves = self.bookorbit().shelves()
+        on = {s["id"] for s in self.picked_shelves(shelves)}
+        return {"shelves": [{"id": s["id"], "name": s.get("name") or "", "books": s.get("bookCount") or 0,
+                             "on": s["id"] in on} for s in shelves],
+                "all": str(self.config["bookorbit"].get("shelves") or "").strip() == "*",
+                "last": json.loads(self.state.get("bo_shelves_last") or "null"), "running": self._shelves_running()}
+
+    def pick_shelves(self, ids, every=False):
+        if every:
+            self.config["bookorbit"]["shelves"] = "*"
+        else:
+            known = {str(s["id"]) for s in self.bookorbit().shelves()}
+            self.config["bookorbit"]["shelves"] = ",".join(dict.fromkeys(str(i) for i in ids if str(i) in known))
+        self.config.save()
+        self.state.set("bo_shelves_at", "0")                     # the next cycle sends them, not in an hour
+        return self.bookorbit_shelves()
+
+    def _shelves_running(self):
+        t = getattr(self, "_shelves_thread", None)
+        return bool(t and t.is_alive())
+
+    def bookorbit_shelves_auto(self):
+        """Every SHELVES_EVERY, in the background: the shelves you picked are copied to your Hardcover lists."""
+        c = self.config["bookorbit"]
+        if self.dry or not (c.get("url") and c.get("api_key") and str(c.get("shelves") or "").strip()):
+            return
+        if self._shelves_running() or time.time() - float(self.state.get("bo_shelves_at") or 0) < SHELVES_EVERY:
+            return
+        self.state.set("bo_shelves_at", str(time.time()))
+        self._shelves_thread = threading.Thread(target=self.copy_shelves, daemon=True, name="bookorbit-shelves")
+        self._shelves_thread.start()
+
+    def copy_shelves(self):
+        """Each picked shelf -> the Hardcover list of the same name (made the first time, only you can see it).
+        A book that comes onto the shelf goes on the list; one that leaves the shelf comes off, but only if Heliograph
+        put it there. Books BookOrbit hasn't matched to Hardcover are skipped. Changes nothing on BookOrbit."""
+        last = {"at": time.time(), "added": 0, "removed": 0, "skipped": 0, "made": [], "errors": []}
+        try:
+            client, hc = self.bookorbit(), self.hc()
+            picked = self.picked_shelves(client.shelves())
+            if not picked:
+                return
+            lists = hc.my_lists()
+            ids = json.loads(self.state.get("bo_slug_ids") or "{}")
+            for sh in picked:
+                name = (sh.get("name") or "").strip()
+                key = f"bo_shelf:{sh['id']}"
+                st = json.loads(self.state.get(key) or "{}")
+                slugs = [str(b.get("hardcoverId") or "") for b in client.shelf_books(sh["id"])]
+                last["skipped"] += sum(1 for s in slugs if not s)
+                unknown = [s for s in slugs if s and s not in ids]
+                if unknown:
+                    ids.update(hc.book_ids(unknown))
+                    self.state.set("bo_slug_ids", json.dumps(ids))
+                books = {int(ids[s]) for s in slugs if s in ids}
+                last["skipped"] += sum(1 for s in slugs if s and s not in ids)
+                lst = (next((x for x in lists if x["id"] == st.get("list")), None)
+                       or next((x for x in lists if x["name"].strip().lower() == name.lower()), None))
+                if not lst:
+                    if not name:
+                        continue
+                    lst = {"id": hc.create_list(name), "name": name, "books": {}}
+                    lists.append(lst)
+                    last["made"].append(name)
+                    self.log.info("Hardcover: made the list '%s' for your BookOrbit shelf", name)
+                prev = set(st["prev"]) if "prev" in st else None
+                ours, failed = set(st.get("ours") or []), set()
+                for b in sorted(books - (prev or set()) - set(lst["books"])):
+                    try:
+                        lst["books"][b] = hc.add_to_list(lst["id"], b)
+                        ours.add(b)
+                        last["added"] += 1
+                    except HardcoverDailyLimit:
+                        raise
+                    except Exception as e:
+                        failed.add(b)
+                        last["errors"].append(f"{name}: {e}"[:200])
+                for b in sorted((prev or set()) - books):
+                    if b not in ours or b not in lst["books"]:
+                        ours.discard(b)
+                        continue
+                    try:
+                        hc.take_off_list(lst["books"].pop(b))
+                        ours.discard(b)
+                        last["removed"] += 1
+                    except HardcoverDailyLimit:
+                        raise
+                    except Exception as e:
+                        failed.add(b)
+                        last["errors"].append(f"{name}: {e}"[:200])
+                # a book that failed counts as not seen yet (to add) or still seen (to take off): tried again next time
+                seen = (books - failed) | (failed & (prev or set()))
+                self.state.set(key, json.dumps({"list": lst["id"], "prev": sorted(seen), "ours": sorted(ours)}))
+            if last["added"] or last["removed"]:
+                self.log.info("BookOrbit shelves: %d book(s) put on your Hardcover lists, %d taken off",
+                              last["added"], last["removed"])
+        except Exception as e:
+            last["errors"].append(str(e)[:200])
+            self.log.warning("BookOrbit: couldn't copy your shelves to Hardcover: %s", e)
+        finally:
+            last["errors"] = last["errors"][:20]
+            self.state.set("bo_shelves_last", json.dumps(last))
 
     def bookorbit_owned_auto(self):
         """With the setting on: every OWNED_EVERY, mark the BookOrbit books added since (the rest are remembered)."""

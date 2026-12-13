@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import sys
@@ -873,7 +874,93 @@ def test_add_owned_waits_for_hardcover_to_show_it():
         assert "Owned list" in str(x) and hc.inserts == 1
 
 
-ALL = [test_add_owned_waits_for_hardcover_to_show_it, test_hardcover_owned_list_syncs_to_services,
+def test_bookorbit_shelves_become_hardcover_lists():
+    from heliograph.hardcover import HardcoverError
+
+    class Client:
+        def __init__(self):
+            self.shelves_ = [{"id": 1, "name": "Cosmere", "bookCount": 2}, {"id": 2, "name": "Horror", "bookCount": 1},
+                             {"id": 3, "name": "Kobo", "bookCount": 1}]
+            self.on = {1: ["the-way-of-kings", "mistborn", ""], 2: ["dracula"], 3: ["dune"]}
+        def shelves(self):
+            return self.shelves_
+        def shelf_books(self, sid):
+            return [{"id": i, "hardcoverId": s} for i, s in enumerate(self.on[sid])]
+
+    class HC:
+        def __init__(self):
+            self.lists = [{"id": 50, "slug": "horror", "name": "horror", "books": {99: 900}}]
+            self.calls, self.fail = [], set()
+        def my_lists(self):
+            return [dict(x, books=dict(x["books"])) for x in self.lists]
+        def book_ids(self, slugs):
+            self.calls.append(("ids", sorted(slugs)))
+            return {s: i for s, i in {"the-way-of-kings": 1, "mistborn": 2, "dracula": 3, "dune": 4,
+                                       "elantris": 5}.items() if s in slugs}
+        def create_list(self, name):
+            self.lists.append({"id": 60 + len(self.lists), "slug": name.lower(), "name": name, "books": {}})
+            self.calls.append(("make", name))
+            return self.lists[-1]["id"]
+        def lst(self, lid):
+            return next(x for x in self.lists if x["id"] == lid)
+        def add_to_list(self, lid, bid):
+            if bid in self.fail:
+                raise HardcoverError("nope")
+            self.lst(lid)["books"][bid] = 1000 + bid
+            self.calls.append(("add", lid, bid))
+            return 1000 + bid
+        def take_off_list(self, lbid):
+            for x in self.lists:
+                for b, i in list(x["books"].items()):
+                    if i == lbid:
+                        del x["books"][b]
+                        self.calls.append(("off", x["id"], b))
+                        return
+            raise HardcoverError("no such entry")
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, _hc, *_ = owned_setup(tmp, [])
+        client, hc = Client(), HC()
+        eng.bookorbit, eng.hc = (lambda: client), (lambda: hc)
+        eng.config["bookorbit"].update(url="http://bo", api_key="k")
+        r = eng.pick_shelves([1, 2, 77])
+        assert eng.config["bookorbit"]["shelves"] == "1,2" and [x["on"] for x in r["shelves"]] == [True, True, False]
+        eng.copy_shelves()
+        cosmere = next(x for x in hc.lists if x["name"] == "Cosmere")
+        assert ("make", "Cosmere") in hc.calls and set(cosmere["books"]) == {1, 2}
+        assert set(hc.lst(50)["books"]) == {99, 3}           # the existing list (any case) is used, yours stays
+        last = json.loads(eng.state.get("bo_shelves_last"))
+        assert last["added"] == 3 and last["skipped"] == 1 and last["made"] == ["Cosmere"], last
+        # nothing changed: nothing sent, and slugs aren't looked up again
+        n = len(hc.calls)
+        eng.copy_shelves()
+        assert len(hc.calls) == n
+        # one leaves the shelf, one comes on; a book you took off the list yourself isn't put back
+        del hc.lst(50)["books"][3]
+        client.on[1] = ["the-way-of-kings", "elantris"]
+        hc.fail = {5}
+        eng.copy_shelves()
+        assert set(cosmere["books"]) == {1} and ("off", cosmere["id"], 2) in hc.calls
+        assert set(hc.lst(50)["books"]) == {99}
+        hc.fail = set()
+        eng.copy_shelves()                                     # the failed one is tried again
+        assert set(cosmere["books"]) == {1, 5}
+        # a book you put on the list yourself doesn't come off when it leaves the shelf
+        client.on[2] = ["dracula", "dune"]
+        hc.lst(50)["books"][4] = 777
+        eng.copy_shelves()
+        client.on[2] = ["dracula"]
+        eng.copy_shelves()
+        assert 4 in hc.lst(50)["books"]
+        # all shelves, including later ones
+        r = eng.pick_shelves([], every=True)
+        assert r["all"] and all(x["on"] for x in r["shelves"])
+        eng.copy_shelves()
+        assert any(x["name"] == "Kobo" for x in hc.lists)
+
+
+ALL = [test_bookorbit_shelves_become_hardcover_lists, test_add_owned_waits_for_hardcover_to_show_it,
+       test_hardcover_owned_list_syncs_to_services,
        test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned,
        test_your_library_record_of_a_book_wins, test_books_you_have_read_keep_your_hardcover_edition,
        test_ratings_and_reviews_from_hardcover, test_half_stars_go_to_bookorbit_3_12_and_newer,

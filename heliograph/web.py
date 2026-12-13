@@ -9,7 +9,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, backup, digest, emailhtml, hardcover_login, push
+from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -498,6 +498,15 @@ class Api:
     def import_retry(self):
         self._guard(self.e.retry_failed)
         return self.import_status()
+
+    def bookorbit_shelves(self, ids=None, every=False):
+        """Your BookOrbit shelves to send to Hardcover (ids given: pick them)."""
+        if not (self.cfg["bookorbit"].get("url") and self.cfg["bookorbit"].get("api_key")):
+            raise ApiError(400, "Set up BookOrbit first")
+        try:
+            return self.e.bookorbit_shelves() if ids is None and not every else self.e.pick_shelves(ids or [], every)
+        except bookorbit.BookOrbitError as e:
+            raise ApiError(502, f"BookOrbit: {e}")
 
     def log_lines(self, n):
         return {"lines": tail(self.log_path, n), "verbose": bool(self.cfg["common"]["verbose_logging"])}
@@ -1142,6 +1151,8 @@ def make_handler(hub, cfg, server_log):
                     return api.e.matching_status()
                 if path == "/api/bookorbit/owned":
                     return dict(api.e.own_job)
+                if path == "/api/bookorbit/shelves":
+                    return api.bookorbit_shelves()
                 if path == "/api/bookorbit/covers":
                     return dict(api.e.cover_job)
                 if path == "/api/bookorbit":
@@ -1241,6 +1252,11 @@ def make_handler(hub, cfg, server_log):
                     return dict(api._guard(api.e.start_bookorbit_scan, bool(body.get("full"))))
                 if path == "/api/bookorbit/owned":
                     return dict(api._guard(api.e.start_bookorbit_owned))
+                if path == "/api/bookorbit/shelves":
+                    ids, every = body.get("shelves") or [], body.get("all") is True
+                    if not isinstance(ids, list) or not all(isinstance(x, int) for x in ids):
+                        raise ApiError(400, "Send shelves: the ids of your BookOrbit shelves")
+                    return api.bookorbit_shelves(ids, every)
                 if path == "/api/bookorbit/covers":
                     return dict(api._guard(api.e.start_bookorbit_covers, body.get("apply") is True,
                                            str(body.get("ratio") or "")[:20]))

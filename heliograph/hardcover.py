@@ -233,6 +233,43 @@ class HardcoverClient:
         return [{"slug": x["slug"], "name": x["name"], "books": {lb["book_id"] for lb in x.get("list_books") or []}}
                 for x in me.get("lists") or []]
 
+    def my_lists(self):
+        """Every list of yours with its entries: [{"id", "slug", "name", "books": {book id: list_book id}}]."""
+        d = self._q("query { me { lists(order_by: {name: asc}) { id slug name list_books { id book_id } } } }")
+        me = (d.get("me") or [{}])[0] if isinstance(d.get("me"), list) else d.get("me") or {}
+        return [{"id": x["id"], "slug": x["slug"], "name": x["name"],
+                 "books": {lb["book_id"]: lb["id"] for lb in x.get("list_books") or []}} for x in me.get("lists") or []]
+
+    def create_list(self, name):
+        """A new list of yours called `name`, only you can see (you can share it on Hardcover). -> its id."""
+        r = self._q("mutation($o: ListInput!) { insert_list(object: $o) { id errors } }",
+                    {"o": {"name": name, "privacy_setting_id": 3, "ranked": False}})["insert_list"] or {}
+        if r.get("errors") or not r.get("id"):
+            raise HardcoverError(f"Hardcover didn't make the list '{name}': {r.get('errors') or 'no id'}")
+        return r["id"]
+
+    def add_to_list(self, list_id, book_id):
+        """Put a book on one of your lists. -> the new entry's id."""
+        r = self._q("mutation($o: ListBookInput!) { insert_list_book(object: $o) { id } }",
+                    {"o": {"list_id": int(list_id), "book_id": int(book_id)}})["insert_list_book"] or {}
+        if not r.get("id"):
+            raise HardcoverError("Hardcover didn't add the book to the list")
+        return r["id"]
+
+    def take_off_list(self, list_book_id):
+        """Take one entry off a list (by the entry's id, as my_lists gives it)."""
+        r = self._q("mutation($i: Int!) { delete_list_book(id: $i) { id } }", {"i": int(list_book_id)})
+        if not (r.get("delete_list_book") or {}).get("id"):
+            raise HardcoverError("Hardcover didn't take the book off the list")
+
+    def book_ids(self, slugs):
+        """{slug: Hardcover book id} for the slugs Hardcover knows."""
+        out, slugs = {}, sorted({s for s in slugs if s})
+        for i in range(0, len(slugs), 100):
+            d = self._q("query($s: [String!]) { books(where: {slug: {_in: $s}}) { id slug } }", {"s": slugs[i:i + 100]})
+            out.update({b["slug"]: b["id"] for b in d.get("books") or []})
+        return out
+
     def owned_list(self):
         """(the Owned list's id, {book id: list_book id}); (None, {}) if your account has no Owned list."""
         return self.list_books("owned")

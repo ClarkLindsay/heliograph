@@ -52,6 +52,8 @@ DEFAULTS = {
         "from_hardcover": True,      # copy your Hardcover star ratings and reviews into BookOrbit
         "reviews_to_hardcover": False,   # BookOrbit Personal Reviews -> Hardcover (and on to the services)
         "mark_owned": False,         # your BookOrbit books -> your Hardcover Owned list, and owned on the services
+        "shelves": "",               # your BookOrbit shelves -> Hardcover lists of the same name (ids, comma-separated,
+                                     # or * for all of them); from there they go on like any list
     },
     "alerts": {                      # a message when something needs you (alerts.py)
         "ntfy_url": "",              # e.g. https://ntfy.sh/your-secret-topic (or your own ntfy server)
