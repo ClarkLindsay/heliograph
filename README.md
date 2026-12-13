@@ -1,4 +1,4 @@
-<p align="center"><img src="heliograph/logos/flash.svg" width="96" alt="Heliograph icon"></p>
+<p align="center"><img src="heliograph/logos/flash.svg" width="112" alt="Heliograph icon"></p>
 
 <h1 align="center">Heliograph</h1>
 
@@ -7,22 +7,63 @@
 <p align="center">Update a book on <a href="https://hardcover.app">Hardcover</a>, and your other shelves follow.</p>
 
 <p align="center">
-<a href="https://github.com/ClarkLindsay/heliograph/wiki">Wiki</a> ·
-<a href="https://github.com/ClarkLindsay/heliograph/releases">Releases</a> ·
-<a href="CHANGELOG.md">Changelog</a> ·
-<a href="https://github.com/ClarkLindsay/heliograph/issues">Issues</a>
+<a href="https://github.com/ClarkLindsay/heliograph/releases/latest"><img src="https://img.shields.io/github/v/release/ClarkLindsay/heliograph?label=release&color=f59e0b" alt="Latest release"></a>
+<a href="https://github.com/ClarkLindsay/heliograph/actions/workflows/docker.yml"><img src="https://img.shields.io/github/actions/workflow/status/ClarkLindsay/heliograph/docker.yml?branch=main&label=tests" alt="Tests"></a>
+<a href="https://github.com/ClarkLindsay/heliograph/pkgs/container/heliograph"><img src="https://img.shields.io/badge/Docker-ghcr.io-2496ed?logo=docker&logoColor=white" alt="Docker image"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/ClarkLindsay/heliograph?color=8b5cff" alt="MIT license"></a>
 </p>
 
-https://github.com/user-attachments/assets/d3a25816-35db-404a-8d11-4b610b5c6ee9
+<p align="center">
+<a href="https://github.com/ClarkLindsay/heliograph/wiki/Goodreads"><img src="https://img.shields.io/badge/Goodreads-5b4636" alt="Goodreads"></a>
+<a href="https://github.com/ClarkLindsay/heliograph/wiki/StoryGraph"><img src="https://img.shields.io/badge/StoryGraph-1a9aa3" alt="StoryGraph"></a>
+<a href="https://github.com/ClarkLindsay/heliograph/wiki/Fable"><img src="https://img.shields.io/badge/Fable-7b4fd6" alt="Fable"></a>
+<a href="https://github.com/ClarkLindsay/heliograph/wiki/Pagebound"><img src="https://img.shields.io/badge/Pagebound-2f6fed" alt="Pagebound"></a>
+<a href="https://github.com/ClarkLindsay/heliograph/wiki/LibraryThing"><img src="https://img.shields.io/badge/LibraryThing-3b6ea5" alt="LibraryThing"></a>
+</p>
+
+<p align="center"><img src="docs/hero.webp" width="900" alt="Heliograph's Books tab on a computer and its Home tab on a phone"></p>
+
+<p align="center">
+<a href="#quick-start"><b>Quick start</b></a> •
+<a href="https://github.com/ClarkLindsay/heliograph/wiki">Wiki</a> •
+<a href="https://github.com/ClarkLindsay/heliograph/wiki/Using-Heliograph">Tour</a> •
+<a href="https://github.com/ClarkLindsay/heliograph/releases">Releases</a> •
+<a href="CHANGELOG.md">Changelog</a> •
+<a href="https://github.com/ClarkLindsay/heliograph/issues">Questions and ideas</a>
+</p>
+
+---
 
 Heliograph is a small self-hosted app that copies your reading from Hardcover to **Goodreads, StoryGraph, Fable,
 Pagebound and LibraryThing**.
 
-- **Syncs** status, progress, dates, ratings, reviews, favorites and owned books, as far as each service supports them.
-- **One way:** syncing only reads Hardcover and never changes it.
-- **Nothing is sent by surprise:** every service starts off, and you can preview an import before it runs.
-- **More than syncing:** reading stats, your year in books, alerts when something needs you, and optional
-  [BookOrbit](https://github.com/ClarkLindsay/heliograph/wiki/BookOrbit) support.
+<p align="center"><a href="https://github.com/user-attachments/assets/d3a25816-35db-404a-8d11-4b610b5c6ee9"><img src="docs/video.webp" width="720" alt="Watch the video (49 seconds): finish a book on Hardcover, and five other services follow"></a></p>
+
+## What it does
+| Feature | What you get |
+|---|---|
+| 🔄 **Syncs your reading** | Status, progress, dates, ratings, reviews, favorites and owned books, as far as each service supports them |
+| ➡️ **Goes one way** | Syncing only reads Hardcover and never changes it |
+| 🛡️ **No surprises** | Every service starts off, and you can preview an import before it runs |
+| 🩺 **Checks itself** | Compares each service with Hardcover, and puts right what you pick |
+| 💾 **Backs up Hardcover** | A daily copy of your library, to download as JSON or CSV |
+| 📊 **Shows your reading** | Your goal, reading stats, and a year in books to share |
+| 📅 **Knows what's next** | The next book in each series, with a release calendar |
+| 🔔 **Tells you when it matters** | On your phone, by ntfy, email or webhook |
+| 📱 **Fits your phone** | Add it to your Home Screen and use it like an app |
+
+It also works with [BookOrbit](https://github.com/ClarkLindsay/heliograph/wiki/BookOrbit), if you use it.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/home.webp" alt="Home: your services, and the books you're reading"></td>
+<td width="50%"><img src="docs/reading.webp" alt="Reading: your goal and reading stats"></td>
+</tr>
+<tr>
+<td align="center">Your services, and when you'll finish</td>
+<td align="center">Your goal and reading stats</td>
+</tr>
+</table>
 
 ## Quick start
 You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose v2, and a Hardcover account.
