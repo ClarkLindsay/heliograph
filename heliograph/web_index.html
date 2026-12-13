@@ -1108,13 +1108,13 @@ function statsCard(){const box=h('div',{class:'card',style:'margin-bottom:12px'}
    read,
    h('details',{class:'small'},h('summary',{},'As a table'),h('table',{class:'small grid'},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{},'Books'),h('th',{},'Pages')),
     ps.map(p=>h('tr',{},h('td',{},p.label),h('td',{},String(p.books)),h('td',{},p.pages.toLocaleString()))))))};
- const list=(t,xs)=>xs&&xs.length?h('div',{style:'margin-top:10px'},h('div',{class:'small mut'},t),h('div',{class:'small'},xs.map((x,i)=>h('span',{},i?' · ':'',x.slug?h('a',{href:`https://hardcover.app/authors/${encodeURIComponent(x.slug)}`,target:'_blank',rel:'noopener noreferrer',title:`${x.name} on Hardcover`},x.name):x.name,` (${x.books})`)))):null;
+ const list=(t,xs,path)=>xs&&xs.length?h('div',{style:'margin-top:10px'},h('div',{class:'small mut'},t),h('div',{class:'small'},xs.map((x,i)=>h('span',{},i?' · ':'',x.slug?h('a',{href:`https://hardcover.app/${path}/${encodeURIComponent(x.slug)}`,target:'_blank',rel:'noopener noreferrer',title:`${x.name} on Hardcover`},x.name):x.name,` (${x.books})`)))):null;
  const draw=s=>{if(!s.books){fill(body,h('p',{class:'small mut'},`${s.label}: no finished books on Hardcover.`));return}
   fill(body,h('div',{class:'row',style:'gap:18px;flex-wrap:wrap;align-items:flex-start;margin-top:4px'},
     tile(n(s.books),s.rereads?`books (${s.rereads} reread${s.rereads===1?'':'s'})`:'books'),tile(n(s.pages),s.pages_a_day?`pages · ${s.pages_a_day}/day`:'pages'),
     s.hours?tile(n(s.hours),`hours listened · ${s.audiobooks} audiobook${s.audiobooks===1?'':'s'}`):null,
     s.average!=null?tile('★'+s.average,`average of ${s.rated} rated`):null,s.median_days!=null?tile(n(s.median_days),'days a book (median)'):null),
-   chart(s),list('Most-read authors',s.authors),list('Genres',s.genres),
+   chart(s),list('Most-read authors',s.authors,'authors'),list('Genres',s.genres,'browse/tags/genre'),
    h('div',{class:'small mut',style:'margin-top:10px'},`${s.label}${s.start?` (${s.start} to ${s.end})`:''}. From your finished reads on Hardcover, by finish date; a reread counts again.`))};
  fill(box,h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Reading stats')),
   h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:8px 0'},ranges.map(([k,l])=>btns[k]=h('button',{class:'btn small',onclick:()=>load({range:k},k)},l))),

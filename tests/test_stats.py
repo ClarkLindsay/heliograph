@@ -47,10 +47,11 @@ def test_numbers():
     assert {r["stars"]: r["books"] for r in s["ratings"]}[4.5] == 2
     assert s["median_days"] == 20                       # of 4, 9, 20, 30
     assert s["authors"][0] == {"name": "A. Writer", "books": 2, "slug": None}
-    assert s["genres"][0] == {"name": "Sci-Fi", "books": 3}
+    assert s["genres"][0] == {"name": "Sci-Fi", "books": 3, "slug": None}
     # with Hardcover's address for the author, the page links the name to it
-    linked = [dict(r, author_slugs={"A. Writer": "a-writer"}) for r in READS]
-    assert stats.stats(linked, date(2026, 1, 1), date(2026, 12, 10))["authors"][0]["slug"] == "a-writer"
+    linked = [dict(r, author_slugs={"A. Writer": "a-writer"}, genre_slugs={"Sci-Fi": "science-fiction"}) for r in READS]
+    ls = stats.stats(linked, date(2026, 1, 1), date(2026, 12, 10))
+    assert ls["authors"][0]["slug"] == "a-writer" and ls["genres"][0]["slug"] == "science-fiction"
     assert s["by"] == "month" and len(s["periods"]) == 12
     assert [p["books"] for p in s["periods"]][:3] == [1, 2, 0] and s["periods"][1]["pages"] == 600
     assert s["periods"][0]["label"] == "Jan" and s["last"]["title"] == "Emma"

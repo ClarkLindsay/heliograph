@@ -34,7 +34,8 @@ def _image(img):
     return url if isinstance(url, str) and url.startswith("https://") else None
 
 
-def _tags(book, kind, top=3):
+def _tags(book, kind, top=3, slugs=None):
+    """The book's top tags of one kind, tidied. With slugs (a dict): each one's Hardcover address is put in it."""
     tags = book.get("cached_tags") or {}
     if isinstance(tags, str):
         try:
@@ -46,6 +47,8 @@ def _tags(book, kind, top=3):
         name = (t.get("tag") or "").strip() if isinstance(t, dict) else ""
         if name and name.lower() not in (x.lower() for x in out):
             out.append(SPELLING.get(name.lower()) or name[:1].upper() + name[1:])
+            if slugs is not None and t.get("tagSlug"):
+                slugs[out[-1]] = t["tagSlug"]
     return out
 
 
@@ -57,6 +60,7 @@ def entry(r):
                 if (c.get("author") or {}).get("name")
                 and (c.get("contribution") or "").strip().lower() in ("", "author")]
     authors = [a["name"] for a in credited]
+    genre_slugs = {}
     audio = ed.get("reading_format_id") == AUDIO
     start, fin = _day(r.get("started_at")), _day(r.get("finished_at"))
     return {"title": b.get("title") or "?", "authors": authors[:2], "rating": ub.get("rating"),
@@ -69,7 +73,7 @@ def entry(r):
             # the cover the Books page shows (your edition on Hardcover), then the read's edition, then the book's
             "cover": _image((ub.get("edition") or {}).get("cached_image")) or _image(ed.get("cached_image"))
             or _image(b.get("cached_image")),
-            "genres": _tags(b, "Genre"), "moods": _tags(b, "Mood")}
+            "genres": _tags(b, "Genre", slugs=genre_slugs), "moods": _tags(b, "Mood"), "genre_slugs": genre_slugs}
 
 
 def summarize(year, reads):

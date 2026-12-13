@@ -19,7 +19,9 @@ def read(title, fin, start=None, rating=None, pages=300, author="A. Writer", aud
             "user_book": {"rating": rating,
                           "book": {"id": bid or hash(title) % 10000, "title": title, "pages": pages,
                                    "release_year": year,
-                          "cached_tags": {"Genre": [{"tag": g} for g in genres], "Mood": [{"tag": m} for m in moods]},
+                          "cached_tags": {"Genre": [{"tag": g, "tagSlug": g.lower().replace(" ", "-")}
+                                                    for g in genres],
+                                          "Mood": [{"tag": m} for m in moods]},
                           "contributions": [{"contribution": None, "author": {"name": author, "slug": author.lower()}},
                                             {"contribution": "Narrator", "author": {"name": "Voice"}}]}}}
 
@@ -55,6 +57,10 @@ def test_summary_of_a_year():
     assert wrapped.entry(ROWS[1])["cover"] == "https://assets.hardcover.app/Emma.jpg"       # else the read's edition
     e = wrapped.entry(ROWS[1])
     assert e["author_slugs"] == {e["authors"][0]: e["authors"][0].lower()}      # the narrator isn't an author
+    assert e["genre_slugs"] and all(v == k.lower().replace(" ", "-") for k, v in e["genre_slugs"].items())
+    slugs = {}
+    wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg", "tagSlug": "litrpg"}]}}, "Genre", slugs=slugs)
+    assert slugs == {"LitRPG": "litrpg"}                 # the tidied name keeps Hardcover's address
     assert wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg"}, {"tag": "LitRPG"}, {"tag": "space opera"}]}},
                          "Genre") == ["LitRPG", "Space opera"]
     assert s["average"] == round((5 + 4 + 4.5 + 5) / 4, 2) and s["five_stars"] == 2

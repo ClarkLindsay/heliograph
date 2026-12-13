@@ -72,6 +72,7 @@ def stats(reads, start, end, label=""):
     timed = [r["days"] for r in reads if r["days"]]
     authors = Counter(r["authors"][0] for r in reads if r["authors"])
     slugs = {n: s for r in reads for n, s in (r.get("author_slugs") or {}).items()}   # for links to Hardcover
+    gslugs = {n: s for r in reads for n, s in (r.get("genre_slugs") or {}).items()}
     genres = Counter(g for r in reads for g in r["genres"])
     distinct = {r["book_id"] or r["title"] for r in reads}
     since = date.fromisoformat(reads[0]["finished"][:10]) if start == EARLIEST else start
@@ -87,7 +88,7 @@ def stats(reads, start, end, label=""):
         "median_days": sorted(timed)[len(timed) // 2] if timed else None,
         "authors": [{"name": n, "books": k, "slug": slugs.get(n)} for n, k in authors.most_common(5)],
         "author_count": len(authors),
-        "genres": [{"name": g, "books": k} for g, k in genres.most_common(5)],
+        "genres": [{"name": g, "books": k, "slug": gslugs.get(g)} for g, k in genres.most_common(5)],
         "last": {k: reads[-1][k] for k in ("title", "authors", "finished", "cover")},
     })
     out.update(_buckets(start, end, reads))
