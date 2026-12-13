@@ -292,6 +292,7 @@ main>h2::after,main>h3::after,h3.sect::after{content:"";flex:1;height:2px;margin
 .skel{display:grid;gap:12px}.skel i{display:block;height:64px;border-radius:16px;border:1px solid var(--glassline);background:linear-gradient(100deg,var(--glass2) 35%,color-mix(in srgb,var(--acc2) 14%,var(--glass2)) 50%,var(--glass2) 65%) 0/300% 100%;animation:skel 1.4s linear infinite}
 .skel i:first-child{height:118px}@keyframes skel{from{background-position:100% 0}to{background-position:0 0}}
 main.in{animation:tabin .16s ease-out}@keyframes tabin{from{opacity:.25}}
+html.app,html.app body{overscroll-behavior-y:none}
 #pull{position:fixed;z-index:9;top:env(safe-area-inset-top,0px);left:50%;width:38px;height:38px;margin-left:-19px;border-radius:50%;display:grid;place-items:center;color:var(--sun);pointer-events:none;opacity:0;transform:translateY(-46px);
  background:var(--card2);border:1px solid var(--line2);box-shadow:0 6px 18px -6px #0008}#pull.go svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .code{font:700 30px/1.2 var(--mono);letter-spacing:.06em;user-select:all}
@@ -1290,7 +1291,7 @@ function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-labe
 /* Settings, in sections you pick (the buttons along the top), so nobody has to scroll past what they don't use.
    Every field is built once: switching section only hides the others, so unsaved changes survive it, and one
    Save sends them all. Options most people never touch fold away under "More options". */
-let settingsSec=null;
+let settingsSec=null,settingsDirty=false;
 const CHOICE_TEXT={initial_sync:{baseline:'Send only what changes from then on',import_all:'Send your whole library'},_for:{all:'Alerts and the weekly digest',alerts:'Alerts only',digest:'Weekly digest only',off:'Nothing (off, settings are kept)'}};
 /* "Sync reviews: your review goes to ..." -> ["Sync reviews", "Your review goes to ..."]: a short name, the rest as a hint. */
 function splitLabel(l){const at=[l.indexOf(': '),l.indexOf(' (')].filter(i=>i>=6);if(!at.length)return [l,null];
@@ -1317,7 +1318,7 @@ const SMTP_PRESETS=[
 async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
  try{const [s,hcs,stt,pd]=await Promise.all([api('/api/settings'),api('/api/hardcover/sign-in').catch(()=>({})),api('/api/status').catch(()=>({})),api('/api/push').catch(()=>null)]);
   const res=h('div'),inputs=[],bySec={};s.sections.forEach(S=>bySec[S.section]=S);
-  const dirty=h('span',{class:'small mut'});const touched=()=>setText(dirty,'Unsaved changes');
+  const dirty=h('span',{class:'small mut'});settingsDirty=false;const touched=()=>{settingsDirty=true;setText(dirty,'Unsaved changes')};
   const field=(S,f)=>{let inp;
    if(f.kind==='bool')inp=h('input',{type:'checkbox',checked:!!f.value,disabled:f.locked});
    else if(f.kind.startsWith('choice:'))inp=h('select',{disabled:f.locked},...f.kind.slice(7).split(',').map(o=>h('option',{value:o,selected:f.value===o},(CHOICE_TEXT[f.key.replace(/^(push|ntfy|webhook|email)_for$/,'_for')]||{})[o]||o)));
@@ -1509,17 +1510,26 @@ function drawMobile(t){const cur=MTABS.find(x=>x[0]===t);
 $('#tabbar').classList.remove('collapsed');$('#mmenu').classList.remove('open')}
 {let lastY=0;addEventListener('scroll',()=>{const y=scrollY,d=y-lastY;if(Math.abs(d)<10)return;
   $('#tabbar').classList.toggle('collapsed',d>0&&y>140);lastY=y},{passive:true})}
-/* Pull down to refresh Home and Books in the installed app (a browser tab has its own). */
+/* Pull down to refresh, on every tab of the installed app (a browser tab has its own): the app is loaded again, so a
+   new version arrives too, and on Home a sync starts first. iOS's own bounce at the top is turned off in the app,
+   since it takes the gesture over; the page follows the finger instead. Unsaved settings aren't thrown away: there,
+   only the data is fetched again. */
 {const el=$('#pull'),FAR=72;let y0=null,x0=0,d=0,busy=false;el.append(svgI('refresh',20));
  const put=(y,o)=>{el.style.transform=y==null?'':`translateY(${y}px) rotate(${y*3}deg)`;el.style.opacity=o||''};
  const app=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
- addEventListener('touchstart',e=>{y0=null;if(busy||!app()||scrollY>0||e.touches.length>1||!['dash','books'].includes(tab)||$('#modal').firstChild||e.target.closest('input,select,textarea'))return;
+ if(app())document.documentElement.classList.add('app');
+ const scrolled=t=>{for(let p=t;p&&p!==document.body;p=p.parentElement)if(p.scrollTop>0)return true;return false};
+ addEventListener('touchstart',e=>{y0=null;if(busy||!app()||scrollY>0||e.touches.length>1||$('#modal').firstChild||e.target.closest('input,select,textarea')||scrolled(e.target))return;
   y0=e.touches[0].clientY;x0=e.touches[0].clientX;d=0},{passive:true});
  addEventListener('touchmove',e=>{if(y0===null)return;const dy=e.touches[0].clientY-y0,dx=Math.abs(e.touches[0].clientX-x0);
-  if(scrollY>0||(d===0&&dx>Math.abs(dy))){y0=null;d=0;put();return}d=Math.max(0,dy);el.style.transition='none';put(Math.min(d*.45,58)-40+12,Math.min(1,d/FAR))},{passive:true});
+  if(scrollY>0||(d===0&&dx>Math.abs(dy))||(d===0&&dy<0)){y0=null;d=0;put();return}
+  d=Math.max(0,dy);if(d>0&&e.cancelable)e.preventDefault();el.style.transition='none';put(Math.min(d*.45,58)-40+12,Math.min(1,d/FAR))},{passive:false});
  const end=async()=>{if(y0===null)return;y0=null;el.style.transition='transform .2s,opacity .2s';if(d<FAR*1.4){put();return}
   busy=true;el.classList.add('go');put(24,1);const t0=Date.now(),t=tab;
-  try{if(t==='dash')await api('/api/sync',{}).catch(()=>{});const f=pulled[t]&&pulled[t]();if(f)await f}catch(e){}
+  try{if(t==='dash')await api('/api/sync',{}).catch(()=>{});
+   if(!(t==='settings'&&settingsDirty)){const q=new URLSearchParams({tab:t});if(t==='settings'&&settingsSec)q.set('sec',settingsSec);if(t==='tools'&&toolSub)q.set('sub',toolSub);
+    location.replace('/?'+q);return}
+   const f=pulled[t]&&pulled[t]();if(f)await f}catch(e){}
   setTimeout(()=>{busy=false;el.classList.remove('go');put()},Math.max(0,600-(Date.now()-t0)))};
  addEventListener('touchend',end);addEventListener('touchcancel',()=>{y0=null;put()})}
 $('#tbcur').addEventListener('click',()=>$('#tabbar').classList.remove('collapsed'));

@@ -21,6 +21,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   the progress step for the mode you use is shown.
 
 ### Fixed
+- **Pull down to refresh** works on iPhone, on every page of the installed app, and brings in a new version of
+  Heliograph too. It didn't work on iPhone before, where the screen's own bounce took the gesture over, and it only
+  refreshed Home and Books. Settings with unsaved changes aren't reloaded.
 - A list named like a reading status, such as *Paused* or *Read*, is no longer sent as a list. Its books already go to
   each service's shelf for that status, and a second shelf with the same name could fight it.
 - Labels in folded settings, such as **Timing and progress**, were centered on phones.
