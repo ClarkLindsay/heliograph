@@ -385,6 +385,11 @@ function account(){const m=$('#main'),tok=tabToken;
   h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Invite codes'),h('div',{class:'row'},h('span',{class:'grow small mut'},'Give a code to someone you want to let in.'),mk),code,invs));
  api('/api/admin/users').then(render).catch(e=>note(out,e.message,'bad'))}
 function note(el,text,cls){el.replaceChildren(h('div',{class:'msg '+(cls||'')},text))}
+/* A box that saves as you tick (shelves, lists): "Saved" beside the tick, and Save settings knows it's done. */
+let tickSaved=0;
+function savedBeside(box,attr,val){tickSaved=Date.now();const c=[...box.querySelectorAll('input')].find(i=>i.dataset[attr]===String(val));
+ const l=c&&c.closest('label');if(!l)return;const s=h('span',{class:'small',style:'color:var(--ok);margin-left:8px;white-space:nowrap'},'✓ Saved');
+ (l.lastElementChild||l).append(s);setTimeout(()=>s.remove(),2500)}
 
 /* Pages are built once and then updated in place (text, bars, lists whose content changed), so periodic refreshes
    never rebuild the DOM: no flicker, scroll positions and typed input survive. tabToken drops answers that arrive after a tab switch. */
@@ -1430,7 +1435,7 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
    saveBar.style.display=['appearance','about'].includes(k)?'none':''};
   nav.append(...NAV.map(([k,l])=>{const b=h('button',{class:'btn small',type:'button',onclick:()=>show(k)},l);b.dataset.k=k;return b}));
   const saveBar=h('div',{class:'savebar row'},h('button',{class:'btn pri',onclick:async()=>{const body={};for(const{S,f,inp}of inputs){if(f.locked)continue;let v=f.kind==='bool'?inp.checked:inp.value;if(f.auto&&!f.value&&v===f.auto)v='';body[S]=body[S]||{};body[S][f.key]=v}
-     try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):'No changes.'+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings'),dirty,h('span',{class:'grow'}),res);
+     try{const r=await api('/api/settings',body);savedMsg={t:r.saved?`Saved ${r.saved} change(s).`+(r.notes.length?' '+r.notes.join('; '):''):(Date.now()-tickSaved<6e5?'Nothing else to save: ticked shelves and lists save as you tick them.':'No changes.')+(r.notes.length?' '+r.notes.join('; '):''),c:'good'};settings()}catch(e){note(res,e.message,'bad')}}},'Save settings'),dirty,h('span',{class:'grow'}),res);
   if(savedMsg){note(res,savedMsg.t,savedMsg.c);savedMsg=null}
   const warn=stt.secrets&&!stt.secrets.encrypted?h('div',{class:'msg warn small'},'Secrets are stored unencrypted. ',h('a',{href:'#',onclick:e=>{e.preventDefault();sq.value='';search();show('about')}},'Why, and how to fix it')):null;
   /* Search: every section at once, only the settings that match (a match in a card's title keeps the whole card),
@@ -1477,12 +1482,12 @@ function signInBox(r,tok){const box=h('div'),out=h('div');
 /* Your other Hardcover lists: each one ticked becomes a shelf on Goodreads and a tag on StoryGraph. Saved as you tick. */
 /* Your BookOrbit shelves, sent to Hardcover as lists of the same name (and from there on, like any list). */
 function shelvesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h('div');
- const save=async body=>{try{draw(await api('/api/bookorbit/shelves',body));note(out,'Saved. The next sync sends them.','good')}catch(e){note(out,e.message,'bad');load()}};
+ const save=async(body,which)=>{try{draw(await api('/api/bookorbit/shelves',body));out.replaceChildren();savedBeside(box,'id',which)}catch(e){note(out,e.message,'bad');load()}};
  const load=()=>api('/api/bookorbit/shelves').then(draw).catch(e=>setText(box,e.message));
  const draw=r=>{if(!r.shelves.length){fill(box,h('div',{class:'small mut'},'You have no shelves in BookOrbit.'));return}
-  const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{shelves:r.shelves.filter(x=>x.on).map(x=>x.id)})});
+  const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{shelves:r.shelves.filter(x=>x.on).map(x=>x.id)},'*')});every.dataset.id='*';
   const boxes=r.shelves.map(x=>{const c=h('input',{type:'checkbox',checked:x.on,disabled:r.all});c.dataset.id=x.id;
-   c.addEventListener('change',()=>save({shelves:boxes.filter(b=>b.checked).map(b=>b.dataset.id)}));return c});
+   c.addEventListener('change',()=>save({shelves:boxes.filter(b=>b.checked).map(b=>b.dataset.id)},x.id));return c});
   const row=(x,i)=>h('label',{class:'field check',style:'margin-left:26px'},boxes[i],h('span',{},x.name,h('span',{class:'small mut'},` · ${x.books} book${x.books===1?'':'s'}`)));
   const plainRows=r.shelves.map((x,i)=>x.smart?null:row(x,i)).filter(Boolean),smartRows=r.shelves.map((x,i)=>x.smart?row(x,i):null).filter(Boolean);
   const l=r.last,how=l?[l.added||l.removed?`${l.added} put on, ${l.removed} taken off`:'Nothing to change',l.later?`${l.later} more next time (big shelves go a few hundred books at a time)`:null,l.skipped?`${l.skipped} not matched to Hardcover in BookOrbit, so left out`:null,l.made&&l.made.length?`new list${l.made.length>1?'s':''}: ${l.made.join(', ')}`:null].filter(Boolean).join(' · '):'';
@@ -1496,11 +1501,11 @@ function shelvesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h(
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
    reading status is shown but can't be ticked: its books already go to each service's own shelf for that status. */
 function listsBox(){const box=h('div'),out=h('div');
- const save=async body=>{try{draw(await api('/api/lists',body));note(out,'Saved. The next sync sends it.','good')}catch(e){note(out,e.message,'bad');api('/api/lists').then(draw).catch(()=>{})}};
+ const save=async(body,which)=>{try{draw(await api('/api/lists',body));out.replaceChildren();savedBeside(box,'slug',which)}catch(e){note(out,e.message,'bad');api('/api/lists').then(draw).catch(()=>{})}};
  const draw=r=>{if(!r.lists.length||!r.services.length){box.replaceChildren();return}
-  const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{lists:r.lists.filter(x=>x.on).map(x=>x.slug)})});
+  const every=h('input',{type:'checkbox',checked:r.all,onchange:()=>save(every.checked?{all:true}:{lists:r.lists.filter(x=>x.on).map(x=>x.slug)},'*')});every.dataset.slug='*';
   const boxes=r.lists.map(x=>{const c=h('input',{type:'checkbox',checked:x.on,disabled:r.all||!!x.builtin});c.dataset.slug=x.slug;
-   c.addEventListener('change',()=>save({lists:boxes.filter(b=>b.checked&&!b.disabled).map(b=>b.dataset.slug)}));return c});
+   c.addEventListener('change',()=>save({lists:boxes.filter(b=>b.checked&&!b.disabled).map(b=>b.dataset.slug)},x.slug));return c});
   const on=r.services,last=a=>a.length>1?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a[0];
   fill(box,h('div',{class:'field',style:'display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)'},h('div',{},'Your other Hardcover lists'),
    h('div',{class:'small mut hint',style:'margin:2px 0 6px'},`Each list you send goes to ${last(on)} under the same name (a shelf, list, tag or collection, whichever the service has) and follows your changes.`+(on.includes('Pagebound')?' A list called TBR fills Pagebound’s own TBR shelf.':'')+(on.includes('LibraryThing')?' On LibraryThing, make the collection there first.':'')+' Anything you added there yourself is never removed.'),
