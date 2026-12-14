@@ -26,6 +26,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   the progress step for the mode you use is shown. **Save settings** appears once you change something.
 
 ### Fixed
+- **The weekly digest's pages read** counts every page you read that week, from your progress on Hardcover. It
+  counted only the pages of books you finished, so a week spent mid-book showed 0. **Synced** is now **updates sent**:
+  how many changes went to your services.
 - **The reading chart's table** keeps its rows on a phone, instead of putting every number on its own line.
 - **Pull down to refresh** works on iPhone, on every page of the installed app, and brings in a new version of
   Heliograph too. It didn't work on iPhone before, where the screen's own bounce took the gesture over, and it only

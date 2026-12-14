@@ -23,8 +23,19 @@ def read(title, finished, rating=None):
 def engine(tmp):
     hc, p, eng = make(tmp)
     hc.user_id = 7
-    hc._q = lambda q, v: ({"user_book_reads": [read("Dune", "2026-12-08", 4.5), read("Emma", "2026-12-10")]}
-                          if "user_book_reads" in q else {"goals": []})
+    progress = [{"metadata": {"progress_pages_was": 10, "progress_pages": 60}},       # a book you didn't finish
+                {"metadata": {"progress_pages_was": 60, "progress_pages": 90}},
+                {"metadata": {"progress_pages_was": 300, "progress_pages": 0}},       # a reread starting: no count
+                {"metadata": {"pages_delta": 20}},                                     # only the step is known
+                {"metadata": {"progress_seconds_was": 100, "progress_seconds": 900}}]  # an audiobook without pages
+
+    def q(query, v):
+        if "user_book_reads" in query:
+            return {"user_book_reads": [read("Dune", "2026-12-08", 4.5), read("Emma", "2026-12-10")]}
+        if "reading_journals" in query:
+            return {"reading_journals": progress}
+        return {"goals": []}
+    hc._q = q
     eng.hc = lambda: hc
     eng.bo_stuck = []
     eng.config["alerts"].update(ntfy_url="https://ntfy.example/t", weekly_digest=True, digest_day="thursday")
@@ -64,12 +75,14 @@ def test_what_it_says():
         assert msg.startswith("Dec 4 – Dec 10\n")
         assert "• Dune by A. Writer ★4.5" in msg and "• Emma by A. Writer\n" in msg
         assert "Reading now:\n• Carl — 40%" in msg
-        assert "Synced this week: 3 update(s) (Fake 3)" in msg and "Failures this week: 1 book(s)" in msg
+        assert "Pages read: 100" in msg                    # from your progress, finished or not
+        assert "Sent to your services this week: 3 update(s) (Fake 3)" in msg and "Failures this week: 1 book(s)" in msg
         assert "Needs you: Fake: login failing" in msg
         # the email version: the same facts, drawn as tiles, covers, bars and chips
         html = digest.html(digest.build(eng, date(2026, 12, 10)))
         for bit in ("Your week in books: 2 finished", "Dec 4 – Dec 10", "Dune", "A. Writer", "★ 4.5", "Carl",
-                    "40%", "Fake <b>3</b>", "Needs you: Fake: login failing", ">synced<"):
+                    "40%", "Fake <b>3</b>", "Needs you: Fake: login failing", ">updates sent<",
+                    ">100<", "Sent to your services"):
             assert bit in html, bit
         # with Heliograph's address known (where you last opened it) and slugs, the parts link where they say
         eng.state.set("app_url", "https://helio.example")

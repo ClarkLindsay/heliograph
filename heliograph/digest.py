@@ -15,6 +15,24 @@ SENT_KEY = "digest_sent"
 SENDS = ("status", "progress", "rating", "review", "dates")       # history kinds that are updates sent to a service
 SLUGS = "query($ids: [Int!]) { books(where: {id: {_in: $ids}}) { id slug } }"
 BOOK_URL = "https://hardcover.app/books/"
+# your progress updates this week: each one has the page you were on before and after
+PROGRESS = """query($u: Int!, $since: timestamptz!) { reading_journals(where: {user_id: {_eq: $u},
+  event: {_eq: "progress_updated"}, action_at: {_gte: $since}}, order_by: {action_at: asc}, limit: 2000) {
+  metadata } }"""
+
+
+def pages_read(rows):
+    """Pages read, from progress updates: every step forward counts (a step back, such as starting a reread, doesn't),
+    whether or not the book was finished. Updates without pages (some audiobooks) add nothing."""
+    total = 0
+    for r in rows:
+        m = r.get("metadata") or {}
+        a, b = m.get("progress_pages_was"), m.get("progress_pages")
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(b, bool):
+            total += max(0, b - a)
+        elif isinstance(m.get("pages_delta"), (int, float)):
+            total += max(0, m["pages_delta"])
+    return int(total)
 
 
 def due(cfg, state, now=None):
@@ -36,7 +54,7 @@ def build(engine, today=None):
     """What the digest says, as data: the text and HTML versions are both drawn from it."""
     today = today or date.today()
     start = today - timedelta(days=6)
-    d = {"start": start, "end": today, "finished": None, "reading": [], "goal": None}
+    d = {"start": start, "end": today, "finished": None, "reading": [], "goal": None, "pages": None}
     try:
         hc = engine.hc()
         rows = hc._q(wrapped.READS_QUERY, {"u": hc.user_id, "a": start.isoformat(),
@@ -44,6 +62,11 @@ def build(engine, today=None):
         d["finished"] = sorted((wrapped.entry(r) for r in rows), key=lambda r: r["finished"] or "")
     except Exception as e:
         engine.log.warning("Weekly digest: couldn't read your finished books from Hardcover: %s", e)
+    try:                                                   # from the start of the week's first day, where you are
+        since = datetime.combine(start, datetime.min.time()).astimezone().isoformat()
+        d["pages"] = pages_read(hc._q(PROGRESS, {"u": hc.user_id, "since": since})["reading_journals"])
+    except Exception as e:
+        engine.log.warning("Weekly digest: couldn't read your progress from Hardcover: %s", e)
     d["reading"] = sorted(engine.state.books(status="reading"), key=lambda b: -(b.percent or 0))[:8]
     d["slugs"] = {}                                        # book id -> Hardcover slug, so each book links there
     ids = [b.book_id for b in d["reading"] if b.book_id]
@@ -98,6 +121,8 @@ def text(d):
                   for r in finished]
     else:
         lines.append("Finished: none this week")
+    if d.get("pages") is not None:
+        lines.append(f"Pages read: {d['pages']:,}")
     if d["reading"]:
         lines += ["", "Reading now:"]
         lines += [f"• {b.title}" + (f" — {b.percent}%" if b.percent is not None else "") for b in d["reading"]]
@@ -106,7 +131,8 @@ def text(d):
     total = sum(d["sent"].values())
     lines.append("")
     by = ", ".join(f"{k} {v}" for k, v in d["sent"].most_common())
-    lines.append(f"Synced this week: {total} update(s) ({by})" if total else "Synced this week: nothing to send")
+    lines.append(f"Sent to your services this week: {total} update(s) ({by})" if total
+                 else "Sent to your services this week: nothing")
     if d["failing"]:
         lines.append(f"Failures this week: {d['failing']} book(s); open the Books page in Heliograph for details.")
     lines.append("Needs you: " + ("; ".join(d["needs"]) if d["needs"] else "nothing"))
@@ -121,10 +147,11 @@ def html(d):
     def book_url(book_id):
         return BOOK_URL + slugs[book_id] if book_id in slugs else None
 
-    pages = sum(r["pages"] or 0 for r in finished or [])
+    pages = d.get("pages")
     total = sum(d["sent"].values())
     out = [H.tiles([(len(finished) if finished is not None else "–", "finished"),
-                    (f"{pages:,}" if finished is not None else "–", "pages read"), (total, "synced")])]
+                    (f"{pages:,}" if pages is not None else "–", "pages read"),
+                    (total, "update sent" if total == 1 else "updates sent")])]
     out.append(H.heading("Finished this week"))
     if finished is None:
         out.append(H.para("Hardcover couldn't be reached, so this week's finished books are missing."))
@@ -149,7 +176,7 @@ def html(d):
         out.append(H.bar(100 * g["progress"] / g["goal"]))
         out.append(f'<div class="hg-mut" style="color:{H.LIGHT["mut"]};font-size:13px;margin-top:6px">'
                    f'{H.e(g["pace"])}</div>')
-    out.append(H.heading("Synced this week", H.go(app, "tab=tools&sub=log")))
+    out.append(H.heading("Sent to your services", H.go(app, "tab=tools&sub=log")))
     homes = d.get("homes") or {}
     out.append(H.chips([(k, n, homes.get(k)) for k, n in d["sent"].most_common()]) if total
                else H.para("Nothing needed sending."))
