@@ -13,7 +13,7 @@ from heliograph.config import Config
 from heliograph.hardcover import Book, book_from_ub
 from heliograph.state import State
 from heliograph.providers import goodreads as gr, storygraph as sg, pagebound as pb, fable as fb
-from heliograph.providers.base import AuthError, ProviderError, mapped_page
+from heliograph.providers.base import AuthError, BotCheck, ProviderError, mapped_page
 
 LOG = logging.getLogger("t")
 
@@ -117,7 +117,7 @@ def test_goodreads_refresher_on_waf():
                 return Resp(202, "", {"x-amzn-waf-action": "challenge"})
             return Resp(200, '<meta name="csrf-token" content="C">', url=url)
         with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep", side_effect=slept.append):
-            assert "OK" in p.check_auth()
+            p.search("dune")
         assert [m for m, u, ck in seen[:4]] == ["GET"] * 4 and all(ck == "old=1" for m, u, ck in seen[:4])
         # waited before each retry; gap doubling
         assert slept[0:6:2] == [10, 30, 60] and [round(s) for s in slept[1:7:2]] == [2, 4, 8]
@@ -202,6 +202,54 @@ def test_goodreads_keeps_its_form_token():
             assert False, "a signed-out session must raise"
         except AuthError as e:
             assert "signed out" in str(e)
+
+
+def test_goodreads_reads_a_books_shelves_from_its_editor():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["goodreads"].update(enabled=True, cookie="a=1", request_delay_seconds=0)
+        p = gr.Goodreads(c, LOG)
+        st = {"flight": ""}
+        def fake(method, url, **kw):
+            assert urlparse(url).path == "/review/edit/7", url
+            return Resp(200, "<script>self.__next_f.push(%s)</script>" % json.dumps([1, st["flight"]]), url=url)
+        with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"):
+            st["flight"] = ('0:{"viewerShelving":{"taggings":[{"tag":{"name":"Favorites"}},{"tag":{"name":"tbr"}}]},'
+                            '"initialTaggings":["$2a:props:taggings:0","$2a:props:taggings:1"]}')
+            assert p._on_shelf("favorites", "7") and p._on_shelf("tbr", "7") and not p._on_shelf("cosy", "7")
+            st["flight"] = '0:{"viewerShelving":{"taggings":[]}}'
+            assert not p._on_shelf("favorites", "7")
+            st["flight"] = '0:{"viewerShelving":null}'
+            assert not p._on_shelf("favorites", "7")
+            p._listed_on_shelf = lambda shelf, rid: "asked My Books"
+            for odd in ("0:{}", '0:{"taggings":["$2a:ref"]}'):
+                st["flight"] = odd
+                assert p._on_shelf("favorites", "7") == "asked My Books", odd
+
+
+def test_goodreads_blocked_my_books_stops_nothing_else():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["goodreads"].update(enabled=True, cookie="a=1", request_delay_seconds=0)
+        p = gr.Goodreads(c, LOG)
+        seen, slept, blocked = [], [], {"/review/list"}
+        def fake(method, url, **kw):
+            path = urlparse(url).path
+            seen.append(path)
+            return Resp(202, "", {"x-amzn-waf-action": "challenge"}) if path in blocked else Resp(200, "ok", url=url)
+        def refused(path):
+            try:
+                p._req("GET", gr.BASE + path)
+            except BotCheck:
+                return True
+        with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep", side_effect=slept.append):
+            assert refused("/review/list") and seen == ["/review/list"] and 10 not in slept    # no use waiting there
+            assert refused("/review/list/55") and len(seen) == 1                               # that page is left alone
+            assert p._req("GET", gr.BASE + "/book/show/7").status_code == 200                  # the others aren't
+            p.end_pause()
+            blocked.add("/book/show/7")
+            assert refused("/book/show/7") and refused("/review/edit/7")     # any other page blocked: all of it waits
+            assert "/review/edit/7" not in seen
 
 
 def test_goodreads_refresher_accounts():
@@ -321,7 +369,6 @@ def test_goodreads_cools_down_after_uncleared_waf():
 
 def test_goodreads_pauses_longer_and_ends_early():
     """Still blocked after a pause: the next is longer. A new bot-check cookie or Test login ends it at once."""
-    from heliograph.providers.base import BotCheck
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp)
         c["goodreads"].update(enabled=True, cookie="a=1; aws-waf-token=old", cookie_refresh_url="http://r:5080")
@@ -346,7 +393,7 @@ def test_goodreads_pauses_longer_and_ends_early():
             assert False, "should be blocked"
         with (mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"),
               mock.patch("time.monotonic", side_effect=lambda: now[0])):
-            assert blocked() == (4, 15)
+            assert blocked() == (1, 15)                       # waiting a minute or two never clears My Books
             now[0] += 15 * 60 + 1
             p.search("dune")                                  # another page gets through: My Books is still blocked
             assert blocked() == (1, 60)                       # one request, no waits, and a longer pause

@@ -33,6 +33,7 @@ REFRESH_WAIT = 10          # seconds between those attempts
 MAX_HOPS = 5
 WAF_RETRY_WAITS = (10, 30, 60)   # seconds before each retry of a request Goodreads' bot check challenged
 PAUSE_STEPS = (1, 4, 16)          # pauses while a page stays blocked, times waf_cooldown_minutes: 15 min, 1 h, 4 h
+MY_BOOKS = "/review/list"  # the page its bot check blocks most: a check passed there only counts for a few minutes
 PAUSE_LOOK = 60            # seconds between looks for a new cookie during a pause
 PACE_MAX = 20.0            # the widest gap between requests that challenges push pacing to (seconds)
 PACE_EASE_AFTER = 20       # requests through without a challenge before that gap starts closing again
@@ -487,8 +488,11 @@ class Goodreads(Provider):
         finally:
             self.waiting_on = None
 
-    def _check_cooldown(self):
+    def _check_cooldown(self, url=""):
         left = self._cooldown_until - time.monotonic()
+        if left > 0 and self._blocked and self._blocked[0].startswith(MY_BOOKS) and not urlparse(
+                url).path.startswith(MY_BOOKS):
+            return                                        # only My Books is blocked: the rest goes on
         if left > 0 and not self._new_cookie():
             mins = int(left // 60) + 1
             when = f"{mins} min" if mins < 60 else f"{mins // 60} h" + (f" {mins % 60} min" if mins % 60 else "")
@@ -535,7 +539,7 @@ class Goodreads(Provider):
         if own:
             return ("Your login is fine. Open the cookie refresher's browser window (its noVNC page, usually port "
                     "7900), click My Books and wait for your shelves to load. Then press Settings → Goodreads → "
-                    "Test login.")
+                    "Test login within a few minutes: Goodreads only accepts the check for that long.")
         if self.refresher_endpoint()[0]:
             return "Your login is fine. Ask your admin to open My Books in the cookie refresher's browser window."
         return ("Your login is fine. Open My Books on Goodreads in your browser, then copy its cookie again into "
@@ -635,7 +639,7 @@ class Goodreads(Provider):
         """One Goodreads request, redirects followed. challenge_ok=True hands a bot-check challenge back to the caller
         (which has another way to get the page) instead of waiting it out. refusal_ok=True hands back a refusal (its
         r.refused is True), which may only mean that the form token sent with it is out of date."""
-        self._check_cooldown()
+        self._check_cooldown(url)
         if method != "GET":
             self._page_cache.clear()                      # a write may change what the cached pages show
             self._sessions = None
@@ -664,8 +668,9 @@ class Goodreads(Provider):
                 if challenge_ok:
                     break
                 # a challenge is for this one request: wait, then try again (not when the page was already blocked
-                # before the last pause: waiting didn't help then)
-                known = self._blocked and self._blocked[0] == urlparse(cur).path
+                # before the last pause, and not My Books: waiting doesn't help there)
+                path = urlparse(cur).path
+                known = path.startswith(MY_BOOKS) or (self._blocked and self._blocked[0] == path)
                 if retries < len(WAF_RETRY_WAITS) and not known:
                     wait = WAF_RETRY_WAITS[retries]
                     retries += 1
@@ -679,7 +684,7 @@ class Goodreads(Provider):
                 if not refreshed:
                     refreshed = True
                     self.log.info("Goodreads: %s, asking the cookie refresher",
-                                  "still challenged after waiting" if waf else "expired session")
+                                  "still blocked by its bot check" if waf else "expired session")
                     if waf:
                         self.waiting_on = "waiting for the cookie refresher"
                         try:
@@ -1140,6 +1145,18 @@ class Goodreads(Provider):
         return re.sub(r"[^a-z0-9_-]+", "-", name).strip("-") or "favorites"
 
     def _on_shelf(self, shelf, remote_id):
+        """Is the book on this shelf of yours? Its review editor says so; My Books only if the editor can't be read."""
+        r = self._req("GET", f"{BASE}/review/edit/{remote_id}")
+        flight = (next_flight(r.text) if r.status_code == 200 else None) or ""
+        tags = json_property(flight, "taggings", list)
+        names = [((t.get("tag") or {}).get("name") if isinstance(t, dict) else None) for t in tags or []]
+        if tags is not None and all(isinstance(n, str) for n in names):
+            return shelf in [n.lower() for n in names]
+        if '"viewerShelving":null' in flight:
+            return False                                  # on none of your shelves
+        return self._listed_on_shelf(shelf, remote_id)
+
+    def _listed_on_shelf(self, shelf, remote_id):
         uid = self._user_id()
         for page in range(1, 51):
             r = self._req("GET", f"{BASE}/review/list/{uid}", params={
