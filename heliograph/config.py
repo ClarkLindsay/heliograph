@@ -31,6 +31,7 @@ DEFAULTS = {
         "waf_cooldown_minutes": 15,   # after a challenge the refresher can't clear, leave Goodreads alone this long
         "favorites_shelf": "favorites",  # your Hardcover Favorites go on this shelf (made the first time it's used)
         "home_url": "",               # where the dashboard icon links; blank = the service's homepage
+        "session_info": "",           # kept by Heliograph: the session's form token and your user id
     },
     "storygraph": {"enabled": False, "session_cookie": "", "remember_user_token": "", "home_url": ""},
     "fable": {"enabled": False, "email": "", "password": "", "id_token": "",
@@ -111,7 +112,7 @@ ENV_PREFIX = "HELIOGRAPH__"
 # Values that are encrypted at rest in config.json when a key is configured (and accepted as "enc:v1:..." anywhere).
 SECRET_FIELDS = {
     ("hardcover", "token"), ("hardcover", "access_token"), ("hardcover", "refresh_token"),
-    ("goodreads", "cookie"), ("goodreads", "cookie_refresh_token"),
+    ("goodreads", "cookie"), ("goodreads", "cookie_refresh_token"), ("goodreads", "session_info"),
     ("storygraph", "session_cookie"), ("storygraph", "remember_user_token"),
     ("fable", "password"), ("fable", "id_token"), ("fable", "refresh_token"),
     ("pagebound", "password"), ("pagebound", "id_token"), ("pagebound", "refresh_token"), ("pagebound", "api_token"),

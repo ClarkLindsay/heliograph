@@ -34,6 +34,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   the progress step for the mode you use is shown. **Save settings** appears once you change something.
 
 ### Fixed
+- **Fewer Goodreads browser checks.** Heliograph opened your My Books page, the one Goodreads blocks most, before
+  almost every change it sent, only to pick up a form token. It now keeps that token for as long as you're signed in, so
+  progress, ratings and shelves go out without it.
 - **The weekly digest's pages read** counts every page you read that week, from your progress on Hardcover. It
   counted only the pages of books you finished, so a week spent mid-book showed 0. **Synced** is now **updates sent**:
   how many changes went to your services.

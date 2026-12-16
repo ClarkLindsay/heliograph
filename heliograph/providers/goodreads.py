@@ -12,6 +12,7 @@ Cookie handling:
 Writes: shelf (/shelf/add_to_shelf), progress (/user_status.json), rating (/review/rate/<id>, quarter stars),
 and the "date read" through the Next.js review editor's server action.
 """
+import hashlib
 import html as htmllib
 import json
 import re
@@ -35,7 +36,6 @@ PAUSE_STEPS = (1, 4, 16)          # pauses while a page stays blocked, times waf
 PAUSE_LOOK = 60            # seconds between looks for a new cookie during a pause
 PACE_MAX = 20.0            # the widest gap between requests that challenges push pacing to (seconds)
 PACE_EASE_AFTER = 20       # requests through without a challenge before that gap starts closing again
-CSRF_TTL = 15 * 60         # reuse My Books' CSRF token this long instead of re-fetching it before every write
 PAGE_TTL = 120             # a book page fetched for matching is reused by the read-back right after it
 JSON = json.JSONDecoder()
 
@@ -449,7 +449,6 @@ class Goodreads(Provider):
         self._blocked = None      # (path, pauses so far) while Goodreads keeps challenging that page
         self._paused_with = None  # (saved cookie, its bot-check cookie) when the pause began
         self._looked = 0.0        # monotonic time of the last look for a new one
-        self._csrf = None         # (token, fetched at)
         self._page_cache = {}     # book id -> (fetched at, response)
         # book pages via /book/show/<id>.xml (see _book_page) until that stops working
         self._xml_pages, self._xml_challenged = True, 0
@@ -632,9 +631,10 @@ class Goodreads(Provider):
         h.update(custom or {})
         return h
 
-    def _req(self, method, url, data=None, params=None, headers=None, challenge_ok=False):
+    def _req(self, method, url, data=None, params=None, headers=None, challenge_ok=False, refusal_ok=False):
         """One Goodreads request, redirects followed. challenge_ok=True hands a bot-check challenge back to the caller
-        (which has another way to get the page) instead of waiting it out."""
+        (which has another way to get the page) instead of waiting it out. refusal_ok=True hands back a refusal (its
+        r.refused is True), which may only mean that the form token sent with it is out of date."""
         self._check_cooldown()
         if method != "GET":
             self._page_cache.clear()                      # a write may change what the cached pages show
@@ -673,6 +673,8 @@ class Goodreads(Provider):
                                   "%gs apart for a while", urlparse(cur).path, wait, gap)
                     self._wait(wait, f"Goodreads' bot check asked to slow down; retrying in {wait}s")
                     continue
+            if expired and not waf and refusal_ok:
+                break
             if waf or expired:
                 if not refreshed:
                     refreshed = True
@@ -689,7 +691,6 @@ class Goodreads(Provider):
                     if fresh and fresh != cookie:
                         cookie, self._jar = merge_cookies(fresh, {}), (fresh, merge_cookies(fresh, {}))
                         sent_saved = fresh
-                        self._csrf = None                 # the token belongs to the old session
                         continue
                 if waf:
                     mins = max(0.0, float(self.cfg.get("waf_cooldown_minutes") or 0))
@@ -712,23 +713,56 @@ class Goodreads(Provider):
                 cur, hops = nxt, hops + 1
                 continue
             break
-        r.final_url = cur
+        r.final_url, r.refused = cur, bool(expired and not waf)
         return r
 
-    def _csrf_token(self, fresh=False):
-        if not fresh and self._csrf and time.monotonic() - self._csrf[1] < CSRF_TTL:
-            return self._csrf[0]
-        # My Books, not the homepage: "/" is behind Goodreads' bot check (WAF) far more often, and both carry the token
-        r = self._req("GET", BASE + "/review/list")
+    # ---- what My Books is needed for: the form token every change is sent with, and your user id. Both last as long as
+    # the Goodreads session, so they're kept (restarts included) rather than opening that page, the one its bot check
+    # blocks most, before each change.
+    def _session(self):
+        """Which Goodreads session the cookie belongs to (a fingerprint)."""
+        m = re.search(r"(?:^|;)\s*_session_id2=([^;]+)", self._current_cookie() or "")
+        own = m.group(1).strip() if m else self.cfg.get("cookie") or ""
+        return hashlib.sha256(own.encode()).hexdigest()[:16]
+
+    def _remembered(self):
+        """-> (form token, user id) kept for this session; None for what isn't known."""
+        kept = str(self.cfg.get("session_info") or "").split(" ", 2)
+        if len(kept) == 3 and kept[0] == self._session():
+            return kept[2] or None, kept[1].strip("-") or None
+        return None, None
+
+    def _my_books(self):
+        """Open My Books and keep what it tells. -> (the response, form token, user id)"""
+        r = self._req("GET", BASE + "/review/list")          # redirects to /review/list/<your user id>
         tok = extract_csrf(r.text)
+        m = re.search(r"/review/list/(\d+)", getattr(r, "final_url", "") or "")
+        uid = m.group(1) if m else None
+        if tok:
+            info = f"{self._session()} {uid or '-'} {tok}"
+            if self.cfg.get("session_info") != info:
+                self.cfg["session_info"] = info
+                self.config.save()
+        return r, tok, uid
+
+    def _csrf_token(self, fresh=False):
+        tok = None if fresh else self._remembered()[0]
+        # My Books, not the homepage: "/" is behind Goodreads' bot check (WAF) far more often, and both carry the token
+        tok = tok or self._my_books()[1]
         if not tok:
             raise ProviderError("Goodreads: CSRF token not found on My Books")
-        self._csrf = (tok, time.monotonic())
         return tok
 
-    def _post(self, url, data, custom, params=None, retry_403=True, ok_codes=()):
-        r = self._req("POST", url, data=data, params=params, headers={**custom, "X-CSRF-Token": self._csrf_token()})
-        if r.status_code == 403 and retry_403:           # plugin: retry once with a fresh session token
+    def _user_id(self):
+        uid = self._remembered()[1] or self._my_books()[2]
+        if not uid:
+            raise ProviderError("Couldn't find your Goodreads user id: check the Goodreads login in Settings")
+        return uid
+
+    def _post(self, url, data, custom, params=None, ok_codes=()):
+        r = self._req("POST", url, data=data, params=params, refusal_ok=True,
+                      headers={**custom, "X-CSRF-Token": self._csrf_token()})
+        if r.refused:                                    # the kept token has run out, or the login has: a new one tells
             r = self._req("POST", url, data=data, params=params,
                           headers={**custom, "X-CSRF-Token": self._csrf_token(fresh=True)})
         if not (200 <= r.status_code < 300 or r.status_code in ok_codes):
@@ -747,9 +781,8 @@ class Goodreads(Provider):
 
     # ---- lookup
     def profile_url(self):
-        r = self._req("GET", BASE + "/review/list")               # redirects to /review/list/<your user id>
-        m = re.search(r"/review/list/(\d+)", getattr(r, "final_url", "") or "")
-        return f"{BASE}/user/show/{m.group(1)}" if m else None
+        uid = self._remembered()[1] or self._my_books()[2]
+        return f"{BASE}/user/show/{uid}" if uid else None
 
     def library(self):
         from ..dates import gr_author
@@ -758,12 +791,9 @@ class Goodreads(Provider):
 
     def reading_dates(self, progress=None):
         """Every book on your Goodreads shelves with its reading sessions, from the 'My Books' table, 100 a page."""
-        m = re.search(r"/user/show/(\d+)", self.profile_url() or "")
-        if not m:
-            raise ProviderError("Couldn't find your Goodreads user id: check the Goodreads login in Settings")
-        out = []
+        uid, out = self._user_id(), []
         for page in range(1, 201):
-            r = self._req("GET", f"{BASE}/review/list/{m.group(1)}", params={
+            r = self._req("GET", f"{BASE}/review/list/{uid}", params={
                 "shelf": "#ALL#", "per_page": "100", "view": "table", "sort": "date_added", "order": "a",
                 "page": str(page)})
             if r.status_code != 200:
@@ -797,7 +827,7 @@ class Goodreads(Provider):
                 f"titled [ShelfSync: {who}]") + (" (shared by the admin)" if source == "shared" else "")
 
     def check_auth(self):
-        r = self._req("GET", BASE + "/review/list")
+        r = self._my_books()[0]
         if r.status_code == 200 and "csrf-token" in r.text:
             extra = self.refresher_status()
             return "Goodreads cookie OK" + (f"; {extra}" if extra else "")
@@ -982,7 +1012,7 @@ class Goodreads(Provider):
             return False
         r = self._post(BASE + f"/review/destroy/{remote_id}", {"_method": "post"}, {
             **self.XHR, "Referer": f"{BASE}/book/show/{remote_id}", "Accept": "text/javascript, text/html, */*",
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}, retry_403=True,
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
                        ok_codes=(200, 201, 302, 303))
         self._page_cache.clear()
         if self._shelved(remote_id) is not None:
@@ -1110,11 +1140,9 @@ class Goodreads(Provider):
         return re.sub(r"[^a-z0-9_-]+", "-", name).strip("-") or "favorites"
 
     def _on_shelf(self, shelf, remote_id):
-        m = re.search(r"/user/show/(\d+)", self.profile_url() or "")
-        if not m:
-            raise ProviderError("Couldn't find your Goodreads user id: check the Goodreads login in Settings")
+        uid = self._user_id()
         for page in range(1, 51):
-            r = self._req("GET", f"{BASE}/review/list/{m.group(1)}", params={
+            r = self._req("GET", f"{BASE}/review/list/{uid}", params={
                 "shelf": shelf, "per_page": "100", "view": "table", "page": str(page)})
             if r.status_code != 200:
                 raise ProviderError(f"Goodreads shelf '{shelf}' -> HTTP {r.status_code}")

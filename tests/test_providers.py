@@ -156,6 +156,54 @@ def test_goodreads_waf_challenge_waits_and_retries_the_same_request():
             assert False, "a cleared challenge mustn't pause Goodreads"
 
 
+def test_goodreads_keeps_its_form_token():
+    """My Books (the page Goodreads' bot check blocks most) is opened once a session, not before every change."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["goodreads"].update(enabled=True, cookie="_session_id2=s1; at-main=x", request_delay_seconds=0)
+        st = {"token": "T1", "seen": [], "blocked": False, "out": False}
+        def fake(method, url, **kw):
+            path = urlparse(url).path
+            st["seen"].append((method, path))
+            if path == "/review/list":
+                if st["blocked"]:
+                    return Resp(202, "", {"x-amzn-waf-action": "challenge"})
+                return Resp(302, "", {"location": "/review/list/55"}) if not st["out"] else Resp(
+                    302, "", {"location": "/user/sign_in"})
+            if path == "/review/list/55":
+                return Resp(200, f'<meta name="csrf-token" content="{st["token"]}">', url=url)
+            if method == "POST":
+                return Resp(200 if kw["headers"]["X-CSRF-Token"] == st["token"] and not st["out"] else 403, "{}")
+            raise AssertionError(url)
+        def run(f):
+            st["seen"].clear()
+            with mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"):
+                out = f()
+            return out, list(st["seen"])
+        opened = [("GET", "/review/list"), ("GET", "/review/list/55")]
+        rate = [("POST", "/review/rate/7")]
+        p = gr.Goodreads(c, LOG)
+        assert run(lambda: p.set_rating("7", 4, None))[1] == opened + rate
+        with mock.patch("time.monotonic", return_value=time.monotonic() + 30 * 86400):
+            assert run(lambda: p.set_rating("7", 5, None))[1] == rate                # weeks later, no My Books
+        c2 = Config(c.path)
+        p = gr.Goodreads(c2, LOG)                                                     # nor after a restart
+        st["blocked"] = True                                                          # so a block there stops nothing
+        assert run(lambda: p.set_rating("7", 3, None))[1] == rate
+        assert run(p.profile_url) == (gr.BASE + "/user/show/55", [])
+        st.update(blocked=False, token="T2")                 # refused: a new token, one retry
+        assert run(lambda: p.set_rating("7", 4, None))[1] == rate + opened + rate
+        assert run(lambda: p.set_rating("7", 5, None))[1] == rate
+        c2["goodreads"]["cookie"] = "_session_id2=s2; at-main=y" # another login: never its old token
+        assert run(lambda: p.set_rating("7", 4, None))[1] == opened + rate
+        st["out"] = True                                                              # signed out: said so, as before
+        try:
+            run(lambda: p.set_rating("7", 4, None))
+            assert False, "a signed-out session must raise"
+        except AuthError as e:
+            assert "signed out" in str(e)
+
+
 def test_goodreads_refresher_accounts():
     """Multi-account cookie refresher: /accounts/<id>/cookie|refresh|health, one shared token."""
     assert (gr.account_url("http://r:5080/", "") == "http://r:5080"
@@ -1321,7 +1369,7 @@ def test_goodreads_favorites_shelf_that_does_not_exist_yet():
         c = cfg(tmp)
         c["goodreads"].update(enabled=True, cookie="a=1")
         g = gr.Goodreads(c, LOG)
-        g.profile_url = lambda: "https://www.goodreads.com/user/show/1"
+        g._user_id = lambda: "1"
         row = ('<tr class="bookalike review"><td class="field title"><a href="/book/show/42">Dune</a></td></tr>')
         missing = Resp(200, "<html>" + row + "</html>", url="x")
         real = Resp(200, '<a title="x" class="selectedShelf" href="/review/list/1-x?tag=favorites&amp;view=table">'
