@@ -14,7 +14,7 @@ AUDIO_FORMAT = 2       # editions.reading_format_id: 1 Read, 2 Listened, 4 Ebook
 FORMAT_NAMES = {1: "Print", 2: "Audiobook", 3: "Print", 4: "Ebook"}
 
 UB_FIELDS = """
-  id book_id edition_id status_id rating updated_at review_raw review_has_spoilers
+  id book_id edition_id status_id rating updated_at review_raw review_slate review_has_spoilers
   book { id slug title pages cached_image contributions { contribution author { name } } }
   edition { reading_format_id audio_seconds cached_image }
   user_book_reads(order_by: {id: desc}, limit: 1) { id progress_pages progress_seconds started_at finished_at }
@@ -82,6 +82,23 @@ class Book:
         return self.percent if self.timed else self.pages
 
 
+def review_text(ub):
+    """Your review as plain text. Where Hardcover's plain copy has run its paragraphs together ("Loved it.Sad end."),
+    the breaks come back from its structured copy."""
+    raw, slate = (ub.get("review_raw") or "").strip(), ub.get("review_slate")
+
+    def text(node):
+        if not isinstance(node, dict):
+            return ""
+        return str(node.get("text") or "") + "".join(text(c) for c in node.get("children") or [])
+    doc = slate.get("document") if isinstance(slate, dict) else None
+    blocks = [text(c).strip() for c in (doc.get("children") or [])] if isinstance(doc, dict) else []
+    blocks = [b for b in blocks if b]
+    if len(blocks) > 1 and raw == "".join(blocks):
+        return "\n\n".join(blocks)
+    return raw or None
+
+
 def book_from_ub(ub: dict) -> Book:
     book = ub.get("book") or {}
     reads = ub.get("user_book_reads") or []
@@ -105,7 +122,7 @@ def book_from_ub(ub: dict) -> Book:
                 audio=(ub.get("edition") or {}).get("reading_format_id") == AUDIO_FORMAT,
                 seconds=read.get("progress_seconds"),
                 total_seconds=(ub.get("edition") or {}).get("audio_seconds") or None, slug=book.get("slug"),
-                review=(ub.get("review_raw") or "").strip() or None,
+                review=review_text(ub),
                 review_spoilers=bool(ub.get("review_has_spoilers")), cover=cover,)
 
 

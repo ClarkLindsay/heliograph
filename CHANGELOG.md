@@ -15,6 +15,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Your BookOrbit shelves as Hardcover lists.** Pick shelves and smart shelves in **Settings → BookOrbit → Your
   shelves**, or all of them. Each becomes a Hardcover list of the same name, and goes on to your services like any
   list. A change to a shelf is sent at the next sync.
+- **CAWPILE scores in your reviews.** If you rate with CAWPILE in BookOrbit 3.13.0 or newer, Heliograph can add the
+  scores as the last line of your review on Hardcover and your services. Off by default: **Settings → BookOrbit**,
+  under copying Personal Reviews.
 - **A way to support Heliograph.** **Settings → About** has a link to buy its developer a coffee. It's optional and
   unlocks nothing: Heliograph stays free.
 

@@ -748,6 +748,91 @@ def test_personal_reviews_go_from_bookorbit_to_hardcover():
         assert eng.bookorbit_reviews_to_hardcover(force=True) == 0
 
 
+def test_cawpile_scores_go_with_the_review():
+    from heliograph.bookorbit import CAWPILE, cawpile_line, without_cawpile
+    from heliograph.config import Config
+    from heliograph.engine import Engine
+    from heliograph.hardcover import Book
+    from heliograph.state import State
+
+    def scored(*s, variant="fiction"):
+        return {"variant": variant, "scores": dict(zip("cawpile", s)), "score": 0}
+    line = "CAWPILE 8.4/10: Characters 9, Atmosphere 8, Writing 9, Plot 8, Intrigue 8, Logic 8, Enjoyment 9"
+    assert cawpile_line(scored(9, 8, 9, 8, 8, 8, 9)) == line
+    assert cawpile_line(scored(*[10] * 7)).startswith("CAWPILE 10/10: ")
+    assert cawpile_line(scored(*[7] * 7, variant="nonfiction")).startswith("CAWPILE 7.0/10: Credibility 7, Authen")
+    for bad in (None, {}, "x", scored(9, 8), scored(0, *[5] * 6), scored(*[5] * 7, variant="poetry")):
+        assert cawpile_line(bad) is None, bad
+    for v in CAWPILE:                                     # every mean rounds as BookOrbit's, and the line is recognised
+        for total in range(7, 71):
+            s = [total // 7 + (i < total % 7) for i in range(7)]
+            got = cawpile_line(scored(*s, variant=v))
+            assert float(got.split()[1][:-3]) == int(total * 10 / 7 + 0.5) / 10
+            assert without_cawpile(got) == "" and without_cawpile("Good.\n\n" + got) == "Good."
+    assert without_cawpile("CAWPILE is a fun system") == "CAWPILE is a fun system"
+
+    notes = {1: "Spice.", 2: "", 3: "", 4: "Plain."}
+    scores = {1: scored(9, 8, 9, 8, 8, 8, 9), 2: scored(*[7] * 7), 3: scored(*[6] * 7)}
+
+    class Client:
+        def books(self):
+            return [book(i, f"B{i}", ["A"], ["epub"], hardcoverId=str(i)) for i in (1, 2, 3, 4)]
+        def book(self, i):
+            return {"id": i, "personalNote": notes[i], "cawpile": scores.get(i)}
+
+    class HC:
+        def __init__(self):
+            self.lib = [Book(i * 10, f"B{i}", status="read", book_id=i) for i in (1, 2, 3, 4)]
+            self.lib[2].review, self.calls = "Written on Hardcover", []
+        def fetch_library(self):
+            return list(self.lib)
+        def set_review(self, ub, t):
+            self.calls.append((ub, t))
+            next(b for b in self.lib if b.ub_id == ub).review = t
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg = Config(os.path.join(tmp, "c.json"))
+        cfg["bookorbit"].update(url="http://bo", api_key="k", reviews_to_hardcover=True)
+        hc = HC()
+        eng = Engine(cfg, [], State(os.path.join(tmp, "s.db")), logging.getLogger("t"), hardcover=hc)
+        eng.bookorbit, eng.hc = Client, lambda: hc
+
+        def run():
+            hc.calls.clear()
+            eng.bookorbit_reviews_to_hardcover(force=True)
+            return list(hc.calls)
+        assert run() == [(10, "Spice."), (40, "Plain.")]  # off: reviews only, as before
+        cfg["bookorbit"]["cawpile_in_reviews"] = True
+        eng.common["overwrite_reviews"] = True            # even so, a review is never replaced by scores alone
+        sevens = cawpile_line(scores[2])
+        assert run() == [(10, "Spice.\n\n" + line), (20, sevens)]
+        assert hc.lib[2].review == "Written on Hardcover"
+        assert run() == []                                # nothing new
+        scores[2] = scored(*[8] * 7)                      # rescored: its own line is replaced
+        assert run() == [(20, cawpile_line(scores[2]))]
+        notes[1] = "Spice.\n\n" + line                    # a line that came back into the note isn't doubled
+        assert run() == []
+        notes[1] = ""                                     # clearing the Personal Review keeps the Hardcover one
+        assert run() == [] and hc.lib[0].review.startswith("Spice.")
+        eng.common["overwrite_reviews"] = False
+        notes[1] = "Spice, again."                        # still known as Heliograph's own, so it can be replaced
+        assert run() == [(10, "Spice, again.\n\n" + line)]
+        cfg["bookorbit"]["cawpile_in_reviews"] = False    # turned off: the line goes where there's a review under it
+        assert run() == [(10, "Spice, again.")]
+
+
+def test_a_review_keeps_its_paragraphs():
+    from heliograph.hardcover import review_text
+
+    def slate(*ps):
+        return {"document": {"children": [{"type": "paragraph", "children": [{"text": p}]} for p in ps]}}
+    assert review_text({"review_raw": "Loved it.Sad end.", "review_slate": slate("Loved it.", "Sad end.")}
+                       ) == "Loved it.\n\nSad end."
+    assert review_text({"review_raw": "One.\nTwo.", "review_slate": slate("One.", "Two.")}) == "One.\nTwo."
+    assert review_text({"review_raw": " Just one. ", "review_slate": None}) == "Just one."
+    assert review_text({"review_raw": None}) is None and review_text({"review_raw": "x", "review_slate": "odd"}) == "x"
+
+
 def test_your_library_record_of_a_book_wins():
     look = Look()
     mine = {"id": 3, "slug": "dune-1965", "title": "Dune", "authors": ["Frank Herbert"]}

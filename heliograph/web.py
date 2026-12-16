@@ -202,6 +202,10 @@ SPEC = {
         ("reviews_to_hardcover",
          "Copy your BookOrbit Personal Reviews to Hardcover, and from there to the other services (BookOrbit is the "
          "source for reviews; checked hourly)", "bool"),
+        ("cawpile_in_reviews",
+         "Add your CAWPILE scores to those reviews (as the last line, e.g. “CAWPILE 8.4/10: Characters 9, Atmosphere "
+         "8…”; a book you scored but didn't review gets just that line. Anyone who can see the review sees them)",
+         "bool"),
         ("mark_owned",
          "Your BookOrbit books are copies you own: add them to your Hardcover Owned list and mark them as owned on "
          "Goodreads, StoryGraph and Pagebound (and books you add later, every 6 hours)", "bool")]),

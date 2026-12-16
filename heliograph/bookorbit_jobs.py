@@ -765,11 +765,13 @@ class BookOrbitJobs:
 
     def bookorbit_reviews_to_hardcover(self, force=False):
         """BookOrbit leads for reviews: a Personal Review you write or change in BookOrbit becomes your Hardcover
-        review,
-        and from there goes to the other services like any Hardcover review. Checked hourly: BookOrbit's book list
-        doesn't include the review, so each book linked to Hardcover is read. Clearing a Personal Review never deletes
-        the Hardcover review. A different Hardcover review that Heliograph didn't write is replaced only when
-        "overwrite reviews" is on. -> the number of reviews written."""
+        review, and from there goes to the other services like any Hardcover review. Checked hourly: BookOrbit's book
+        list doesn't include the review, so each book linked to Hardcover is read. Clearing a Personal Review never
+        deletes the Hardcover review. A different Hardcover review that Heliograph didn't write is replaced only when
+        "overwrite reviews" is on.
+        With cawpile_in_reviews, your CAWPILE scores are the review's last line. A book you scored but didn't review
+        gets just that line, and only where Hardcover has no review of yours: the line never replaces one.
+        -> the number of reviews written."""
         c = self.config["bookorbit"]
         if self.dry or not (c.get("url") and c.get("api_key") and c.get("reviews_to_hardcover")):
             return 0
@@ -789,11 +791,14 @@ class BookOrbitJobs:
                     continue
                 key, title = str(bo["id"]), bo.get("title") or "?"
                 try:
-                    note = ((client.book(bo["id"]) or {}).get("personalNote") or "").strip()
+                    d = client.book(bo["id"]) or {}
                 except Exception as e:
                     self.log.debug("BookOrbit: couldn't read the Personal Review of '%s': %s", title, e)
                     continue
-                if not note or seen.get(key) == sig(note):
+                note = (d.get("personalNote") or "").strip()
+                line = bookorbit.cawpile_line(d.get("cawpile")) if c.get("cawpile_in_reviews") else None
+                text = "\n\n".join(t for t in (bookorbit.without_cawpile(note), line) if t) if line else note
+                if not text or seen.get(key) == sig(text) or (not note and seen.get("scores:" + key) == sig(text)):
                     continue                                 # nothing to send, or already handled
                 if lib is None:                              # Hardcover is only read once there's something to send
                     lib = {}
@@ -805,17 +810,23 @@ class BookOrbitJobs:
                 if not b or b.ub_id in done:                 # not in your Hardcover library (yet), or written this pass
                     continue
                 theirs = sig(b.review) if b.review else None
-                if theirs == sig(note):
+                if theirs == sig(text):
                     seen[key] = theirs
-                elif theirs and theirs != seen.get(key) and not self.common.get("overwrite_reviews"):
+                elif not note and theirs and bookorbit.without_cawpile(b.review):
+                    self.log.info("BookOrbit: '%s' has a review on Hardcover and none in BookOrbit: CAWPILE scores not "
+                                  "added", title)
+                    seen["scores:" + key] = sig(text)        # said once; new scores ask again
+                elif (note and theirs and theirs not in (seen.get(key), sig(note))
+                      and not self.common.get("overwrite_reviews")):
                     self.log.info("BookOrbit: '%s' has a different review on Hardcover that Heliograph didn't write: "
                                   "left alone (Settings → overwrite reviews to replace it)", title)
-                    seen[key] = sig(note)                    # said once; a new edit in BookOrbit asks again
+                    seen[key] = sig(text)                    # said once; a new edit in BookOrbit asks again
                 else:
-                    self.hc().set_review(b.ub_id, note)
-                    b.review, seen[key] = note, sig(note)
+                    self.hc().set_review(b.ub_id, text)
+                    b.review, seen[key] = text, sig(text)
                     done.add(b.ub_id)
-                    self.log.info("BookOrbit: '%s' review copied to Hardcover (%d characters)", title, len(note))
+                    self.log.info("BookOrbit: '%s' review copied to Hardcover (%d characters%s)", title, len(text),
+                                  ", with CAWPILE scores" if line else "")
                     n += 1
         finally:
             self.state.set("bookorbit_reviews_seen", json.dumps(seen))

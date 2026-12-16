@@ -158,6 +158,36 @@ class BookOrbitClient:
 BO_STATUS = {"read": "read", "reading": "reading", "want": "want_to_read"}
 
 
+CAWPILE = {                      # what BookOrbit calls the seven scores, in order
+    "fiction": ("Characters", "Atmosphere", "Writing", "Plot", "Intrigue", "Logic", "Enjoyment"),
+    "nonfiction": ("Credibility", "Authenticity", "Writing", "Personal impact", "Intrigue", "Logic", "Enjoyment"),
+}
+CAWPILE_LINE = re.compile(r"CAWPILE \d+(?:\.\d)?/10: " + r"\d+, ".join(
+    f"(?:{a}|{b}) " for a, b in zip(CAWPILE["fiction"], CAWPILE["nonfiction"])) + r"\d+")
+
+
+def cawpile_line(rating):
+    """"CAWPILE 8.4/10: Characters 9, Atmosphere 8, ..." from a book's `cawpile` (BookOrbit 3.13.0+), or None when
+    the book isn't scored."""
+    names = CAWPILE.get(rating.get("variant")) if isinstance(rating, dict) else None
+    scores = rating.get("scores") if names else None
+    if not isinstance(scores, dict):
+        return None
+    got = [scores.get(k) for k in "cawpile"]
+    if not all(type(s) is int and 1 <= s <= 10 for s in got):
+        return None
+    tenths = (sum(got) * 20 + 7) // 14                       # the mean to one decimal, rounded as BookOrbit does
+    score = "10" if tenths == 100 else f"{tenths // 10}.{tenths % 10}"
+    return f"CAWPILE {score}/10: " + ", ".join(f"{n} {s}" for n, s in zip(names, got))
+
+
+def without_cawpile(text):
+    """A review without a CAWPILE line at its end."""
+    text = (text or "").strip()
+    head, _, last = text.rpartition("\n")
+    return head.strip() if CAWPILE_LINE.fullmatch(last.strip()) else text
+
+
 def bo_status(book):
     return ((book.get("readStatus") or {}).get("status")) or None
 
