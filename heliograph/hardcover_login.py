@@ -99,6 +99,9 @@ class Session:
             raise HardcoverError(f"Couldn't reach Hardcover to renew your sign-in ({type(e).__name__})")
         if code == 200:
             _keep(self.cfg, body)
+            if self.log:
+                until = time.strftime("%Y-%m-%d %H:%M", time.localtime(hc["access_until"]))
+                self.log.info("Hardcover: sign-in renewed, good until %s (it renews itself before then)", until)
             return hc["access_token"]
         if code >= 500 or code == 429:
             self.unanswered = time.time()

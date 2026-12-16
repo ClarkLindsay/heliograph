@@ -131,7 +131,8 @@ def test_renewed_early_once_and_saved():
         cfg, s, net = setup(tmp, access_until=time.time() + 3600)
         with net:
             got = []
-            threads = [threading.Thread(target=lambda: got.append(login.Session(cfg, LOG).token())) for _ in range(8)]
+            log = mock.Mock()
+            threads = [threading.Thread(target=lambda: got.append(login.Session(cfg, log).token())) for _ in range(8)]
             [t.start() for t in threads]
             [t.join() for t in threads]
             assert got == ["hc_at_2"] * 8 and s.n == 2 and not s.ended, (got, s.n)
@@ -139,6 +140,8 @@ def test_renewed_early_once_and_saved():
             # a check from another process leaves renewing to the server
             cfg["hardcover"]["access_until"] = time.time() + 3600
             assert login.Session(cfg, LOG, early=False).token() == "hc_at_2" and s.n == 2
+            said = [c.args[0] % c.args[1:] for c in log.info.call_args_list]           # once, and never the tokens
+            assert len(said) == 1 and "sign-in renewed, good until 20" in said[0] and "hc_" not in said[0]
 
 
 def test_no_answer_isnt_tried_again_at_once():
