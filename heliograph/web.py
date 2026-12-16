@@ -623,6 +623,8 @@ class Api:
             if not p:
                 raise ApiError(404, "unknown service")
             with self.e.busy(key, why="a connection test"):
+                if hasattr(p, "try_now"):
+                    p.try_now()                           # you asked: don't wait for a pause to run out
                 msg = p.check_auth()
             self.e.refresh_profile_links(keys=[key], force=True)   # signed in: the icon can link to your profile now
             alerts.note_auth(self.e.state, key, None)

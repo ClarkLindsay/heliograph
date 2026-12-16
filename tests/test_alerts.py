@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph import alerts
 from heliograph.engine import Engine
 from heliograph.hardcover import Book
-from heliograph.providers.base import AuthError
+from heliograph.providers.base import AuthError, BotCheck
 from heliograph.state import State
 from test_engine import make
 
@@ -83,6 +83,9 @@ def test_each_channel_used_for_what_you_pick():
         hc, p, eng = make(tmp)
         eng.bo_stuck = []
         eng.config["alerts"].update(ntfy_url="https://ntfy.example/t", ntfy_for="digest", after_minutes=0)
+        alerts.note_auth(eng.state, "goodreads", BotCheck("WAF challenge", "Open My Books."))
+        title, msg = alerts.problems(eng)[0]["login:goodreads"]                   # says what to do, not "login failing"
+        assert title == "Fake: browser check needed" and "Open My Books." in msg
         alerts.note_auth(eng.state, "goodreads", AuthError("cookie expired"))
         with mock.patch("requests.post", side_effect=Sent()) as post:
             assert alerts.check(eng, now=1_000_000) == [] and not post.called     # no channel takes alerts

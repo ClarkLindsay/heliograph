@@ -23,6 +23,7 @@ from urllib.parse import urlsplit, urlunsplit
 import requests
 
 from . import backup, emailhtml, push
+from .providers.base import BotCheck
 
 STATE_KEY = "alerts"
 ADDRESS_KEY = "app_url"                       # where you last opened Heliograph (web.py keeps it)
@@ -146,6 +147,8 @@ def note_auth(state, key, error):
     failed = auth_failures(state)
     if error:
         failed[key] = str(error)[:300]
+        if isinstance(error, BotCheck):                   # not the login: says what to do instead
+            failed[key] = {"check": str(error)[:300], "todo": error.todo}
     elif key not in failed:
         return
     else:
@@ -171,7 +174,12 @@ def problems(engine):
     auth = auth_failures(engine.state)
     active = [p for p in engine.providers if p.enabled]
     for p in active:
-        if p.key in auth:
+        if isinstance(auth.get(p.key), dict):
+            out[f"login:{p.key}"] = (f"{p.label}: browser check needed",
+                                     f"{p.label} wants to see a real browser before it lets Heliograph in. "
+                                     f"{auth[p.key].get('todo') or ''}\nUntil then, nothing goes to {p.label}. "
+                                     "What's waiting is sent once it works again.")
+        elif p.key in auth:
             out[f"login:{p.key}"] = (f"{p.label}: login failing",
                                      f"{p.label} rejected Heliograph's login: {auth[p.key]}\nNothing goes to "
                                      f"{p.label} until it works again. Settings → {p.label} → Test login.")
@@ -235,7 +243,7 @@ def check(engine, now=None):
             title = f"Fixed: {rec.get('title') or key}"
             done = "This is no longer a problem. Nothing else to do."
             res = send(cfg, title, done, fixed=True, html=emailhtml.alert(title, done, "fixed", app_url(engine)),
-                       state=engine.state, tag=key, badge=len(current))
+                       state=engine.state, tag=key, badge=None if current else 0)
             sent.append((title, True))
             for name, err in res.items():
                 if err:

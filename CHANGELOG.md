@@ -19,6 +19,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   unlocks nothing: Heliograph stays free.
 
 ### Changed
+- **Goodreads' browser check has its own alert.** When Goodreads wants to see a real browser, the alert says so and what
+  to do, instead of "login failing". While the same page stays blocked, Heliograph waits longer between tries: 15
+  minutes, then 1 hour, then 4. A new cookie ends the wait, and so does **Test login**.
+- **The number on the app's icon** clears when you open Heliograph. What needs you stays on Home until it's fixed.
 - **A book's share card** has Heliograph's icon and name at the bottom, and its content is centred above them.
 - **Your reading goal, most-read authors and genres** on the Reading page link to their pages on Hardcover.
 - **Settings where you'd look for them.** The daily backup is turned on and off in **Tools → Backup**, and verbose

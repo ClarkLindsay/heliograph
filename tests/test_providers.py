@@ -271,6 +271,50 @@ def test_goodreads_cools_down_after_uncleared_waf():
         assert len(seen) == n                                 # nothing sent to Goodreads while cooling down
 
 
+def test_goodreads_pauses_longer_and_ends_early():
+    """Still blocked after a pause: the next is longer. A new bot-check cookie or Test login ends it at once."""
+    from heliograph.providers.base import BotCheck
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["goodreads"].update(enabled=True, cookie="a=1; aws-waf-token=old", cookie_refresh_url="http://r:5080")
+        p = gr.Goodreads(c, LOG)
+        now, asked, live = [1000.0], [], {"cookie": "a=1; aws-waf-token=old"}
+
+        def fake(method, url, **kw):
+            if urlparse(url).hostname == "r":
+                return Resp(200, live["cookie"])
+            asked.append(urlparse(url).path)
+            if "/review/list" in url and "aws-waf-token=new" not in kw["headers"]["Cookie"]:
+                return Resp(202, "", {"x-amzn-waf-action": "challenge"})
+            return Resp(200, '<meta name="csrf-token" content="C">', url=url)
+
+        def blocked():
+            asked.clear()
+            try:
+                p.check_auth()
+            except BotCheck as e:
+                assert "My Books" in e.todo
+                return len(asked), round((p._cooldown_until - now[0]) / 60)
+            assert False, "should be blocked"
+        with (mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"),
+              mock.patch("time.monotonic", side_effect=lambda: now[0])):
+            assert blocked() == (4, 15)
+            now[0] += 15 * 60 + 1
+            p.search("dune")                                  # another page gets through: My Books is still blocked
+            assert blocked() == (1, 60)                       # one request, no waits, and a longer pause
+            now[0] += 120
+            assert blocked() == (0, 58)                       # nothing sent during the pause
+            p.try_now()
+            assert blocked() == (1, 60)                       # Test login: tries at once, the pause gets no longer
+            now[0] += 3601
+            assert blocked() == (1, 240)
+            now[0] += 240 * 60 + 1
+            assert blocked() == (1, 240)                      # and never longer than that
+            live["cookie"] = "a=1; aws-waf-token=new"         # you opened My Books in the refresher's browser
+            now[0] += 61
+            assert "OK" in p.check_auth() and p._blocked is None
+
+
 def test_goodreads_pacing_and_reuse():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp)
@@ -1445,6 +1489,7 @@ ALL = [test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
        test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers,
        test_goodreads_refresher_on_waf,
        test_goodreads_waf_challenge_waits_and_retries_the_same_request,
+       test_goodreads_pauses_longer_and_ends_early,
        test_goodreads_book_page_falls_back_when_xml_stops_working,
        test_goodreads_searches_through_autocomplete,
        test_goodreads_refresher_accounts, test_profile_links, test_goodreads_cools_down_after_uncleared_waf,

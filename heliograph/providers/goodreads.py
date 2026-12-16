@@ -20,7 +20,7 @@ from urllib.parse import quote, urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 from ..matching import isbn_forms
-from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_cover
+from .base import Provider, AuthError, BotCheck, ProviderError, Match, mapped_page, clean_cover
 
 BASE = "https://www.goodreads.com"
 UA = "Mozilla/5.0 (X11; Linux x86_64; rv:154.0) Gecko/20100101 Firefox/154.0"
@@ -31,6 +31,8 @@ REFRESH_TRIES = 3          # attempts at /refresh before giving up on a WAF/expi
 REFRESH_WAIT = 10          # seconds between those attempts
 MAX_HOPS = 5
 WAF_RETRY_WAITS = (10, 30, 60)   # seconds before each retry of a request Goodreads' bot check challenged
+PAUSE_STEPS = (1, 4, 16)          # pauses while a page stays blocked, times waf_cooldown_minutes: 15 min, 1 h, 4 h
+PAUSE_LOOK = 60            # seconds between looks for a new cookie during a pause
 PACE_MAX = 20.0            # the widest gap between requests that challenges push pacing to (seconds)
 PACE_EASE_AFTER = 20       # requests through without a challenge before that gap starts closing again
 CSRF_TTL = 15 * 60         # reuse My Books' CSRF token this long instead of re-fetching it before every write
@@ -74,6 +76,12 @@ def merge_cookies(header, new):
             jar[k] = v
     jar.update(new)
     return "; ".join(f"{k}={v}" for k, v in jar.items() if k not in DROP_COOKIES)
+
+
+def waf_cookie(header):
+    """The bot-check part of a Cookie header, or None."""
+    m = re.search(r"(?:^|;)\s*aws-waf-token=([^;]+)", header or "")
+    return m.group(1).strip() if m else None
 
 
 def autocomplete_results(items):
@@ -438,6 +446,9 @@ class Goodreads(Provider):
         self._action_cache = None
         self._last_request = 0.0  # monotonic time of the last request to Goodreads (pacing)
         self._cooldown_until = 0.0
+        self._blocked = None      # (path, pauses so far) while Goodreads keeps challenging that page
+        self._paused_with = None  # (saved cookie, its bot-check cookie) when the pause began
+        self._looked = 0.0        # monotonic time of the last look for a new one
         self._csrf = None         # (token, fetched at)
         self._page_cache = {}     # book id -> (fetched at, response)
         # book pages via /book/show/<id>.xml (see _book_page) until that stops working
@@ -479,9 +490,57 @@ class Goodreads(Provider):
 
     def _check_cooldown(self):
         left = self._cooldown_until - time.monotonic()
-        if left > 0:
-            raise AuthError(f"Goodreads: pausing after a WAF challenge that waiting and the refresher couldn't clear; "
-                            f"trying again in {int(left // 60) + 1} min")
+        if left > 0 and not self._new_cookie():
+            mins = int(left // 60) + 1
+            when = f"{mins} min" if mins < 60 else f"{mins // 60} h" + (f" {mins % 60} min" if mins % 60 else "")
+            raise BotCheck(f"Goodreads: pausing after a WAF challenge that waiting and the refresher couldn't clear; "
+                           f"trying again in {when}", self._todo())
+
+    def _pause(self, path, minutes):
+        """Leave Goodreads alone, for longer each time the same page is still blocked. -> the minutes."""
+        n = self._blocked[1] if self._blocked else 0
+        minutes *= PAUSE_STEPS[min(n, len(PAUSE_STEPS) - 1)]
+        self._blocked = (path, n + 1)
+        saved = self.cfg.get("cookie") or ""
+        self._paused_with, self._looked = (saved, waf_cookie(saved)), time.monotonic()
+        self._cooldown_until = time.monotonic() + minutes * 60
+        return minutes
+
+    def _new_cookie(self):
+        """During a pause: True, ending it, once there's a cookie with a new bot-check part (someone opened Goodreads
+        in the refresher's browser) or one you pasted. Asks the refresher only, never Goodreads."""
+        old, waf = self._paused_with or ("", None)
+        if (self.cfg.get("cookie") or "") == old:
+            if time.monotonic() - self._looked < PAUSE_LOOK or not self.refresher_endpoint()[0]:
+                return False
+            self._looked = time.monotonic()
+            if waf_cookie(self._refresher(False)) in (None, waf):
+                self._paused_with = (self.cfg.get("cookie") or "", waf)
+                return False
+        self.log.info("Goodreads: there's a new cookie, so trying again now")
+        self.end_pause()
+        return True
+
+    def end_pause(self):
+        """Try Goodreads again now."""
+        self._cooldown_until = 0.0
+
+    def try_now(self):
+        """Test login: don't wait for a pause to run out, and if it's still blocked, the next pause is no longer."""
+        if self._blocked and self._cooldown_until > time.monotonic():
+            self._blocked = (self._blocked[0], self._blocked[1] - 1)
+        self.end_pause()
+
+    def _todo(self):
+        own = self.refresher_endpoint()[2] == "yours"
+        if own:
+            return ("Your login is fine. Open the cookie refresher's browser window (its noVNC page, usually port "
+                    "7900), click My Books and wait for your shelves to load. Then press Settings → Goodreads → "
+                    "Test login.")
+        if self.refresher_endpoint()[0]:
+            return "Your login is fine. Ask your admin to open My Books in the cookie refresher's browser window."
+        return ("Your login is fine. Open My Books on Goodreads in your browser, then copy its cookie again into "
+                "Settings → Goodreads.")
 
     # ---- cookie plumbing
     # set by the hub for non-admin users: () -> {"url", "token", "account"} | {"error"} | None
@@ -604,7 +663,10 @@ class Goodreads(Provider):
                 gap = self._challenged()
                 if challenge_ok:
                     break
-                if retries < len(WAF_RETRY_WAITS):        # a challenge is for this one request: wait, then try again
+                # a challenge is for this one request: wait, then try again (not when the page was already blocked
+                # before the last pause: waiting didn't help then)
+                known = self._blocked and self._blocked[0] == urlparse(cur).path
+                if retries < len(WAF_RETRY_WAITS) and not known:
                     wait = WAF_RETRY_WAITS[retries]
                     retries += 1
                     self.log.info("Goodreads: bot check (WAF challenge) on %s; retrying in %ds, and spacing requests "
@@ -632,14 +694,16 @@ class Goodreads(Provider):
                 if waf:
                     mins = max(0.0, float(self.cfg.get("waf_cooldown_minutes") or 0))
                     if mins:                              # stop instead of retrying into the same challenge
-                        self._cooldown_until = time.monotonic() + mins * 60
+                        mins = self._pause(urlparse(cur).path, mins)
                         self.log.warning("Goodreads: still challenged after %d tries - "
                                          "leaving Goodreads alone for %g min",
                                          retries + 1, mins)
+                    raise BotCheck("Goodreads is asking for a browser check (WAF challenge)", self._todo())
                 base, _, why = self.refresher_endpoint()
-                raise AuthError("Goodreads rejected the cookie (WAF challenge or signed out)"
-                                + ("" if base else f"; {why}"))
+                raise AuthError("Goodreads rejected the cookie (signed out)" + ("" if base else f"; {why}"))
             self._went_through()
+            if self._blocked and self._blocked[0] == urlparse(cur).path:
+                self._blocked = None                      # other pages can get through while this one is blocked
             is_redirect = r.status_code in (301, 302, 303, 307, 308) or (r.status_code == 200 and loc and loc != cur)
             if is_redirect and loc and hops < MAX_HOPS and meth in ("GET", "HEAD"):
                 nxt = urljoin(cur, loc)

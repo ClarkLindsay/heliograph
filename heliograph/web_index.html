@@ -433,7 +433,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
      h('ol',{style:'margin:6px 0 6px 1.2em;padding:0;line-height:1.9'},steps.map(([done,t,sec])=>h('li',{},done?h('span',{class:'mut'},'✓ '+t):h('a',{href:'#',onclick:e=>{e.preventDefault();openSettings(sec)}},t))),
       h('li',{},h('span',{class:'mut'},'Optional, once: '),h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import');scrollTo(0,0)}},'send your whole library over'),h('span',{class:'mut'},' (Tools → Import, with a preview first)'))),
      h('p',{class:'small mut',style:'margin:0'},`After that, Heliograph syncs on its own every ${s.poll_minutes||'few'} minutes: change a book on Hardcover and your services follow.`)))}}
-  badge((s.alerts||[]).length);
+  if(!document.hidden)badge(0);          // you're looking: what needs you is on this page, and the icon's number is done
   {const al=s.alerts||[];ui.alerts.style.display=al.length?'':'none';
    if(al.length)fill(ui.alerts,'⚠ Needs you: '+al.map(a=>`${a.title} (since ${ago(a.since)})`).join(' · ')+((s.alert_channels||[]).length?' — alert sent.':'. '),(s.alert_channels||[]).length?null:h('a',{href:'#',onclick:e=>{e.preventDefault();openSettings('alerts')}},'Get these on your phone or by email'))}
   {const st=s.bookorbit_stuck||[];ui.stuck.style.display=st.length?'':'none';
@@ -1601,7 +1601,7 @@ function badge(n){if(navigator.setAppBadge)(n?navigator.setAppBadge(n):navigator
 async function signOut(){try{const s=await subscription();if(s){await api('/api/push/remove',{endpoint:s.endpoint});await s.unsubscribe()}}catch(e){}
  badge(0);try{await api('/auth/logout',{})}catch(e){}try{for(const k of await caches.keys())await caches.delete(k)}catch(e){}}
 let hiddenAt=0;
-document.addEventListener('visibilitychange',async()=>{if(document.hidden){hiddenAt=Date.now();return}
+document.addEventListener('visibilitychange',async()=>{if(document.hidden){hiddenAt=Date.now();return}badge(0);
  if(Date.now()-hiddenAt<60000||!me.page)return;
  try{const r=await api('/api/me');if(r.page!==me.page&&tab!=='settings'&&!document.querySelector('#modal *')&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))location.replace('/?tab='+tab)}catch(e){}});
 /* Settings → Alerts → Notifications on your devices: first is /api/push's answer, count is told how many are on. */

@@ -19,6 +19,13 @@ class AuthError(Exception):
     """Credentials missing/expired; skip this service for the cycle."""
 
 
+class BotCheck(AuthError):
+    """The login is fine, but the service wants a browser check only a person can pass. todo: what to do about it."""
+    def __init__(self, message, todo=""):
+        super().__init__(message)
+        self.todo = todo
+
+
 class ProviderError(Exception):
     pass
 
