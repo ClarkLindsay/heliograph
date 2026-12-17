@@ -246,6 +246,15 @@ def check_names(path, src, tree, out):
                     out.append((n.lineno, "F401", f"'{a.asname or a.name}' imported but unused"))
 
 
+def check_tests_run(path, tree, out):
+    """Each test file runs the tests it lists: one that's left off the list never runs (X102, this project's own)."""
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    if path.name.startswith("test_") and "globals" not in used:
+        for f in tree.body:
+            if isinstance(f, ast.FunctionDef) and f.name.startswith("test_") and f.name not in used:
+                out.append((f.lineno, "X102", f"{f.name} is never run: add it to the file's list of tests"))
+
+
 def check_file(path):
     src = path.read_text(encoding="utf-8")
     out = []
@@ -261,6 +270,7 @@ def check_file(path):
     check_tokens(path, src, out)
     Visitor(out).visit(tree)
     check_names(path, src, tree, out)
+    check_tests_run(path, tree, out)
     noqa = {i for i, t in enumerate(src.splitlines(), 1) if re.search(r"#\s*noqa\b", t)}
     return sorted((n, c, m) for n, c, m in set(out) if n not in noqa)
 

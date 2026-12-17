@@ -193,7 +193,7 @@ def test_reading_goal_and_pace():
 
 
 if __name__ == "__main__":
-    for t in (test_this_year_so_far_and_last_year, test_reading_goal_and_pace, test_summary_of_a_year,
+    for t in (test_this_year_so_far_and_last_year, test_reading_goal_and_pace, test_summary_of_a_year, test_one_month,
               test_offered_once_then_kept):
         try:
             t()

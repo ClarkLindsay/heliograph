@@ -767,7 +767,7 @@ def test_cawpile_scores_go_with_the_review():
         for total in range(7, 71):
             s = [total // 7 + (i < total % 7) for i in range(7)]
             got = cawpile_line(scored(*s, variant=v))
-            assert float(got.split()[1][:-3]) == int(total * 10 / 7 + 0.5) / 10
+            assert float(got.split()[1].split("/")[0]) == int(total * 10 / 7 + 0.5) / 10
             assert without_cawpile(got) == "" and without_cawpile("Good.\n\n" + got) == "Good."
     assert without_cawpile("CAWPILE is a fun system") == "CAWPILE is a fun system"
 
@@ -1146,7 +1146,8 @@ def test_bookorbit_client_reads_shelves_and_smart_shelves():
     assert calls[-1][:2] == ("POST", "/api/v1/collections/4/books/query")
 
 
-ALL = [test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
+ALL = [test_cawpile_scores_go_with_the_review, test_a_review_keeps_its_paragraphs,
+       test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
        test_bookorbit_client_reads_shelves_and_smart_shelves,
        test_add_owned_waits_for_hardcover_to_show_it,
        test_hardcover_owned_list_syncs_to_services,
