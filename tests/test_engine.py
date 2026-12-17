@@ -635,6 +635,31 @@ def test_a_second_copy_is_not_added_when_you_already_have_the_book():
         assert ("status", "R-other", "reading") in p.calls, p.calls
 
 
+def test_the_next_in_a_series_is_not_a_second_copy():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="push")
+        p.on_shelves = lambda rid: rid == "R-one"
+        p.library = lambda: [{"id": "R-one", "title": "Marigold Versus the Night Wardens", "authors": ["Ann Author"],
+                              "isbn": None}]
+        hc.lib[6] = Book(6, "Juniper vs. the Night Wardens", authors=["Ann Author"], status="want")
+        eng.state.save_link(6, "goodreads", remote_id="R-six")
+        eng.run_once()
+        assert eng.state.link(6, "goodreads")["suggest"], "nothing says whose that entry is: it asks"
+        # picked by hand after being asked: that's the answer, at the next sync too
+        eng.link_candidate(6, "goodreads", {"id": "R-six", "title": "Juniper vs. the Night Wardens"})
+        assert not eng.state.link(6, "goodreads")["error"]
+        hc.lib[6].updated_at = "2099-01-01"
+        eng.run_once()
+        assert ("status", "R-six", "want") in p.calls and not eng.state.link(6, "goodreads")["suggest"], p.calls
+        # that entry is linked to the first book: it can't be the second one as well, so it never asks
+        hc.lib[7] = Book(7, "Marigold vs. the Night Wardens", authors=["Ann Author"], status="want")
+        eng.state.save_link(7, "goodreads", remote_id="R-one", status="want")
+        hc.lib[8] = Book(8, "Jonquil vs. the Night Wardens", authors=["Ann Author"], status="want")
+        eng.state.save_link(8, "goodreads", remote_id="R-eight")
+        eng.run_once()
+        assert ("status", "R-eight", "want") in p.calls, p.calls
+
+
 def test_dates_changed_later_and_a_rating_taken_off():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
@@ -838,6 +863,7 @@ if __name__ == "__main__":
               test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
               test_dates_changed_later_and_a_rating_taken_off,
               test_date_edits_are_found_without_the_book_counting_as_updated,
+              test_the_next_in_a_series_is_not_a_second_copy,
               test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews,
               test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow,
               test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed,

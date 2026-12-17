@@ -307,6 +307,7 @@ def link_view(link, provider):
     if state in ("nomatch", "error") and link.get("suggest"):
         try:
             suggest = json.loads(link["suggest"])
+            suggest = None if (suggest or {}).get("answered") else suggest      # you've picked one: nothing to ask
         except (TypeError, ValueError):
             suggest = None
     held = None

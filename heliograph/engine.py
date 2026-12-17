@@ -486,9 +486,11 @@ class Engine(BookOrbitJobs):
     def _twin(self, b, p, st, rid, twin_ok):
         """Before sending a book to a record that isn't on your shelves there: if another entry of yours there is the
         same book, ask (link that one, or Push now to add this one anyway) instead of making a second copy."""
-        if twin_ok:
+        if twin_ok or self._twin_shown(b.ub_id, p.key, "answered"):
             return False
-        twin = p.twin_on_shelves(rid, b)
+        taken = {str(link["remote_id"]) for ub, link in self.state.links_for_service(p.key)
+                 if link["remote_id"] and ub != b.ub_id}
+        twin = p.twin_on_shelves(rid, b, taken=taken)
         if not twin:
             return False
         msg = (f"already on your {p.label} shelves as '{twin['title']}': use that one, or press Push "
@@ -803,8 +805,11 @@ class Engine(BookOrbitJobs):
                 raise ValueError(f"{p.label} has no usable edition of that book (e.g. only audiobook or "
                                  f"other-language editions; see Settings)")
             self._move_entry(p, b, m, dry=False)
+            answered = None
+            if self._twin_shown(ub_id, key):             # asked which entry is this book, you picked this one
+                answered = json.dumps({"twin": True, "answered": True})
             self.state.save_link(ub_id, key, remote_id=m.id, remote_pages=m.pages, manual=1, skip=0,
-                                 link_failed_at=0, error=None, error_at=0, suggest=None)
+                                 link_failed_at=0, error=None, error_at=0, suggest=answered)
             self.log.info("%s: '%s' manually linked -> %s", p.label, b.title, m.id)
             self._history(b, p, [("link", f"linked by you to {m.id}")], time.time(), dry=False)
             if cand is not None and ref is None:
@@ -841,13 +846,14 @@ class Engine(BookOrbitJobs):
             st = self.state.link(ub_id, key)
             return {"pushed": n, "error": st["error"], "linked": bool(st["remote_id"])}
 
-    def _twin_shown(self, ub_id, key):
-        """You were already told this book is on your shelves as another entry: Push now means "add it anyway"."""
+    def _twin_shown(self, ub_id, key, what="twin"):
+        """You were already told this book is on your shelves as another entry: Push now means "add it anyway", and so
+        does picking an entry yourself ("answered")."""
         try:
             s = json.loads(self.state.link(ub_id, key).get("suggest") or "null")
         except (TypeError, ValueError):
             return False
-        return bool(s and s.get("twin"))
+        return bool(s and s.get(what))
 
     # ---- your year in books, or one month of it (a Wrapped-style summary)
     def wrapped(self, year, month=None):

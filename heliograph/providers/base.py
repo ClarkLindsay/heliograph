@@ -236,15 +236,16 @@ class Provider:
         """True while the service is being left alone for a while (Goodreads, after its bot check)."""
         return False
 
-    def twin_on_shelves(self, remote_id, book, matcher=None):
+    def twin_on_shelves(self, remote_id, book, matcher=None, taken=()):
         """The linked record isn't on your shelves, but another entry of yours is the same book (e.g. another edition
-        you added yourself): that entry, as a suggestion to link instead of adding a second copy. Else None."""
+        you added yourself): that entry, as a suggestion to link instead of adding a second copy. Else None.
+        taken: entries linked to your other books, so not this one (the next in a series can have nearly its title)."""
         if self.on_shelves(remote_id) is not False:
             return None
         cached = getattr(self, "_shelves_cache", None)
         if not cached or time.time() - cached[0] > 600:               # one library read per 10 min, not per book
             cached = self._shelves_cache = (time.time(), self.library() or [])
-        lib = [dict(x, pages=None) for x in cached[1] if str(x.get("id")) != str(remote_id)]
+        lib = [dict(x, pages=None) for x in cached[1] if str(x.get("id")) not in {str(remote_id), *taken}]
         if not lib:
             return None
         matcher = matcher or getattr(self, "matcher", None) or smartmatch.Matcher()

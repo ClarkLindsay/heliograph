@@ -30,6 +30,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Tools → BookOrbit questions fewer right matches.** A Hardcover book with another title counts as right when one of
   its editions has your ISBN, or the linked edition has your title, and a match you picked yourself stays. A suggestion
   from a search no longer says it's in your Hardcover library.
+- **"Already on your shelves" asks less often.** The next book in a series with nearly the same title is no longer
+  taken for the one you have, and picking an edition yourself settles the question.
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed
