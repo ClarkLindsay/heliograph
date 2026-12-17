@@ -10,7 +10,7 @@ import json
 import threading
 import time
 
-from . import bookorbit, covershape, smartmatch
+from . import bookorbit, covershape, smartmatch, wantlist
 from .hardcover import HardcoverDailyLimit
 from .providers.base import AuthError
 
@@ -426,7 +426,45 @@ class BookOrbitJobs:
             if seen is not None:
                 self.state.set("bookorbit_seen", json.dumps(seen))
             job.update(running=False, finished=time.time())
+            if seen is not None:
+                self.bookorbit_show_left(books)
             self._bo_save()
+
+    def bookorbit_show_left(self, books):
+        """List the books left off Want to Read (wantlist.py) with the tool's other issues, so they can be fixed there.
+        One the scan already has something to say about keeps that."""
+        if self.bo_job.get("running"):
+            return                                       # done again when the scan ends
+        left, items = wantlist.left_out(self), list(self.bo_job.get("items") or [])
+        at = {p["id"]: n for n, p in enumerate(items)}
+        for b in books:
+            old = items[at[b["id"]]] if b["id"] in at else None
+            if b["id"] not in left:
+                if old and old["fix"] == "want":         # settled since
+                    old.update(fix="right", problem=None, same=None, result=old["result"] or "✓ settled")
+                continue
+            if old and old["fix"] not in ("right", "want") and not old["result"]:
+                continue
+            why, same = left[b["id"]]
+            p = {"id": b["id"], "key": str(b["id"]), "title": b.get("title") or "", "authors": b.get("authors") or [],
+                 "kind": bookorbit.kind(b), "changes": {}, "why": [], "fix": "want", "result": "", "pick": False,
+                 "problem": why, "same": same, "isbn13": b.get("isbn13"), "isbn10": b.get("isbn10"),
+                 "cover": str(b.get("coverVersion") or "1") if b.get("hasCover") else "",
+                 "source": {k: b.get(k) for k in ("files", "hardcoverId", "hardcoverEditionId", "language")},
+                 "current": {k: b.get(k) for k in ("hardcoverId", "hardcoverEditionId", "language")}}
+            if old:
+                items[at[b["id"]]] = p
+            else:
+                items.append(p)
+        self.bo_job["items"] = items
+        self._bo_save()
+
+    def bookorbit_left_settled(self, book_id):
+        """You said a left-out book's match is right."""
+        for p in self.bo_job.get("items") or []:
+            if p["id"] == book_id and p["fix"] == "want":
+                p.update(result="✓ goes on your Want to Read", problem=None, same=None)
+                self._bo_save()
 
     def apply_bookorbit(self, keys):
         job = self.bo_job
@@ -557,13 +595,14 @@ class BookOrbitJobs:
         if p["changes"].get("language"):
             changes["language"] = p["changes"]["language"]
         (client or self.bookorbit()).update(p["id"], changes)
-        p.update(changes=changes, result="✓ updated", problem=None, suggestion=None, book=book, edition=ed,
+        p.update(changes=changes, result="✓ updated", problem=None, suggestion=None, same=None, book=book, edition=ed,
                  why=[f"{how}: “{book['title']}”, "
                       f"{ed.get('edition_format') or ed.get('format') or 'edition'} {ed['id']}"])
         seen = self._bo_seen()
         seen[str(p["id"])] = bookorbit.signature(dict(p.get("source") or {}, **changes))
         self.state.set("bookorbit_seen", json.dumps(seen))
         self._bo_save()
+        wantlist.you_matched(self, p["title"], int(book["id"]))
         self.log.info("BookOrbit: '%s' linked to Hardcover '%s' (%s), edition %s", p["title"], book["title"], how,
                       ed["id"])
         return p

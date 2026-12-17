@@ -792,7 +792,7 @@ function coversCard(tok){const c={msg:h('span',{class:'small'}),bar:h('i'),out:h
  loop(async()=>{try{return await poll()||(tok===tabToken?8000:0)}catch(e){note(c.out,e.message,'bad');return 8000}},tok);
  return card}
 function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
- const FIX={relink:'Wrong Hardcover book',link:'Not linked yet',edition:'Edition',language:'Language',ok:'Needs a look',error:'Error',aside:'Set aside',done:'Done'};
+ const FIX={want:'Left off Want to Read',relink:'Wrong Hardcover book',link:'Not linked yet',edition:'Edition',language:'Language',ok:'Needs a look',error:'Error',aside:'Set aside',done:'Done'};
  // items keep their identity across polls (merged by key) and each row is rebuilt only when its own data changes,
  // so ticking a box or using a suggestion touches one row, not the whole list
  const d={msg:h('div',{class:'small'}),bar:h('i',{style:'width:0%'}),list:h('div',{style:'margin-top:6px'}),out:h('div'),sel:new Set(),seen:0,picked:0,
@@ -860,21 +860,23 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   const aside=i.fix==='aside';
   const setAside=on=>async e=>{const btn=e.target;busy(btn,on?'Setting aside…':'…');
     try{took(await api('/api/bookorbit/aside',{key:i.key,aside:on}))}catch(x){unbusy(btn);note(res,x.message,'bad')}};
-  const findBtn=aside?[h('span',{class:'small mut'},'Not on Hardcover: skipped by scans. '),h('button',{class:'btn small',disabled:d.running,onclick:setAside(false)},'Check it again')]:
-    !done?[h('button',{class:'btn small',disabled:d.running,onclick:finder},'Find on Hardcover…'),' ',
-           h('button',{class:'btn small',disabled:d.running,title:'Not on Hardcover (and won’t be): stop checking it',onclick:setAside(true)},'Not on Hardcover: set aside')]:null;
+  const findBtn=aside?[h('span',{class:'small mut'},'Skipped by scans. '),h('button',{class:'btn small',disabled:d.running,onclick:setAside(false)},'Check it again')]:
+    !done?[...(i.same?[h('button',{class:'btn small pri',disabled:d.running,title:'It is the same book: put it on Want to Read',onclick:async e=>{const btn=e.target;busy(btn,'…');
+             try{await api('/api/bookorbit/want/same',{title:i.title,id:i.same});took({result:'✓ goes on your Want to Read',problem:null,same:null})}catch(x){unbusy(btn);note(res,x.message,'bad')}}},'Same book'),' ']:[]),
+           h('button',{class:'btn small',disabled:d.running,onclick:finder},'Find on Hardcover…'),' ',
+           h('button',{class:'btn small',disabled:d.running,title:'Stop listing and checking it',onclick:setAside(true)},i.fix==='want'?'Set aside':'Not on Hardcover: set aside')]:null;
   const boCover=coverEl(i.cover===''?null:`/api/bookorbit/cover/${i.id}`+(i.cover?`?t=${encodeURIComponent(i.cover)}`:''),i.title);
   const el=h('div',{class:'cand',style:'align-items:flex-start'},cb||h('span',{style:'width:13px;flex:none'}),boCover,h('div',{class:'grow'},
     h('div',{},h('b',{},i.title),h('span',{class:'small mut'},' · '+(i.authors||[]).slice(0,2).join(', ')+(i.kind?` · ${i.kind}`:'')),links),
     i.why&&i.why.length?h('div',{class:'small'},i.why.join(' · ')):null,
-    i.problem&&!done?h('div',{class:'small',style:'color:var(--warn)'},i.problem):null,sug,
+    i.problem&&!done?h('div',{class:'small',style:'color:var(--warn)'},(i.fix==='want'?'Left off Want to Read: ':'')+i.problem):null,sug,
     i.result?h('div',{class:'small',style:`color:var(--${done?'ok':'bad'})`},i.result):null,res,
     findBtn?h('div',{class:'row',style:'margin-top:4px'},findBtn):null,panel));
   return {el,cb}}
- const rowSig=i=>sigOf([i.fix,i.result,i.changes,i.suggestion&&i.suggestion.id,i.problem,i.book&&i.book.id,i.edition&&i.edition.id,d.running,!!d.base]);
+ const rowSig=i=>sigOf([i.fix,i.result,i.changes,i.suggestion&&i.suggestion.id,i.same,i.problem,i.book&&i.book.id,i.edition&&i.edition.id,d.running,!!d.base]);
  function render(){
   const fs=sigOf([d.items.map(group),d.filter]);
-  if(fs!==d.fsig){d.fsig=fs;fill(d.filters,['relink','link','edition','language','ok','error','aside','done'].map(ch))}
+  if(fs!==d.fsig){d.fsig=fs;fill(d.filters,['want','relink','link','edition','language','ok','error','aside','done'].map(ch))}
   const v=vis(),shown=v.slice(0,400);
   for(const i of shown){const r=d.rows.get(i.key),sg=rowSig(i);if(!r||r.sig!==sg){const n=line(i);n.sig=sg;n.item=i;d.rows.set(i.key,n);if(r)r.el.replaceWith(n.el)}}
   const ls=sigOf(shown.map(i=>i.key));
@@ -1589,7 +1591,7 @@ function wantBox(){const box=h('div',{class:'small mut'}),out=h('div');let open=
     h('button',{class:'btn small',onclick:e=>post('/api/bookorbit/want',{},e.target)},r.at?'Look again':'See which books')),
    r.error?h('div',{class:'msg warn small'},r.error):r.on&&n&&r.waiting?h('div',{class:'msg warn small'},`On hold until ${r.waiting} lets Heliograph in again. It goes on by itself.`):null,
    list('go','To go',r.to_go.map(t=>h('div',{style:'padding:4px 0'},t))),
-   list('left','Left out',[h('p',{class:'small mut',style:'margin:4px 0 8px'},'A wrong match can be fixed under Tools → BookOrbit.'),...r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
+   list('left','Left out',[h('p',{class:'small mut',style:'margin:4px 0 8px'},'These are listed under Tools → BookOrbit too, where you can fix the match.'),...r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
      x.id?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.id},e.target)},'Same book'):null))].slice(r.left.length?0:1)),out)};
  api('/api/bookorbit/want').then(draw).catch(e=>setText(box,e.message));return box}
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a

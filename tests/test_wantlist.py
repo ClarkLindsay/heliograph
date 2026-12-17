@@ -119,7 +119,7 @@ def test_which_books_go_on():
         # each book once; an edition only when it's one of that book's
         assert st["queue"] == [[20, 200, "Night Garden"], [30, None, "Paper Boats"], [80, None, "Unread One"],
                                [95, None, "Old Name"]], st
-        why = {t: (w, i) for t, w, i in st["left"]}
+        why = {t: (w, i) for t, w, i, _bo in st["left"]}
         assert set(why) == {"Halfway", "Finished", "Starred", "Not Matched", "Gone Page", "Harbour"}, why
         assert why["Harbour"] == ("matched to “Desert” by Sam Writer on Hardcover", 90)
         assert all(i is None for t, (w, i) in why.items() if t != "Harbour")
@@ -156,6 +156,45 @@ def test_a_few_at_a_time_and_only_once():
         hc.fail = {104}
         with mock.patch.object(wl, "PER_SYNC", 5):
             _a_few_at_a_time(eng, hc, books)
+
+
+def test_left_out_books_are_issues_in_the_bookorbit_tool():
+    books = [bo(1, "Harbour", slug="wrong"), bo(2, "Not Matched"), bo(3, "Starred", slug="star", rating=3),
+             bo(4, "Fine", slug="fine")]
+    hc = HC({"wrong": (90, "Desert", "Sam Writer"), "star": (70, "Starred", "Ann Author"),
+             "fine": (40, "Fine", "Ann Author"), "right": (91, "The Harbour Book", "Ann Author")})
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng = setup(tmp, books, hc, [Book(1, "In Library", book_id=10, status="read")])
+        wl.look(eng)
+
+        def items():
+            return {p["title"]: p for p in eng.bo_job["items"]}
+        assert {t: p["fix"] for t, p in items().items()} == dict.fromkeys(("Harbour", "Not Matched", "Starred"), "want")
+        assert items()["Harbour"]["same"] == 90 and "Desert" in items()["Harbour"]["problem"]
+        # the last scan called it right: now it's an issue; one the scan has a fix for keeps that fix
+        eng.bo_job["items"] = [dict(items()["Harbour"], fix="right", result="✓ already right", problem=None),
+                               dict(items()["Not Matched"], fix="link", problem="scan says")]
+        wl.look(eng)
+        assert items()["Harbour"]["fix"] == "want" and items()["Harbour"]["result"] == ""
+        assert items()["Not Matched"]["problem"] == "scan says"
+        # set aside: gone from the left-out list too, and not put back
+        eng.bookorbit_set_aside("3")
+        assert "Starred" not in {x[0] for x in wl.look(eng)["left"]} and items()["Starred"]["fix"] == "aside"
+        # you match it yourself: that's settled, whatever the title says, and it goes on
+        client = mock.Mock()
+        eng._bo_link(items()["Harbour"], {"id": 91, "slug": "right", "title": "The Harbour Book"}, {"id": 910},
+                     "your choice", client)
+        assert client.update.call_args[0] == (1, {"hardcoverId": "right", "hardcoverEditionId": "910"})
+        books[0].update(hardcoverId="right")
+        wl.maybe_run(eng)
+        assert 91 in {a["book_id"] for a in hc.added} and items()["Harbour"]["result"] == "✓ updated"
+        # "Same book" marks it here as well
+        books.append(bo(5, "Orchard", slug="wrong"))
+        wl.look(eng)
+        wl.its_right(eng, "Orchard", 90)
+        assert items()["Orchard"]["result"].startswith("✓")
+        eng.config["bookorbit"]["want_to_read"] = False                  # option off: nothing is left out of it
+        assert wl.left_out(eng) == {}
 
 
 def test_waits_while_a_service_needs_a_break():
@@ -281,7 +320,8 @@ def test_a_service_that_has_it_further_is_left_alone():
 
 
 if __name__ == "__main__":
-    for t in (test_same_book, test_the_isbn_or_the_edition_can_settle_it, test_which_books_go_on,
+    for t in (test_left_out_books_are_issues_in_the_bookorbit_tool, test_same_book,
+              test_the_isbn_or_the_edition_can_settle_it, test_which_books_go_on,
               test_a_few_at_a_time_and_only_once,
               test_waits_while_a_service_needs_a_break, test_goodreads_rests_during_a_pause,
               test_a_book_that_has_to_wait_holds_up_no_other,

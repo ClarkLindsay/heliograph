@@ -26,9 +26,11 @@ SPELLING = {"volume": "vol", "versus": "vs"}
 
 
 def _load(engine):
-    return dict({"at": 0, "queue": [], "left": [], "done": [], "sure": [], "added": 0, "error": None,
-                 "waiting": None},
-                **json.loads(engine.state.get("bo_want") or "{}"))
+    st = dict({"at": 0, "queue": [], "left": [], "done": [], "sure": [], "added": 0, "error": None,
+               "waiting": None},
+              **json.loads(engine.state.get("bo_want") or "{}"))
+    st["left"] = [(list(x) + [None, None])[:4] for x in st["left"]]          # kept before it had BookOrbit's id
+    return st
 
 
 def _save(engine, st):
@@ -107,8 +109,9 @@ def _edition(bo):
 
 
 def sort_out(books, here, done, ids, rows, eds=(), sure=()):
-    """(to add: [[Hardcover book id, edition id, title]], left out: [[title, why, book id you can say is right]]) for
-    BookOrbit's `books`. here: ids in your Hardcover library; done: ids that had their turn; ids: {slug: id};
+    """(to add: [[Hardcover book id, edition id, title]], left out: [[title, why, Hardcover id you can say is right,
+    BookOrbit's id]]) for BookOrbit's `books`. here: ids in your Hardcover library; done: ids that had their
+    turn; ids: {slug: id};
     rows: {slug: Hardcover book}; eds: Hardcover's editions with your books' ids and ISBNs; sure: [title, id] pairs
     you said are the same book."""
     queue, left, seen, mine = [], [], set(), {}
@@ -120,15 +123,15 @@ def sort_out(books, here, done, ids, rows, eds=(), sure=()):
         if known in here or known in done:
             continue
         if not slug:
-            left.append([title, "BookOrbit hasn't matched it to Hardcover", None])
+            left.append([title, "BookOrbit hasn't matched it to Hardcover", None, bo["id"]])
         elif bookorbit.bo_status(bo) not in UNREAD or bo.get("readingProgress") or bo.get("rating"):
-            left.append([title, "started, finished or rated in BookOrbit", None])
+            left.append([title, "started, finished or rated in BookOrbit", None, bo["id"]])
         elif slug not in rows:
-            left.append([title, "BookOrbit's match is a page Hardcover no longer has", None])
+            left.append([title, "BookOrbit's match is a page Hardcover no longer has", None, bo["id"]])
         elif [title, known] not in sure and not fits(bo, rows[slug], mine.get(known, ())):
             by = ", ".join(authors_of(rows[slug])[:2])
             theirs = f"“{rows[slug].get('title')}”" + (f" by {by}" if by else "")
-            left.append([title, f"matched to {theirs} on Hardcover", known])
+            left.append([title, f"matched to {theirs} on Hardcover", known, bo["id"]])
         elif known not in seen:
             seen.add(known)
             ed = next((e["id"] for e in mine.get(known, ()) if str(e["id"]) == _edition(bo)), None)
@@ -144,7 +147,8 @@ def look(engine):
 
 def _look(engine):
     st, hc = _load(engine), engine.hc()
-    books = engine.bookorbit().books()
+    every, aside = engine.bookorbit().books(), engine._bo_aside()
+    books = [b for b in every if str(b["id"]) not in aside]      # set aside in the BookOrbit tool: you've seen it
     here = {b.book_id for b in engine.state.books() if b.book_id}
     if not here:
         raise ValueError("Your Hardcover library hasn't been read yet: wait for the first sync")
@@ -166,7 +170,25 @@ def _look(engine):
     had = {ids.get(str(b.get("hardcoverId") or "")) for b in books} & here
     st.update(at=time.time(), queue=queue, left=left, done=sorted(set(st["done"]) | had), error=None)
     _save(engine, st)
+    engine.bookorbit_show_left(every)
     return st
+
+
+def left_out(engine):
+    """{BookOrbit's id: (why, the Hardcover id you can say is right)} for the BookOrbit tool, while the option is on."""
+    if not engine.config["bookorbit"].get("want_to_read"):
+        return {}
+    return {x[3]: (x[1], x[2]) for x in _load(engine)["left"] if x[3] is not None}
+
+
+def you_matched(engine, title, book_id):
+    """You matched this book in the BookOrbit tool: that's settled, and the next sync looks at it again."""
+    with engine.want_lock:
+        st = _load(engine)
+        if [title, book_id] not in st["sure"]:
+            st["sure"].append([title, book_id])
+        st["at"] = 0
+        _save(engine, st)
 
 
 def maybe_run(engine):
@@ -209,7 +231,7 @@ def _run(engine):
                     raise
                 except Exception as e:                   # this one is tried again after the next look
                     engine.log.warning("Want to Read: couldn't add '%s' to Hardcover: %s", title, e)
-                    st["left"].append([title, f"not added, tried again later: {str(e)[:120]}", None])
+                    st["left"].append([title, f"not added, tried again later: {str(e)[:120]}", None, None])
                     st["queue"].pop(0)
                     _save(engine, st)
                     continue
@@ -238,6 +260,7 @@ def its_right(engine, title, book_id):
         if book_id not in {q[0] for q in st["queue"]}:
             st["queue"].append([book_id, None, title])
         _save(engine, st)
+        engine.bookorbit_left_settled(hit[3])
     return view(engine)
 
 
@@ -245,5 +268,6 @@ def view(engine):
     """For Settings: what's been put on, what's still to go, and what's left out and why."""
     st = _load(engine)
     return {"on": bool(engine.config["bookorbit"].get("want_to_read")), "at": st["at"] or None, "added": st["added"],
-            "to_go": [q[2] for q in st["queue"]], "left": [{"title": t, "why": w, "id": i} for t, w, i in st["left"]],
+            "to_go": [q[2] for q in st["queue"]],
+            "left": [{"title": t, "why": w, "id": i} for t, w, i, _bo in st["left"]],
             "per_sync": PER_SYNC, "waiting": st["waiting"], "error": st["error"]}

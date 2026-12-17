@@ -19,7 +19,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Put your BookOrbit books on Want to Read.** Books in BookOrbit that aren't in your Hardcover library can go on your
   Want to Read there, a few at each sync, and from there to your services. Turn it on in **Settings → BookOrbit**, where
   you can see which books would go first. Books you've started, finished or rated in BookOrbit are left out, and so are
-  matches that look like a different book. Off by default.
+  matches that look like a different book; those are listed in **Tools → BookOrbit**, where you can fix them. Off by
+  default.
 
 ### Changed
 - **A new Want to Read never takes a book back.** If a service already has the book as started or read, Heliograph
