@@ -252,6 +252,46 @@ def test_goodreads_blocked_my_books_stops_nothing_else():
             assert "/review/edit/7" not in seen
 
 
+def test_goodreads_blocked_search_stops_only_books_that_need_it():
+    from heliograph.providers.base import TryLater
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["goodreads"].update(enabled=True, cookie="a=1; aws-waf-token=old", request_delay_seconds=0,
+                              cookie_refresh_url="http://r:5080")
+        p = gr.Goodreads(c, LOG)
+        now, seen, live = [1000.0], [], {"cookie": "a=1; aws-waf-token=old"}
+        def fake(method, url, **kw):
+            if urlparse(url).hostname == "r":
+                return Resp(200, live["cookie"])
+            seen.append(urlparse(url).path)
+            if seen[-1] == "/search" and "aws-waf-token=new" not in kw["headers"]["Cookie"]:
+                return Resp(202, "", {"x-amzn-waf-action": "challenge"})
+            return Resp(200, "ok", url=url)
+        def search():
+            seen.clear()
+            try:
+                return p.search("dune")
+            except TryLater:
+                return "later"
+        with (mock.patch("requests.request", side_effect=fake), mock.patch("time.sleep"),
+              mock.patch("time.monotonic", side_effect=lambda: now[0])):
+            assert search() == "later" and set(seen) == {"/search"} and not p.resting()
+            assert search() == "later" and seen == []                  # the search page is left alone for a while
+            assert p._req("GET", gr.BASE + "/book/show/7.xml").status_code == 200      # the rest of Goodreads isn't
+            now[0] += gr.PAUSE_LOOK + 1
+            live["cookie"] = "a=1; aws-waf-token=new"
+            assert search() == [] and seen == ["/search"]              # a new cookie ends it
+            live["cookie"] = c["goodreads"]["cookie"] = "a=1; aws-waf-token=old"
+            for hours in (0.25, 1, 4):                                 # still blocked after each, longer, pause
+                assert search() == "later", hours
+                now[0] += hours * 3600 + 1
+            try:
+                p.search("dune")
+                assert False
+            except BotCheck:                                           # for hours now: you're told, like before
+                pass
+
+
 def test_goodreads_refresher_accounts():
     """Multi-account cookie refresher: /accounts/<id>/cookie|refresh|health, one shared token."""
     assert (gr.account_url("http://r:5080/", "") == "http://r:5080"
@@ -1581,6 +1621,9 @@ def test_start_date_of_a_book_in_progress():
 
 
 ALL = [test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
+       test_goodreads_keeps_its_form_token, test_goodreads_reads_a_books_shelves_from_its_editor,
+       test_goodreads_blocked_my_books_stops_nothing_else,
+       test_goodreads_blocked_search_stops_only_books_that_need_it,
        test_goodreads_favorites_shelf_that_does_not_exist_yet, test_matching, test_page_mapping, test_goodreads_helpers,
        test_goodreads_refresher_on_waf,
        test_goodreads_waf_challenge_waits_and_retries_the_same_request,

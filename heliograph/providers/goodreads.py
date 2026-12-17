@@ -21,7 +21,7 @@ from urllib.parse import quote, urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 from ..matching import isbn_forms
-from .base import Provider, AuthError, BotCheck, ProviderError, Match, mapped_page, clean_cover
+from .base import Provider, AuthError, BotCheck, ProviderError, TryLater, Match, mapped_page, clean_cover
 
 BASE = "https://www.goodreads.com"
 UA = "Mozilla/5.0 (X11; Linux x86_64; rv:154.0) Gecko/20100101 Firefox/154.0"
@@ -34,6 +34,7 @@ MAX_HOPS = 5
 WAF_RETRY_WAITS = (10, 30, 60)   # seconds before each retry of a request Goodreads' bot check challenged
 PAUSE_STEPS = (1, 4, 16)          # pauses while a page stays blocked, times waf_cooldown_minutes: 15 min, 1 h, 4 h
 MY_BOOKS = "/review/list"  # the page its bot check blocks most: a check passed there only counts for a few minutes
+SEARCH = "/search"         # blocked the same way. Most books are found without it
 PAUSE_LOOK = 60            # seconds between looks for a new cookie during a pause
 PACE_MAX = 20.0            # the widest gap between requests that challenges push pacing to (seconds)
 PACE_EASE_AFTER = 20       # requests through without a challenge before that gap starts closing again
@@ -490,9 +491,9 @@ class Goodreads(Provider):
 
     def _check_cooldown(self, url=""):
         left = self._cooldown_until - time.monotonic()
-        if left > 0 and self._blocked and self._blocked[0].startswith(MY_BOOKS) and not urlparse(
-                url).path.startswith(MY_BOOKS):
-            return                                        # only My Books is blocked: the rest goes on
+        page = self._one_page()
+        if left > 0 and page and not urlparse(url).path.startswith(page):
+            return                                        # only that page is blocked: the rest goes on
         if left > 0 and not self._new_cookie():
             mins = int(left // 60) + 1
             when = f"{mins} min" if mins < 60 else f"{mins // 60} h" + (f" {mins % 60} min" if mins % 60 else "")
@@ -524,9 +525,13 @@ class Goodreads(Provider):
         self.end_pause()
         return True
 
+    def _one_page(self):
+        """My Books or search, when that's the page being blocked: Goodreads' other pages still work then. None
+        when it's any other page."""
+        return next((x for x in (MY_BOOKS, SEARCH) if self._blocked and self._blocked[0].startswith(x)), None)
+
     def resting(self):
-        only_my_books = self._blocked and self._blocked[0].startswith(MY_BOOKS)       # the rest goes on then
-        return self._cooldown_until > time.monotonic() and not only_my_books
+        return self._cooldown_until > time.monotonic() and not self._one_page()
 
     def end_pause(self):
         """Try Goodreads again now."""
@@ -906,7 +911,13 @@ class Goodreads(Provider):
         return self._autocomplete(query) or self.search(query)
 
     def search(self, query):
-        r = self._req("GET", BASE + "/search", params={"q": query})
+        try:
+            r = self._req("GET", BASE + SEARCH, params={"q": query})
+        except BotCheck as e:
+            if self._one_page() != SEARCH or self._blocked[1] > len(PAUSE_STEPS):
+                raise                                     # blocked for hours: worth telling you about
+            raise TryLater("Goodreads' search page is blocked by its bot check for now; this book is tried again "
+                           "at the next syncs") from e
         if r.status_code != 200:
             raise ProviderError(f"Goodreads search failed (HTTP {r.status_code})")
         m = re.search(r"/book/show/(\d+)", r.final_url)      # an exact single match redirects to the book page

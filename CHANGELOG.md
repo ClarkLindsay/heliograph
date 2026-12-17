@@ -24,6 +24,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ### Changed
 - **A new Want to Read never takes a book back.** If a service already has the book as started or read, Heliograph
   leaves it as it is there.
+- **Goodreads' bot check on its search page no longer stops the rest.** Most books are found without that page. While
+  it's blocked, only a book that needs it waits, and it's tried again at the next syncs.
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed

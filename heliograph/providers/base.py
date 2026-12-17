@@ -30,6 +30,11 @@ class ProviderError(Exception):
     pass
 
 
+class TryLater(ProviderError):
+    """This one book can't be looked up right now, through no fault of its own; the service's other books can. Asked
+    again at the next sync."""
+
+
 class ReadMissing(ProviderError):
     """The service has no read of its own for these dates, and Heliograph can't add one there: the dates of the read
     it does have are left alone. Not a failure: it isn't retried."""

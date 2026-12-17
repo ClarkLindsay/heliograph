@@ -180,10 +180,29 @@ def test_goodreads_rests_during_a_pause():
     p = Goodreads.__new__(Goodreads)
     p._cooldown_until, p._blocked = 0.0, None
     assert not p.resting()
-    p._cooldown_until, p._blocked = time.monotonic() + 60, ("/search", 1)
+    p._cooldown_until, p._blocked = time.monotonic() + 60, ("/book/show/7.xml", 1)
     assert p.resting()
-    p._blocked = ("/review/list/7", 1)                       # only My Books is blocked: books still go through
-    assert not p.resting()
+    for page in ("/review/list/7", "/search"):               # only that page is blocked: books still go through
+        p._blocked = (page, 1)
+        assert not p.resting()
+
+
+def test_a_book_that_has_to_wait_holds_up_no_other():
+    from heliograph.providers.base import TryLater
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        one, two = Book(5, "Night Garden", status="want", book_id=20), Book(6, "Paper Boats", status="want", book_id=30)
+        eng, _hc, gr, *_ = owned_setup(tmp, [one, two])
+        sent, failed = [], set()
+
+        def find(book, *a):
+            raise TryLater("the search page is blocked for now")
+        gr.find, gr.set_status = find, lambda rid, status, book: sent.append(book.title)
+        eng.state.save_link(6, "goodreads", remote_id="G6")
+        for b in (one, two):
+            eng._sync(b, gr, False, failed, wait=True)
+        assert sent == ["Paper Boats"] and failed == set()
+        link = eng.state.link(5, "goodreads")
+        assert not link["error"] and not link["link_failed_at"] and eng._problems == 1      # asked again next sync
 
 
 def _a_few_at_a_time(eng, hc, books):
@@ -265,6 +284,7 @@ if __name__ == "__main__":
     for t in (test_same_book, test_the_isbn_or_the_edition_can_settle_it, test_which_books_go_on,
               test_a_few_at_a_time_and_only_once,
               test_waits_while_a_service_needs_a_break, test_goodreads_rests_during_a_pause,
+              test_a_book_that_has_to_wait_holds_up_no_other,
               test_a_service_that_has_it_further_is_left_alone):
         t()
     print("wantlist tests passed")

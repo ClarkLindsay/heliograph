@@ -17,7 +17,7 @@ from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
 from .hardcover import HardcoverClient, HardcoverDailyLimit, web_image
-from .providers.base import AuthError, Provider, ReadMissing, is_audio
+from .providers.base import AuthError, Provider, ReadMissing, TryLater, is_audio
 
 
 def review_norm(text):
@@ -630,6 +630,11 @@ class Engine(BookOrbitJobs):
             failed.add(p.key)
             if outcome is not None:
                 outcome.update(error=str(e)[:300], auth=True)
+        except TryLater as e:
+            self._problems += 1                          # keeps the Hardcover window open, so it's asked again
+            if outcome is not None:
+                outcome.update(error=str(e)[:300])
+            self.log.info("%s: '%s' waits: %s", p.label, b.title, e)
         except Exception as e:
             self._problems += 1
             if outcome is not None:

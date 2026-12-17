@@ -14,7 +14,7 @@ from .hardcover import HardcoverDailyLimit
 
 EVERY = 3600                     # how often BookOrbit is looked at for new books
 PER_SYNC = 2                     # books put on Want to Read at each sync: each one is several requests to every
-                                 # service, and a steady stream of them sets off Goodreads' bot check
+                                 # service
 UNREAD = (None, "unread", "want_to_read")
 VARIOUS = {"various", "various authors", "unknown", "unknown author", "anonymous"}
 QUERY = """query($s: [String!]) { books(where: {slug: {_in: $s}}) { id slug title
