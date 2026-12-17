@@ -1486,12 +1486,13 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
     way('webhook','Webhook',()=>val('webhook_url'),pick(S,['webhook_url']).map(f=>field(S,f))),
     fold('Weekly digest',()=>val('weekly_digest')?'On':'Off',tester('alerts','Send the digest now','digest'),pick(S,['weekly_digest','digest_day']).map(f=>field(S,f))),
     more(S,MORE.alerts)]}
-  if(bySec.bookorbit){const S=bySec.bookorbit,fs=plain(S),x=k=>inputs.find(y=>y.S==='bookorbit'&&y.f.key===k)?.inp;
+  if(bySec.bookorbit){const S=bySec.bookorbit,fs=plain(S,['want_to_read']),x=k=>inputs.find(y=>y.S==='bookorbit'&&y.f.key===k)?.inp;
    /* CAWPILE scores go out with the reviews, so their option only shows while reviews do. */
    const rev=x('reviews_to_hardcover'),flip=()=>{const el=x('cawpile_in_reviews')?.closest('.field');if(el)el.style.display=rev?.checked?'':'none'};
    rev?.addEventListener('change',flip);flip();
    views.bookorbit=[intro('Only if you use BookOrbit, the self-hosted library: Heliograph keeps it and Hardcover in step. Leave it blank otherwise.'),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'BookOrbit'),...tester('bookorbit','Test login')),fs,more(S,MORE.bookorbit)),
+    card(h('h3',{style:'margin-top:0'},'Books not on Hardcover yet'),pick(S,['want_to_read']).map(f=>field(S,f)),S.fields.some(f=>f.key==='url'&&f.value)?wantBox():null),
     S.fields.some(f=>f.key==='url'&&f.value)?card(h('h3',{style:'margin-top:0'},'Your shelves'),shelvesBox()):null]}
   views.appearance=[appearanceCard()];
   {const ab=h('div',{class:'small mut'},'Loading…');
@@ -1576,6 +1577,21 @@ function shelvesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h(
    smartRows.length?h('div',{class:'small mut',style:'margin:8px 0 2px 26px'},'Smart shelves: a book comes off the list when it stops matching the shelf’s rules'):null,smartRows,
    l?h('div',{class:'small mut',style:'margin-top:6px'},`Last sent ${ago(l.at)}: ${how}.`,l.errors&&l.errors.length?h('div',{class:'msg warn small'},l.errors.slice(0,3).join('; ')):null):null,out))};
  load();return box}
+/* BookOrbit books that aren't on Hardcover: what would go on Want to Read (or is going), and what's left out and why.
+   Looking writes nothing. */
+function wantBox(){const box=h('div',{class:'small mut'}),out=h('div');let open={};
+ const post=async(p,b,btn)=>{btn.disabled=true;out.replaceChildren();try{draw(await api(p,b))}catch(e){btn.disabled=false;note(out,e.message,'bad')}};
+ const list=(k,t,rows)=>rows.length?h('details',{class:'more',style:'margin-top:8px',open:!!open[k],ontoggle:e=>{open[k]=e.target.open}},h('summary',{class:'small',style:'cursor:pointer;display:block;text-align:left'},`${t} (${rows.length})`),h('div',{style:'max-height:340px;overflow:auto'},rows)):null;
+ const draw=r=>{const n=r.to_go.length;
+  fill(box,h('div',{class:'row',style:'margin-top:6px'},h('span',{class:'grow'},!r.at?(r.on?'Starts at the next sync.':'See what would go on before you turn it on. Looking changes nothing.')
+    :r.on?(n?`${r.added} put on so far, ${n} to go: ${r.per_sync} at each sync. Untick it and save to stop.`:`${r.added} put on so far. Nothing waiting.`)
+    :`${n} would go on, ${r.per_sync} at each sync.`),
+    h('button',{class:'btn small',onclick:e=>post('/api/bookorbit/want',{},e.target)},r.at?'Look again':'See which books')),
+   r.error?h('div',{class:'msg warn small'},r.error):null,
+   list('go','To go',r.to_go.map(t=>h('div',{style:'padding:4px 0'},t))),
+   list('left','Left out',[h('p',{class:'small mut',style:'margin:4px 0 8px'},'A wrong match can be fixed under Tools → BookOrbit.'),...r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
+     x.id?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.id},e.target)},'Same book'):null))].slice(r.left.length?0:1)),out)};
+ api('/api/bookorbit/want').then(draw).catch(e=>setText(box,e.message));return box}
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
    reading status is shown but can't be ticked: its books already go to each service's own shelf for that status. */
 function listsBox(){const box=h('div'),out=h('div');

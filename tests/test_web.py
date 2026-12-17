@@ -1328,8 +1328,32 @@ def test_putting_something_back():
             srv.stop()
 
 
+def test_bookorbit_books_for_want_to_read():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            import test_wantlist as tw
+            fake = tw.HC({"night": (20, "Night Garden", "Ann Author"), "wrong": (90, "Desert", "Sam Writer")})
+            books = [tw.bo(1, "Night Garden", slug="night"), tw.bo(2, "Harbour", slug="wrong")]
+            eng.hc = lambda: fake
+            eng.bookorbit = lambda: type("Client", (), {"books": lambda self: books})()
+            eng.state.upsert_book(Book(1, "Dune", book_id=10, status="reading"), 0)
+            v = call(srv, "GET", "/api/bookorbit/want")[1]
+            assert v["at"] is None and v["on"] is False and fake.asked == 0              # looks only when asked to
+            v = call(srv, "POST", "/api/bookorbit/want", {})[1]
+            assert v["to_go"] == ["Night Garden"] and v["left"][0]["id"] == 90 and fake.added == []
+            for bad in ({}, {"title": "Harbour", "id": "x"}):
+                assert call(srv, "POST", "/api/bookorbit/want/same", bad)[0] == 400, bad
+            assert call(srv, "POST", "/api/bookorbit/want/same", {"title": "Nope", "id": 90})[0] == 404
+            v = call(srv, "POST", "/api/bookorbit/want/same", {"title": "Harbour", "id": 90})[1]
+            assert v["to_go"] == ["Night Garden", "Harbour"] and v["left"] == [] and fake.added == []
+        finally:
+            srv.stop()
+
+
 if __name__ == "__main__":
-    for t in (test_alerts_test_button_and_dashboard, test_home_suggestions_and_stars, test_putting_something_back,
+    for t in (test_alerts_test_button_and_dashboard, test_bookorbit_books_for_want_to_read,
+              test_home_suggestions_and_stars, test_putting_something_back,
                test_book_history_in_the_api, test_reading_goal_route,
               test_series_routes, test_similar_routes, test_page_remembers_its_address_for_email_links,
               test_app_tokens_and_the_app_routes, test_the_installed_app,

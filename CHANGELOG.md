@@ -16,8 +16,14 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Rate a book when you finish it.** A book you finished in the last two weeks without a rating shows five stars on
   Home. Tap one (its left half for a half star) and the rating goes to Hardcover, then to your services. Turn it off
   under **Settings → Sync**.
+- **Put your BookOrbit books on Want to Read.** Books in BookOrbit that aren't in your Hardcover library can go on your
+  Want to Read there, a few at each sync, and from there to your services. Turn it on in **Settings → BookOrbit**, where
+  you can see which books would go first. Books you've started, finished or rated in BookOrbit are left out, and so are
+  matches that look like a different book. Off by default.
 
 ### Changed
+- **A new Want to Read never takes a book back.** If a service already has the book as started or read, Heliograph
+  leaves it as it is there.
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed

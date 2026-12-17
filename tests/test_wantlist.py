@@ -1,0 +1,211 @@
+"""BookOrbit books that aren't on Hardcover -> Want to Read there: which ones, how many at a time, and only once."""
+import json
+import os
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+
+from heliograph import wantlist as wl  # noqa: E402
+from heliograph.hardcover import Book, HardcoverDailyLimit, HardcoverError  # noqa: E402
+from test_bookorbit import owned_setup  # noqa: E402
+
+
+def bo(n, title, author="Ann Author", slug=None, **k):
+    return dict({"id": n, "title": title, "authors": [author], "hardcoverId": slug, "hardcoverEditionId": None}, **k)
+
+
+class HC:
+    """Hardcover's books, and your shelves."""
+    user_id = 7
+
+    def __init__(self, books, shelves=()):
+        self.books, self.shelves = books, set(shelves)      # {slug: (id, title, author)}
+        self.added, self.asked, self.fail, self.limit = [], 0, set(), False
+
+    def _q(self, query, v=None):
+        self.asked += 1
+        if "books(where: {slug" in query:
+            return {"books": [{"id": i, "slug": s, "title": t, "contributions": [
+                {"contribution": None, "author": {"name": a}}]} for s, (i, t, a) in self.books.items() if s in v["s"]]}
+        if "editions(" in query:
+            return {"editions": [{"id": i, "book_id": i // 10} for i in v["i"]]}
+        assert "user_books(" in query and "mutation" not in query, query
+        return {"user_books": [{"book_id": b} for b in v["b"] if b in self.shelves]}
+
+    def add_book(self, fields):
+        if self.limit:
+            raise HardcoverDailyLimit(3600, 5000)
+        if fields["book_id"] in self.fail:
+            raise HardcoverError("nope")
+        assert fields["book_id"] not in self.shelves, "would move a book that's already on a shelf"
+        self.shelves.add(fields["book_id"])
+        self.added.append(fields)
+        return 1000 + fields["book_id"]
+
+
+def setup(tmp, books, hc, mine=()):
+    eng, *_ = owned_setup(tmp, list(mine))
+    client = type("Client", (), {"books": lambda self: books})()
+    eng.bookorbit, eng.hc = (lambda: client), (lambda: hc)
+    eng.config["bookorbit"]["want_to_read"] = True
+    return eng
+
+
+def due(eng):
+    st = json.loads(eng.state.get("bo_want"))
+    eng.state.set("bo_want", json.dumps(dict(st, at=0)))
+
+
+def test_same_book():
+    same = [("Dune", "Dune"), ("The Color of Magic", "The Colour Of Magic"), ("Julius Caesar", "Julius Cæsar"),
+            ("Some Series Vol. 3", "Some Series, Volume 3"), ("Mary", "Mary: An Awakening of Terror"),
+            ("The Last Hero: A Fable", "The Last Hero"), ("A Field Guide to Owls", "Big Books: A Field Guide to Owls"),
+            ("Salt & Iron", "Salt and Iron")]
+    other = [("Some Series Vol. 3", "Some Series, Volume 4"), ("Some Series", "Some Series, Vol. 2"),
+             ("Henry VI, Part 1", "The First Part of King Henry the Fourth"), ("Emma", "Emma's Garden"),
+             ("Reborn: Vol. 2", "Other Series: Vol. 2")]
+    for a, b in same:
+        assert wl.same_book(a, ["Ann Author"], b, ["Ann Author"]), (a, b)
+    for a, b in other:
+        assert not wl.same_book(a, ["Ann Author"], b, ["Ann Author"]), (a, b)
+    assert not wl.same_book("Endurance", ["Ann Author"], "Endurance", ["Sam Writer"])       # one word, another author
+    assert wl.same_book("Odd Jobs for Hire", ["Various"], "Odd Jobs for Hire", ["Sam Writer"])
+    assert not wl.same_book("Mary", ["Various"], "Mary: An Awakening of Terror", ["Sam Writer"])
+    assert not wl.same_book("", ["Ann Author"], "", ["Ann Author"])
+
+
+def test_which_books_go_on():
+    lib = [Book(1, "In Library", book_id=10, slug="in-library", status="read")]
+    books = [bo(1, "In Library", slug="in-library"), bo(2, "Night Garden", slug="night", hardcoverEditionId="200"),
+             bo(3, "Night Garden", slug="night"), bo(4, "Paper Boats", slug="boats", hardcoverEditionId="999"),
+             bo(5, "Halfway", slug="half", readingProgress=40), bo(6, "Finished", slug="fin", readStatus={"status":
+                                                                                                          "read"}),
+             bo(7, "Starred", slug="star", rating=3), bo(8, "Unread One", slug="un", readStatus={"status": "unread"}),
+             bo(9, "Not Matched"), bo(10, "Gone Page", slug="gone"), bo(11, "Harbour", slug="wrong")]
+    page = {"night": 20, "boats": 30, "half": 50, "fin": 60, "star": 70, "un": 80, "in-library": 10}
+    titles = {"night": "Night Garden", "boats": "Paper Boats", "half": "Halfway", "fin": "Finished", "star": "Starred",
+              "un": "Unread One", "in-library": "In Library"}
+    hc = HC({**{s: (i, titles[s], "Ann Author") for s, i in page.items()}, "wrong": (90, "Desert", "Sam Writer")}, {10})
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng = setup(tmp, books, hc, lib)
+        eng.config["bookorbit"]["want_to_read"] = False
+        st = wl.look(eng)
+        # each book once; an edition only when it's one of that book's
+        assert st["queue"] == [[20, 200, "Night Garden"], [30, None, "Paper Boats"], [80, None, "Unread One"]], st
+        why = {t: (w, i) for t, w, i in st["left"]}
+        assert set(why) == {"Halfway", "Finished", "Starred", "Not Matched", "Gone Page", "Harbour"}, why
+        assert why["Harbour"] == ("matched to “Desert” by Sam Writer on Hardcover", 90)
+        assert all(i is None for t, (w, i) in why.items() if t != "Harbour")
+        wl.maybe_run(eng)                                    # the option is off: looking wrote nothing, nor does a sync
+        assert hc.added == [] and not wl.view(eng)["on"]
+        # "Same book": it goes on too, and stays chosen at the next look
+        v = wl.its_right(eng, "Harbour", 90)
+        assert v["to_go"][-1] == "Harbour" and "Harbour" not in {x["title"] for x in v["left"]}
+        assert [90, None, "Harbour"] in wl.look(eng)["queue"]
+        for bad in (("Harbour", 90), ("Halfway", 50)):
+            try:
+                wl.its_right(eng, *bad)
+                raise AssertionError("not a book you can include")
+            except KeyError:
+                pass
+        # no library read yet: nothing can be told apart, so nothing is worked out
+        for b in eng.state.books():
+            eng.state.delete_book(b.ub_id)
+        try:
+            wl.look(eng)
+            raise AssertionError("should wait for the first sync")
+        except ValueError:
+            pass
+
+
+def test_a_few_at_a_time_and_only_once():
+    lib = [Book(1, "In Library", book_id=10, slug="in-library", status="read")]
+    books = [bo(0, "In Library", slug="in-library")] + [bo(i, f"Tale {i} of Harbour", slug=f"t{i}")
+                                                       for i in range(1, 13)]
+    hc = HC({**{f"t{i}": (100 + i, f"Tale {i} of Harbour", "Ann Author") for i in range(1, 13)},
+             "in-library": (10, "In Library", "Ann Author")}, {10, 103})
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng = setup(tmp, books, hc, lib)
+        hc.fail = {104}
+        wl.maybe_run(eng)
+        # five had their turn: one was put on a shelf a moment ago (left alone), one failed
+        assert [a["book_id"] for a in hc.added] == [101, 102, 105] and all(a["status_id"] == 1 for a in hc.added)
+        v = wl.view(eng)
+        assert (v["added"], len(v["to_go"])) == (3, 7) and "nope" in v["left"][0]["why"], v
+        asked = hc.asked
+        wl.maybe_run(eng)
+        assert hc.asked == asked + 1 and len(hc.added) == 8           # no new look within the hour
+        hc.limit = True
+        try:
+            wl.maybe_run(eng)
+            raise AssertionError("the daily limit stops the run")
+        except HardcoverDailyLimit:
+            pass
+        assert len(wl.view(eng)["to_go"]) == 2 and wl.view(eng)["error"]
+        hc.limit = False
+        wl.maybe_run(eng)
+        hc.fail = set()
+        due(eng)
+        wl.maybe_run(eng)                                    # the one that failed is tried again
+        assert len(hc.added) == 11 and hc.added[-1]["book_id"] == 104 and wl.view(eng)["error"] is None
+        # taken off on Hardcover, also one that was in your library from the start: not put back
+        hc.shelves.clear()
+        due(eng)
+        eng.state.upsert_book(Book(2, "Other", book_id=999, status="want"), time.time())
+        wl.maybe_run(eng)
+        assert len(hc.added) == 11 and wl.view(eng)["to_go"] == [], wl.view(eng)
+        # a book added to BookOrbit later goes on
+        books.append(bo(50, "Late Arrival Here", slug="late"))
+        hc.books["late"] = (500, "Late Arrival Here", "Ann Author")
+        due(eng)
+        wl.maybe_run(eng)
+        assert hc.added[-1]["book_id"] == 500
+        for k, off in (("want_to_read", False), ("url", "")):
+            was, eng.config["bookorbit"][k] = eng.config["bookorbit"][k], off
+            asked = hc.asked
+            due(eng)
+            wl.maybe_run(eng)
+            assert hc.asked == asked
+            eng.config["bookorbit"][k] = was
+        eng.dry = True
+        wl.maybe_run(eng)
+        assert hc.asked == asked
+
+
+def test_a_service_that_has_it_further_is_left_alone():
+    """A first Want to Read never takes back a book the service already has as started or read."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        b = Book(5, "Night Garden", status="want", book_id=20)
+        eng, _hc, gr, sg, _p = owned_setup(tmp, [b])
+        sent, there = [], {"status": "read"}
+        for p in (gr, sg):
+            p.set_status = lambda rid, status, book, k=p.key: sent.append((k, status))
+            p.twin_on_shelves = lambda *a, **k: None
+        gr.read_state = lambda rid: dict(there)
+        sg.read_state = lambda rid: {"status": None}
+        for p in (gr, sg):
+            eng.state.save_link(5, p.key, remote_id="X")
+            eng._sync(b, p, False, set(), wait=True)
+        assert sent == [("storygraph", "want")], sent
+        assert eng.state.link(5, "goodreads")["status"] == "want"      # settled: not asked again at each sync
+        eng._sync(b, gr, False, set(), wait=True)
+        assert len(sent) == 1
+        b.status = "reading"                                           # what Hardcover says next goes as usual
+        eng._sync(b, gr, False, set(), wait=True)
+        assert sent[-1] == ("goodreads", "reading")
+        b.status = "want"                                              # and so does a later Want to Read
+        eng._sync(b, gr, False, set(), wait=True)
+        assert sent[-1] == ("goodreads", "want")
+        eng.state.save_link(5, "goodreads", status=None)               # Push now: you asked for it
+        eng._sync(b, gr, False, set())
+        assert len(sent) == 4
+
+
+if __name__ == "__main__":
+    for t in (test_same_book, test_which_books_go_on, test_a_few_at_a_time_and_only_once,
+              test_a_service_that_has_it_further_is_left_alone):
+        t()
+    print("wantlist tests passed")

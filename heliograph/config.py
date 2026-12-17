@@ -53,6 +53,7 @@ DEFAULTS = {
         "from_hardcover": True,      # copy your Hardcover star ratings and reviews into BookOrbit
         "reviews_to_hardcover": False,   # BookOrbit Personal Reviews -> Hardcover (and on to the services)
         "cawpile_in_reviews": False,     # ...with your CAWPILE scores as the last line (needs reviews_to_hardcover)
+        "want_to_read": False,       # BookOrbit books that aren't on Hardcover -> Want to Read there (wantlist.py)
         "mark_owned": False,         # your BookOrbit books -> your Hardcover Owned list, and owned on the services
         "shelves": "",               # your BookOrbit shelves -> Hardcover lists of the same name (ids, comma-separated,
                                      # or * for all of them); from there they go on like any list

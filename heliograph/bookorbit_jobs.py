@@ -36,6 +36,7 @@ class BookOrbitJobs:
         self.bo_job = {"running": False}
         self.bo_stuck = None                             # books whose progress BookOrbit fails to get to Hardcover
         self.own_job = {"running": False}
+        self.want_lock = threading.RLock()               # wantlist.py: the sync and the settings page share its list
         self.cover_job = {"running": False}
         # BookOrbit book key -> the last Hardcover search you ran for it
         self._bo_found = {}

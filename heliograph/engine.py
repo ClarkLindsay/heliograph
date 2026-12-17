@@ -11,7 +11,7 @@ from urllib.parse import quote
 import requests
 from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
-from . import alerts, backup, dates, digest, hardcover_login, notes, smartmatch
+from . import alerts, backup, dates, digest, hardcover_login, notes, smartmatch, wantlist
 from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
@@ -165,6 +165,10 @@ class Engine(BookOrbitJobs):
                 self.bookorbit_owned_auto()
             except Exception as e:
                 self.log.warning("BookOrbit: couldn't start marking books as owned: %s", e)
+            try:
+                wantlist.maybe_run(self)
+            except Exception as e:
+                self.log.warning("BookOrbit: couldn't put books on your Hardcover Want to Read: %s", e)
             try:
                 self.bookorbit_shelves_auto()
             except Exception as e:
@@ -493,6 +497,19 @@ class Engine(BookOrbitJobs):
         self.state.save_link(b.ub_id, p.key, error=msg, error_at=time.time(), suggest=json.dumps(twin))
         return True
 
+    def _further_there(self, b, p, rid, now):
+        """A book's first Want to Read, on a service that already has it as started or read: that's left as it is, with
+        its dates and rating. What Hardcover says next is sent as usual, and so is Push now."""
+        there = (p.read_state(rid) or {}).get("status")
+        if there not in ("reading", "read", "paused", "dnf"):
+            return False
+        words = self.STATUS_WORDS[there]
+        self.log.info("%s: '%s' is already %s there, so it's left as it is (Want to Read on Hardcover)", p.label,
+                      b.title, words)
+        self.state.save_link(b.ub_id, p.key, status=b.status, error=None, error_at=0)
+        self._history(b, p, [("status", f"already {words} there: left as it is")], now, False)
+        return True
+
     def _sync(self, b, p, baseline, failed, dry=None, st=None, outcome=None, flag=False, twin_ok=False, wait=False):
         dry = self.dry if dry is None else dry
         now, c = time.time(), self.common
@@ -541,6 +558,8 @@ class Engine(BookOrbitJobs):
             tag = "[dry-run] would: " if dry else ""
             upd, done, events = {}, 0, []
             if status_changed and not dry and self._twin(b, p, st, rid, twin_ok):
+                return 0
+            if wait and not dry and b.status == "want" and not st["status"] and self._further_there(b, p, rid, now):
                 return 0
             b.finished_was = self.finish_sent(b, st)
             if status_changed:

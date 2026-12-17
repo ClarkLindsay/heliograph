@@ -9,7 +9,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push, restore
+from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push, restore, wantlist
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -207,6 +207,9 @@ SPEC = {
          "Add your CAWPILE scores to those reviews (as the last line, e.g. “CAWPILE 8.4/10: Characters 9, Atmosphere "
          "8…”; a book you scored but didn't review gets just that line. Anyone who can see the review sees them)",
          "bool"),
+        ("want_to_read",
+         "Put BookOrbit books that aren't in your Hardcover library on your Want to Read there: a few at each sync, "
+         "and books you add later. They then go on to your services like any other book", "bool"),
         ("mark_owned",
          "Your BookOrbit books are copies you own: add them to your Hardcover Owned list and mark them as owned on "
          "Goodreads, StoryGraph and Pagebound (and books you add later, every 6 hours)", "bool")]),
@@ -1162,6 +1165,8 @@ def make_handler(hub, cfg, server_log):
                     return dict(api.e.own_job)
                 if path == "/api/bookorbit/shelves":
                     return api.bookorbit_shelves()
+                if path == "/api/bookorbit/want":
+                    return wantlist.view(api.e)
                 if path == "/api/bookorbit/covers":
                     return dict(api.e.cover_job)
                 if path == "/api/bookorbit":
@@ -1276,6 +1281,15 @@ def make_handler(hub, cfg, server_log):
                     return dict(api._guard(api.e.start_bookorbit_scan, bool(body.get("full"))))
                 if path == "/api/bookorbit/owned":
                     return dict(api._guard(api.e.start_bookorbit_owned))
+                if path == "/api/bookorbit/want/same":
+                    try:
+                        n = int(body["id"])
+                    except (KeyError, TypeError, ValueError):
+                        raise ApiError(400, "Send title and id")
+                    return api._guard(wantlist.its_right, api.e, body.get("title"), n)
+                if path == "/api/bookorbit/want":                # a look at which books: writes nothing
+                    api._guard(wantlist.look, api.e)
+                    return wantlist.view(api.e)
                 if path == "/api/bookorbit/shelves":
                     ids, every = body.get("shelves") or [], body.get("all") is True
                     if not isinstance(ids, list) or not all(isinstance(x, (int, str)) and len(str(x)) < 30
