@@ -9,7 +9,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push
+from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push, restore
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import Busy
@@ -149,9 +149,10 @@ PUBLIC_ICON_PATHS = ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png
                      "/manifest.webmanifest")
 ICON_TYPES = {"svg": "image/svg+xml", "png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
               "jpeg": "image/jpeg", "gif": "image/gif"}
-# what an app token can't reach: your account itself (password, picture, users, invites, notifications, the tokens)
+# what an app token can't reach: your account itself (password, picture, users, invites, notifications, the tokens),
+# and what's in your backups (private notes, and putting things back on Hardcover)
 APP_REFUSED = ("/api/account/", "/api/admin/", "/api/apps", "/api/push", "/api/hardcover/sign-in",
-               "/api/backup/download")
+               "/api/backup/")
 HEADER = "X-Requested-With"
 HEADER_VALUE = "heliograph-ui"
 STATUS_ORDER = {"reading": 0, "paused": 1, "want": 2, "read": 3, "dnf": 4}
@@ -223,6 +224,8 @@ SPEC = {
         ("sync_want_to_read", "Sync Want to Read", "bool"),
         ("sync_paused_dnf", "Sync Paused / Did Not Finish", "bool"),
         ("sync_ratings", "Sync ratings when marked Read", "bool"),
+        ("ask_rating", "Ask for stars on Home when you finish a book without a rating (a tap sends them to Hardcover)",
+         "bool"),
         ("read_wait_minutes", "Wait before sending a book marked Read (minutes, 0 = at once). Put back in that time "
                               "(a slip), it never reaches your services", "int"),
         ("sync_reviews", "Sync reviews: your Hardcover review goes to Goodreads, StoryGraph, Fable and Pagebound",
@@ -1186,10 +1189,16 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.reading_stats, rng or "year", a, b)
                 if path == "/api/series":
                     return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
+                if path == "/api/next-read":
+                    return api._guard(api.e.next_read)
+                if path == "/api/unrated":
+                    return api.e.unrated()
                 if path == "/api/pace":
                     return {"pace": api._guard(api.e.reading_pace)}
                 if path == "/api/backup":
                     return backup.status(api.e)
+                if path == "/api/backup/changes":
+                    return restore.view(api.e)
                 if path == "/api/lists":
                     return api._guard(api.e.other_lists)
                 if path == "/api/checkup":
@@ -1204,12 +1213,12 @@ def make_handler(hub, cfg, server_log):
                     return api.app_summary()
                 if path == "/api/app/search":                    # the share sheet: find a book on Hardcover
                     return {"books": api._guard(api.e.find_on_hardcover, (q.get("q") or [""])[0])}
-                m = re.fullmatch(r"/api/wrapped/(\d{4})", path)
+                m = re.fullmatch(r"/api/wrapped/(\d{4})(?:-(\d\d))?", path)               # a year, or a month of it
                 if m:
-                    return api._guard(api.e.wrapped, int(m.group(1)))
-                m = re.fullmatch(r"/api/wrapped/(\d{4})/card", path)
+                    return api._guard(api.e.wrapped, *m.groups())
+                m = re.fullmatch(r"/api/wrapped/(\d{4})(?:-(\d\d))?/card", path)
                 if m:
-                    card = api._guard(api.e.wrapped_card, int(m.group(1)))
+                    card = api._guard(api.e.wrapped_card, *m.groups())
                     return self._send(200, card[0], "image/png", extra={
                         "Content-Disposition": f'attachment; filename="{card[1]}"'})
                 m = re.fullmatch(r"/api/book/(\d+)/share-card", path)
@@ -1228,6 +1237,15 @@ def make_handler(hub, cfg, server_log):
                     return api.save_settings(body)
                 if path == "/api/backup":
                     return api._guard(backup.run, api.e)
+                if path == "/api/backup/compare":
+                    api._guard(restore.look, api.e, body.get("day"))
+                    return restore.view(api.e)
+                if path == "/api/backup/put-back":
+                    keys = body.get("keys")
+                    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+                        raise ApiError(400, "Send keys: a list of change keys")
+                    api._guard(restore.start, api.e, keys)
+                    return restore.view(api.e)
                 if path == "/api/lists":
                     slugs, every = body.get("lists") or [], body.get("all") is True
                     if not isinstance(slugs, list) or not all(isinstance(x, str) for x in slugs):
@@ -1337,6 +1355,16 @@ def make_handler(hub, cfg, server_log):
                     if path.endswith("want"):
                         return api._guard(api.e.series_want, n)
                     return api._guard(api.e.series_hide, n, body.get("hide", True) is not False)
+                m = re.fullmatch(r"/api/book/(\d+)/rate", path)                    # Home: stars for a finished book
+                if m:
+                    try:
+                        n, was = float(body["rating"]), float(body["was"]) if body.get("was") else None
+                    except (KeyError, TypeError, ValueError):
+                        raise ApiError(400, "Send rating: 0.5 to 5")
+                    return api._guard(api.e.rate_book, int(m.group(1)), n, was)
+                m = re.fullmatch(r"/api/book/(\d+)/rate/hide", path)
+                if m:
+                    return api._guard(api.e.unrated_hide, int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/push-all", path)
                 if m:
                     return api.push_all(int(m.group(1)))

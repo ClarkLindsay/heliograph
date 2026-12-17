@@ -46,8 +46,8 @@ Pagebound and LibraryThing**.
 | ➡️ **Goes one way** | Syncing only reads Hardcover and never changes it |
 | 🛡️ **No surprises** | Every service starts off, and you can preview an import before it runs |
 | 🩺 **Checks itself** | Compares each service with Hardcover, and puts right what you pick |
-| 💾 **Backs up Hardcover** | A daily copy of your library, to download as JSON or CSV |
-| 📊 **Shows your reading** | Your goal, reading stats, and a year in books to share |
+| 💾 **Backs up Hardcover** | A daily copy of your library, to download or to put something back from |
+| 📊 **Shows your reading** | Your goal, reading stats, and your year or month in books to share |
 | 📅 **Knows what's next** | The next book in each series, with a release calendar |
 | 🔔 **Tells you when it matters** | On your phone, by ntfy, email or webhook |
 | 📱 **Fits your phone** | Add it to your Home Screen and use it like an app |

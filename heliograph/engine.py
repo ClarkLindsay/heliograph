@@ -70,6 +70,7 @@ class Engine(BookOrbitJobs):
         self.ed_job = {"running": False}
         self.link_job = {"running": False}
         self.dates_job = {"running": False}
+        self.restore_job = {"running": False}             # Tools -> Backup: what changed, and putting it back
         self.health_job = {"running": False}
         self._bo_init()
         self.job_entries, self.job_results = [], []
@@ -824,28 +825,32 @@ class Engine(BookOrbitJobs):
             return False
         return bool(s and s.get("twin"))
 
-    # ---- your year in books (a Wrapped-style summary)
-    def wrapped(self, year):
-        """The summary of one year, fresh from Hardcover (kept, so it still opens when Hardcover can't be reached)."""
+    # ---- your year in books, or one month of it (a Wrapped-style summary)
+    def wrapped(self, year, month=None):
+        """The summary of one year or month, fresh from Hardcover (kept, so it still opens when Hardcover can't be
+        reached)."""
         from . import wrapped
-        year = int(year)
-        if not 2000 <= year <= datetime.now().year:
-            raise ValueError(f"No summary for {year}")
+        year, month = int(year), int(month) if month else None
+        if not (2000 <= year <= date.today().year and (month is None or 1 <= month <= 12)
+                and wrapped.days_of(year, month)[0] <= date.today()):
+            raise ValueError(f"No summary for {wrapped.key_of(year, month)}")
+        kept_as = f"wrapped:{wrapped.key_of(year, month)}"
         try:
             hc = self.hc()
-            rows = hc._q(wrapped.READS_QUERY,                  # this year and the one before, to compare
-                         {"u": hc.user_id, "a": f"{year - 1}-01-01", "b": f"{year}-12-31"})["user_book_reads"]
+            first, last = wrapped.days_of(*wrapped.before(year, month))[0], wrapped.days_of(year, month)[1]
+            rows = hc._q(wrapped.READS_QUERY,                  # this one and the one before, to compare
+                         {"u": hc.user_id, "a": first.isoformat(), "b": last.isoformat()})["user_book_reads"]
             reads = [wrapped.entry(r) for r in rows]
-            s = wrapped.summarize(year, reads)
-            s.update(wrapped.so_far(year), last_year=wrapped.compare(year, reads))
+            s = wrapped.summarize(year, reads, month)
+            s.update(wrapped.so_far(year, month=month), last_year=wrapped.compare(year, reads, month=month))
         except Exception as e:
-            kept = self.state.get(f"wrapped:{year}")
+            kept = self.state.get(kept_as)
             if not kept:
                 raise
-            self.log.warning("Year in books: Hardcover not reached (%s); showing the copy kept on %s", e,
-                             json.loads(kept).get("made"))
+            self.log.warning("%s in books: Hardcover not reached (%s); showing the copy kept on %s",
+                             wrapped.name_of(year, month), e, json.loads(kept).get("made"))
             return json.loads(kept)
-        self.state.set(f"wrapped:{year}", json.dumps(s))
+        self.state.set(kept_as, json.dumps(s))
         return s
 
     # ---- next in your series
@@ -894,6 +899,76 @@ class Engine(BookOrbitJobs):
     def series_unhide_all(self):
         self.state.set("series_hidden", "[]")
         return self.series_next()
+
+    # ---- Home: what to read next, and a rating for what you've just finished
+    NEXT_TTL = 24 * 3600
+
+    def next_read(self):
+        """{"rounds": sets of three from your Want to Read (nextread.py)}, or none while you're reading something. Kept
+        until the list changes, or a day."""
+        from . import nextread
+        if self.state.books(status="reading"):
+            return {"rounds": []}
+        want = {b.ub_id for b in self.state.books(status="want")}
+        if not want:
+            return {"rounds": []}
+        kept = json.loads(self.state.get("next_read") or "null")
+        if not kept or kept["want"] != sorted(want) or time.time() - kept["at"] > self.NEXT_TTL:
+            hc = self.hc()
+            rows = hc._q(nextread.QUERY, {"u": hc.user_id})
+            kept = {"want": sorted(want), "at": time.time(), "rounds": nextread.rounds(rows["want"], rows["been"])}
+            self.state.set("next_read", json.dumps(kept))
+        # only books Heliograph knows can be opened; one just added arrives with the next sync
+        return {"rounds": [r for r in ([b for b in three if b["id"] in want] for three in kept["rounds"]) if r]}
+
+    UNRATED_DAYS, UNRATED_SHOWN = 14, 3
+
+    def unrated(self):
+        """Books you finished in the last two weeks without a rating, newest first, from the local copy."""
+        c = self.config
+        if not c["common"].get("ask_rating", True):
+            return {"books": []}
+        hidden = set(json.loads(self.state.get("rating_hidden") or "[]"))
+        since = (date.today() - timedelta(days=self.UNRATED_DAYS)).isoformat()
+        out = [b for b in self.state.books(status="read") if not b.rating and (b.finished_on or "")[:10] >= since
+               and f"{b.ub_id}:{b.finished_on[:10]}" not in hidden]
+        out = sorted(out, key=lambda b: b.finished_on, reverse=True)[:self.UNRATED_SHOWN]
+        self.fill_covers(out)                            # one request, and only for a book without a known cover
+        bo = c["bookorbit"]
+        return {"books": [{"id": b.ub_id, "title": b.title, "authors": b.authors, "cover": b.cover or None,
+                           "finished": b.finished_on[:10]} for b in out],
+                "not_bookorbit": bool(bo.get("url") and bo.get("api_key") and not bo.get("from_hardcover"))}
+
+    def unrated_hide(self, ub_id):
+        """Don't ask about this book again (until you finish it again)."""
+        b = self.state.get_book(int(ub_id))
+        if b and b.finished_on:
+            hidden = json.loads(self.state.get("rating_hidden") or "[]")
+            self.state.set("rating_hidden", json.dumps((hidden + [f"{b.ub_id}:{b.finished_on[:10]}"])[-200:]))
+        return self.unrated()
+
+    def rate_book(self, ub_id, rating, was=None):
+        """Your star rating (half stars) to Hardcover, because you tapped it; your services follow with the next sync.
+        was: the rating you were shown. One Hardcover got meanwhile is never replaced."""
+        rating = float(rating)
+        if not 0.5 <= rating <= 5 or rating * 2 % 1:
+            raise ValueError("A rating is half a star to five stars")
+        if self.dry:
+            raise ValueError("This is a dry run: nothing is written")
+        hc = self.hc()
+        b = hc.fetch_one(int(ub_id))
+        if not b:
+            raise KeyError("That book isn't in your Hardcover library any more")
+        if b.rating and b.rating != rating and b.rating != was:
+            self.state.upsert_book(b, time.time())
+            raise ValueError(f"It already has {b.rating:g} stars on Hardcover, so that was kept")
+        if b.rating != rating:
+            hc.update_book(b.ub_id, {"rating": rating}, "the rating")
+            b.rating = rating
+            self.log.info("Hardcover: rated '%s' %g stars (from Home)", b.title, rating)
+        self.state.upsert_book(b, time.time())
+        self.wake.set()
+        return {"id": b.ub_id, "rating": rating}
 
     # ---- when you'll finish what you're reading, and likely mistakes in your library
     PACE_TTL = 1800
@@ -1112,11 +1187,11 @@ class Engine(BookOrbitJobs):
         self.state.set("wrapped_seen", json.dumps(sorted(set(self.wrapped_seen()) | {year})))
         return {"saved": self.wrapped_seen()}
 
-    def wrapped_card(self, year):
-        """(PNG bytes, file name): the year as one picture for a Story."""
+    def wrapped_card(self, year, month=None):
+        """(PNG bytes, file name): the year or month as one picture for a Story."""
         from . import sharecard
         from concurrent.futures import ThreadPoolExecutor
-        s = self.wrapped(year)
+        s = self.wrapped(year, month)
         def get(url):
             try:
                 with requests.get(url, timeout=10, stream=True) as r:     # closed, so 150 covers don't hold 150 sockets
@@ -1127,7 +1202,8 @@ class Engine(BookOrbitJobs):
         urls = [u for u in (s.get("covers") or []) if web_image(u)][:150]     # every book's cover
         with ThreadPoolExecutor(8) as pool:
             covers = [c for c in pool.map(get, urls) if c]
-        return sharecard.render_year(s, covers), f"{s['year']}-in-books.png"
+        name = s.get("name") or str(s["year"])
+        return sharecard.render_year(s, covers), f"{name.lower().replace(' ', '-')}-in-books.png"
 
     def share_card(self, ub_id):
         """(PNG bytes, file name) of a share card for one book, from Hardcover's current data and cover."""

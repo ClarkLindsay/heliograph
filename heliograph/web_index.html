@@ -153,6 +153,8 @@ details[open].card>summary::before,details[open].more>summary::before{transform:
 .author{display:flex;gap:12px;align-items:flex-start;margin:0 0 12px}.apic{width:60px;height:60px;border-radius:50%;object-fit:cover;object-position:50% 20%;flex:none;display:block;background:var(--card2);box-shadow:0 0 0 1px var(--line)}
 .apic.ph{display:grid;place-items:center;font:700 24px/1 var(--ui);color:#fff;background:linear-gradient(160deg,#3d6bffcc,#8b5cffcc 60%,#d14bffaa)}.apiclink,.apiclink:hover{flex:none;text-decoration:none}
 .bio{margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.bio.all{display:block}
+.stars{display:inline-flex;margin:2px 0 0 -4px;touch-action:manipulation}.star{--f:0%;background:linear-gradient(90deg,var(--sun) var(--f),var(--line2) var(--f));-webkit-background-clip:text;background-clip:text;color:transparent;border:0;font-size:34px;line-height:1.15;width:40px;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.star:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px;border-radius:8px}
 .relbox>summary{list-style:none;cursor:pointer;border-radius:10px}.relbox>summary::-webkit-details-marker{display:none}
 .relbox>summary h3.sect{margin-bottom:4px}.relbox[open]>summary h3.sect{margin-bottom:12px}
 .relbox .chev{order:2;font-size:16px;color:var(--mut);transition:transform .2s}.relbox[open] .chev{transform:rotate(90deg)}
@@ -403,14 +405,14 @@ function closeModal(){$('#modal').replaceChildren();if(onClose)onClose()}
 
 function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
  function build(){
-  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),reading:h('div'),series:h('div'),readKey:null,readAt:0,
+  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),rate:h('div'),reading:h('div'),series:h('div'),readKey:null,readAt:0,
    imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),start:h('div'),startSig:null,alerts:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
   u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',offset:0};setTab('books')}},'Review them on the Books tab'));
   u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open Tools → Import'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
      h('button',{class:'btn',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/refresh-library',{});note(u.res,`Library refreshed: ${r.books} books.`,'good')}catch(x){note(u.res,x.message,'bad')}e.target.disabled=false}},'Refresh library')),
-   u.start,u.alerts,u.sec,u.back,u.stuck,u.imp,u.res,u.cnt,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'),u.reading,u.series);return u}
+   u.start,u.alerts,u.sec,u.back,u.stuck,u.imp,u.rate,u.res,u.cnt,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'),u.reading,u.series);return u}
  function cards(s){const list=[{key:'hardcover',label:'Hardcover (source)',enabled:true,counts:null,home:s.hardcover_home},...s.services];
   const keys=list.map(x=>x.key+'|'+x.home).join();
   if(keys!==ui.keys){ui.keys=keys;ui.refs={};fill(ui.cards,list.map(x=>{const r={state:h('div',{class:'small'}),counts:h('div',{class:'small mut'})};ui.refs[x.key]=r;const out=h('div',{class:'small mut'});
@@ -441,19 +443,39 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
   const nb=s.progress_back||0;ui.back.style.display=nb?'':'none';setText(ui.backText,nb?`↩ ${nb} book(s): Hardcover says your progress went backwards. It wasn't sent, so your services keep the further position until you confirm it.`:'');
   const j=s.job||{};ui.imp.style.display=j.running?'':'none';if(j.running)setText(ui.impText,`${j.dry?'Preview':'Import'} running: ${j.done}/${j.total} books — ${j.message||''}.`);
   {const st=(n,u,l)=>h('div',{},h('b',{},n,u?h('small',{},u):null),h('span',{},l));fill(ui.cnt,st(s.books??0,'','in library'),st(s.last_end?s.examined??0:'—','','examined'),st(s.last_end?s.pushed??0:'—','','pushed'),st(next>0?Math.ceil(next/60):'—',next>0?'m':'','next sync'))}cards(s);
-  if(ui.readKey!==String(s.last_end)||Date.now()-ui.readAt>60000){ui.readKey=String(s.last_end);ui.readAt=Date.now();reading()}
+  if(ui.readKey!==String(s.last_end)||Date.now()-ui.readAt>60000){ui.readKey=String(s.last_end);ui.readAt=Date.now();reading();unrated()}
   return j.running?3000:8000}
  async function reading(){let r;try{r=await api('/api/books?'+new URLSearchParams({status:'reading',limit:30}))}catch(e){return}
   if(tok!==tabToken||!ui)return;if(r.books.length)api('/api/pace').then(p=>{if(tok===tabToken&&ui&&sigOf(p.pace)!==sigOf(ui.pace)){ui.pace=p.pace;ui.readSig=null;drawReading(r)}}).catch(()=>{});
   drawReading(r)}
  function drawReading(r){const sig=sigOf(r.books);if(sig===ui.readSig)return;ui.readSig=sig;
-  if(!r.books.length){ui.reading.replaceChildren();return}
+  if(!r.books.length){ui.reading.replaceChildren();nextRead();return}
   const prog=b=>b.listened?`${b.percent}% listened`:b.percent!=null?`${b.percent}%`+(b.pages!=null&&b.total_pages?` · p.${b.pages}/${b.total_pages}`:''):b.pages!=null?`p.${b.pages}`:'Just started';
   fill(ui.reading,h('h3',{class:'sect'},'Currently reading',r.total>r.books.length?h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:4px;order:1'},`${r.books.length} of ${r.total}`):null),
    h('div',{class:'shelf'},r.books.map(b=>h('button',{type:'button',class:'rb',title:b.title,onclick:()=>openBook(b.id)},
     coverEl(coversOn()?b.cover:null,b.title,'rcover'),h('b',{},b.title),h('div',{class:'a'},b.authors.join(', ')),
     b.percent!=null?h('div',{class:'bar'},h('i',{style:`width:${b.percent}%`})):null,h('div',{class:'pc'},prog(b)),
     (ui.pace||{})[b.id]?h('div',{class:'small mut',title:'At the pace of your last two weeks'},doneBy(ui.pace[b.id])):null))))}
+ /* Not reading anything: three from your Want to Read list (nextread.py). */
+ async function nextRead(){let r,n=0;try{r=await api('/api/next-read')}catch(e){return}if(tok!==tabToken||!ui||!r.rounds.length)return;
+  const why=b=>b.why==='series'?`Next in ${b.series}`:b.why==='short'?'Short: '+(b.hours?wrPlural(b.hours,'hour'):wrPlural(b.pages,'page')):'Waiting since '+new Date(b.added+'T12:00').toLocaleDateString([],{month:'short',year:'numeric'});
+  const draw=()=>fill(ui.reading,h('h3',{class:'sect'},'What should I read next?'),h('div',{class:'shelf'},r.rounds[n].map(b=>h('button',{type:'button',class:'rb',title:b.title,onclick:()=>openBook(b.id)},
+    coverEl(coversOn()?b.cover:null,b.title,'rcover'),h('b',{},b.title),h('div',{class:'a'},b.authors.join(', ')),h('div',{class:'pc',style:'white-space:normal'},why(b))))),
+   h('div',{class:'row small',style:'margin-top:4px;gap:12px'},r.rounds.length>1?h('a',{href:'#',onclick:e=>{e.preventDefault();n=(n+1)%r.rounds.length;draw()}},'Others'):null,h('span',{class:'mut'},'From your Want to Read list.')));
+  draw()}
+ /* Finished without a rating: stars to tap. One you just rated stays on screen, so a slip can be put right. */
+ async function unrated(){let r;try{r=await api('/api/unrated')}catch(e){return}if(tok!==tabToken||!ui)return;const rows=ui.rateRows||(ui.rateRows=new Map()),now=new Set(r.books.map(b=>b.id));
+  for(const [id,x] of rows)if(!now.has(id)&&!x.rated)rows.delete(id);r.books.forEach(b=>{if(!rows.has(b.id))rows.set(b.id,rateRow(b))});
+  const sig=[...rows.keys()].join();if(sig===(ui.rateSig||''))return;ui.rateSig=sig;
+  if(!rows.size){ui.rate.replaceChildren();return}
+  fill(ui.rate,h('div',{class:'card',style:'margin:12px 0'},h('h3',{style:'margin:0'},'How was it?'),[...rows.values()].map(x=>x.el),
+   h('p',{class:'small mut',style:'margin:8px 0 0'},'Tap a star, or its left half for a half star. The rating goes to Hardcover, then to your services'+(r.not_bookorbit?', but not to BookOrbit.':'.'))))}
+ function rateRow(b){const x={rated:null},msg=h('div',{class:'small'}),drop=()=>{ui.rateRows.delete(b.id);x.el.remove();if(!ui.rateRows.size)ui.rate.replaceChildren();ui.rateSig=[...ui.rateRows.keys()].join()};
+  const stars=starPicker(b.title,async n=>{const r=await api(`/api/book/${b.id}/rate`,{rating:n,was:x.rated});x.rated=r.rating;note(msg,`✓ ${wrStars(r.rating)} on Hardcover`,'good')},e=>note(msg,e.message,'bad'));
+  x.el=h('div',{class:'cand',style:'align-items:flex-start'},coverEl(coversOn()?b.cover:null,b.title),h('div',{class:'grow',style:'min-width:0'},h('a',{href:'#',onclick:e=>{e.preventDefault();openBook(b.id)}},h('b',{},b.title)),
+    h('div',{class:'small mut'},b.authors.join(', ')+' · finished '+new Date(b.finished+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})),stars,msg),
+   h('button',{class:'btn small',title:'Don’t ask about this book','aria-label':'Don’t ask about this book',onclick:async e=>{e.target.disabled=true;try{if(!x.rated)await api(`/api/book/${b.id}/rate/hide`,{});drop()}catch(err){e.target.disabled=false;note(msg,err.message,'bad')}}},'×'));
+  return x}
  async function series(force,all){let r;try{r=await api('/api/series'+(force?'?force=1':''))}catch(e){return}
   if(tok!==tabToken||!ui)return;
   if(!r.next.length&&!r.coming.length&&!r.hidden){ui.series.replaceChildren();return}
@@ -530,7 +552,44 @@ function backupTool(){const m=toolMount||$('#main'),tok=tabToken,head=h('div'),o
    h('div',{class:'row',style:'margin-top:12px'},day,json,csv,h('span',{class:'grow'}),now),out,
    h('label',{class:'field check',style:'margin-top:12px'},auto,h('span',{},'Back up every day',h('span',{class:'small mut hint'},'Kept here: the last 14 days, and one a month for a year'))),
    h('p',{class:'small mut',style:'margin:12px 0 0'},'Every book with all its reads, ratings, reviews, lists and notes, and what each is linked to. The last 14 days are kept, and one a month for a year. The CSV uses Goodreads’ layout, which most book apps can import; it has one finish date per book and whole stars.')));
- api('/api/backup').then(draw).catch(e=>note(out,e.message,'bad'))}
+ const back=restoreCard(tok,when);put(m,back);
+ api('/api/backup').then(r=>{draw(r);back.days(r.days)}).catch(e=>note(out,e.message,'bad'))}
+/* What has gone or changed on Hardcover since a backup, and putting it back (restore.py). Looking writes nothing. */
+const SHELF_NAME={want:'Want to read',reading:'Reading',read:'Read',paused:'Paused',dnf:'Did not finish'};
+function restoreCard(tok,when){const sel=new Set(),out=h('div'),msg=h('span',{class:'small grow'}),list=h('div'),day=h('select',{'aria-label':'Compare with'});
+ let job={},sig='',open=false,timer=null;
+ const LABEL={book:'Book',status:'Shelf',rating:'Rating',dates:'Read',review:'Review',notes:'Private notes'},done=i=>/^✓/.test(i.result||'');
+ const span=([a,b])=>a&&b?`${when(a)} to ${when(b)}`:a?`started ${when(a)}`:`finished ${when(b)}`,short=t=>t.length>160?t.slice(0,160)+'…':t;
+ const say=(i,v)=>i.kind==='status'?SHELF_NAME[v]:i.kind==='rating'?v+' ★':i.kind==='dates'?(v.some(Boolean)?span(v):'no dates'):`“${short(v)}”`;
+ const was=i=>i.kind==='book'?[SHELF_NAME[i.was.status],i.was.rating?i.was.rating+' ★':'',i.was.reads.length?wrPlural(i.was.reads.length,'read'):'',i.was.review?'your review':'',i.was.notes?'your notes':''].filter(Boolean).join(', '):say(i,i.was);
+ const now=i=>i.kind==='book'?'not in your library now':i.now==null?'gone now':'now '+say(i,i.now);
+ const go=h('button',{class:'btn pri',style:'display:none',onclick:async()=>{const keys=job.items.filter(i=>sel.has(i.key)&&!done(i)).map(i=>i.key);
+  if(!confirm(`Put ${wrPlural(keys.length,'thing')} back on Hardcover, as on ${when(job.day)}?`))return;
+  out.replaceChildren();try{took(await api('/api/backup/put-back',{keys}))}catch(e){note(out,e.message,'bad')}}});
+ const find=h('button',{class:'btn',onclick:async()=>{sel.clear();out.replaceChildren();try{took(await api('/api/backup/compare',{day:day.value}))}catch(e){note(out,e.message,'bad')}}},'See what changed');
+ const all=h('a',{href:'#',class:'small',onclick:e=>{e.preventDefault();const left=job.items.filter(i=>i.lost&&!done(i)),every=left.every(i=>sel.has(i.key));left.forEach(i=>every?sel.delete(i.key):sel.add(i.key));render()}});
+ const row=i=>h('label',{class:'row small',style:'margin:4px 0 0 2px;align-items:flex-start;flex-wrap:nowrap'},
+   h('input',{type:'checkbox',style:'margin-top:3px',checked:sel.has(i.key)&&!done(i),disabled:done(i)||job.running,onchange:e=>{e.target.checked?sel.add(i.key):sel.delete(i.key);render()}}),
+   h('span',{class:'grow',style:'min-width:0;overflow-wrap:anywhere'},h('b',{},LABEL[i.kind]+': '),was(i),h('span',{class:'mut'},' · '+now(i)),
+    i.result?h('div',{style:`color:var(--${done(i)?'ok':'bad'})`},i.result):null));
+ const books=items=>{const by=new Map();items.forEach(i=>by.set(i.id,[...(by.get(i.id)||[]),i]));
+  return [...by.values()].map(g=>h('div',{class:'cand',style:'display:block'},hcLink({slug:g[0].slug,title:g[0].title},{},h('b',{},g[0].title)),h('span',{class:'small mut'},' · '+g[0].authors),g.map(row)))};
+ function render(){const it=job.items||[],gone=it.filter(i=>i.lost),other=it.filter(i=>!i.lost),left=gone.filter(i=>!done(i)),n=it.filter(i=>sel.has(i.key)&&!done(i)).length;
+  go.style.display=n&&!job.running?'':'none';setText(go,`Put back ${n}…`);find.disabled=day.disabled=!!job.running;
+  setText(msg,job.running?(job.message||'')+(job.phase==='write'?` ${job.done}/${job.total}`:''):job.message||'');
+  const sg=sigOf([it.map(i=>[i.key,i.result]),[...sel],job.running,job.day]);if(sg===sig)return;sig=sg;
+  if(!job.day||job.running&&!it.length){list.replaceChildren();return}
+  setText(all,left.length&&left.every(i=>sel.has(i.key))?'Pick none':'Pick all');
+  fill(list,!it.length&&!job.message?h('div',{class:'msg good'},`Nothing has gone or changed since ${when(job.day)}.`):null,
+   gone.length?h('div',{class:'row',style:'margin-top:14px'},h('b',{class:'grow'},`Gone since ${when(job.day)}`),left.length>1&&!job.running?all:null):null,books(gone),
+   other.length?h('details',{class:'more',open,ontoggle:e=>{if(e.target.isConnected)open=e.target.open}},h('summary',{style:'cursor:pointer;text-align:left;margin:12px 0 4px'},`Changed to something else (${other.length})`),books(other)):null)}
+ function took(j){if(tok!==tabToken)return;job=j;render();clearTimeout(timer);if(j.running)timer=setTimeout(async()=>{try{took(await api('/api/backup/changes'))}catch(e){note(out,e.message,'bad')}},1000)}
+ const box=h('div',{class:'card',style:'margin-top:12px;display:none'},h('h3',{},'Put something back'),
+  h('p',{class:'small mut'},'Lost a date, a rating, a review or a whole book on Hardcover? Compare your library with a day you have a copy of. Nothing is written until you pick something and press Put back.'),
+  h('div',{class:'row'},day,find,msg,go),out,list);
+ box.days=d=>{if(!d.length)return;box.style.display='';fill(day,d.map(x=>h('option',{value:x},when(x))));
+  api('/api/backup/changes').then(j=>{if(j.day)day.value=j.day;took(j)}).catch(()=>{})};
+ return box}
 /* Library checkup (checkup.py): likely mistakes, each with a link to Hardcover. Changes nothing. */
 function checkupCard(){const out=h('div');
  const run=async()=>{go.disabled=true;note(out,'Looking through your Hardcover library…');try{draw(await api('/api/checkup'))}catch(e){note(out,e.message,'bad')}go.disabled=false};
@@ -952,8 +1011,8 @@ async function sharePicture(path,btn,alt){const old=btn.textContent;btn.disabled
   document.body.append(box)
  btn.textContent=old}catch(x){btn.textContent='✗ '+String(x.message).slice(0,60);setTimeout(()=>{btn.textContent=old},5000)}finally{btn.disabled=false}}
 
-/* Your year in books: a Wrapped-style story of the reads you finished in a year. Offered once (in December for the
-   year ending, in January for the one just ended); once closed it's kept on the Account page to open again. */
+/* Your year in books: a Wrapped-style story of the reads you finished in a year, or in one month. The year is offered
+   once (in December for the year ending, in January for the one just ended) and then kept to open again. */
 const WR_BG=['linear-gradient(160deg,#4a1fb8,#140833)','linear-gradient(160deg,#0d7a74,#05232a)','linear-gradient(160deg,#c2306f,#2b0a1f)',
  'linear-gradient(160deg,#d9822b,#3a1606)','linear-gradient(160deg,#2456d6,#0a1238)','linear-gradient(160deg,#2f8a3a,#0b230e)',
  'linear-gradient(160deg,#7d2fc2,#1b0b33)','linear-gradient(160deg,#b8462a,#2a0d08)','linear-gradient(160deg,#18233f,#05070f)'];
@@ -980,25 +1039,25 @@ function wrMonths(s){                                  // one bar a month, the b
   h('div',{style:'display:flex;gap:2px;margin-top:6px'},WR_MON.map(m=>h('div',{style:'flex:1;min-width:0;text-align:center;font:12px var(--mono);opacity:.7'},m))),cap)}
 
 function wrVs(s){const ly=s.last_year;if(!ly)return null;
- const when=ly.same_date?'this time last year':String(ly.year),d=s.books-ly.books;
+ const when=s.month?(ly.same_date?'at this point in ':'')+ly.name:ly.same_date?'this time last year':String(ly.year),d=s.books-ly.books;
  const line=d===0?`The same as ${when}`:`${wrPlural(Math.abs(d),'book')} ${d>0?'more':'fewer'} than ${when}`;
  const pd=(s.pages||0)-(ly.pages||0);
  return h('div',{style:`margin-top:14px;font-weight:700;font-size:clamp(18px,5vw,24px);color:${WR_GOLD}`},line,
   h('div',{style:'font-weight:400;font-size:clamp(15px,4.2vw,19px);opacity:.75;color:#fff;margin-top:4px'},
    `${ly.books} then`+(ly.pages&&s.pages?` · ${pd>=0?'+':'−'}${Math.abs(pd).toLocaleString()} pages`:'')))}
-function wrSlides(s,year){const now=new Date().getFullYear(),out=[];
+function wrSlides(s,year){const now=new Date().getFullYear(),mon=s.month?WR_MONTHS[s.month-1]:null,out=[];
  const thru=s.so_far&&s.through?new Date(s.through+'T12:00').toLocaleDateString([],{month:'long',day:'numeric'}):'';
- out.push([wrK(thru?`Heliograph · through ${thru}`:'Heliograph'),wrBig(String(year),'clamp(84px,30vw,190px)'),wrSub(thru?'Your year in books so far':'Your year in books'),
+ out.push([wrK(thru?`Heliograph · through ${thru}`:'Heliograph'),wrBig(mon||String(year),mon?'clamp(44px,15vw,88px)':'clamp(84px,30vw,190px)'),wrSub(`Your ${mon?'month':'year'} in books`+(thru?' so far':mon?`, ${s.year}`:'')),
   h('div',{style:'margin-top:40px;font-size:15px;opacity:.65'},'Tap to continue')]);
- if(!s.books){out.push([wrK(String(year)),wrBig('No books','clamp(48px,14vw,90px)'),wrSub('Hardcover has no reads finished this year.')]);return out}
+ if(!s.books){out.push([wrK(String(year)),wrBig('No books','clamp(48px,14vw,90px)'),wrSub(`Hardcover has no reads finished ${mon?'in '+s.name:'this year'}.`)]);return out}
  out.push([wrK('You finished'),wrBig(String(s.books)),wrSub(s.books===1?'book':'books'),
   h('div',{style:'margin-top:26px;display:grid;gap:8px'},s.pages?wrSub(`${s.pages.toLocaleString()} pages turned`):null,
-   s.hours?wrSub(`${wrPlural(s.hours,'hour')} listened`):null,s.so_far?null:wrSub(`About ${s.per_month} a month`),
+   s.hours?wrSub(`${wrPlural(s.hours,'hour')} listened`):null,s.so_far||mon?null:wrSub(`About ${s.per_month} a month`),
    s.rereads?wrSub(`${wrPlural(s.rereads,'re-read')} among them`):null,wrVs(s))]);
- out.push([wrK('Month by month'),h('div',{style:'font-weight:700;font-size:clamp(28px,8vw,44px);line-height:1.1;margin-bottom:22px'},
+ if(!mon)out.push([wrK('Month by month'),h('div',{style:'font-weight:700;font-size:clamp(28px,8vw,44px);line-height:1.1;margin-bottom:22px'},
   (s.busiest.tied||[]).length>1?`${s.busiest.tied.join(', ').replace(/, ([^,]*)$/,' and $1')} were your biggest months`:`${s.busiest.month} was your biggest month`),
   wrSub(`${wrPlural(s.busiest.books,'book')} ${(s.busiest.tied||[]).length>1?'each':''}`.trim()),wrMonths(s)]);
- if(s.genres&&s.genres.length)out.push([wrK('Your top genre'),wrBig(s.genres[0].name,'clamp(40px,12vw,76px)'),
+ if(s.genres&&s.genres.length&&(!mon||s.books>1))out.push([wrK('Your top genre'),wrBig(s.genres[0].name,'clamp(40px,12vw,76px)'),
   h('div',{style:`font-weight:700;font-size:clamp(20px,5.6vw,26px);color:${WR_GOLD}`},`${wrPlural(s.genres[0].books,'book')} of ${s.books}`),
   h('ol',{start:2,style:'margin:18px 0 0;padding-left:1.4em;font-size:clamp(18px,5vw,24px);line-height:1.6'},s.genres.slice(1).map(g=>h('li',{},g.name,h('span',{style:'opacity:.6'},` · ${g.books}`)))),
   s.moods&&s.moods.length?wrSub(`Your books felt ${s.moods.map(m=>m.toLowerCase()).join(', ').replace(/, ([^,]*)$/,' and $1')}.`):null]);
@@ -1013,17 +1072,17 @@ function wrSlides(s,year){const now=new Date().getFullYear(),out=[];
  const rec=(k,b,line)=>b?h('div',{style:'display:flex;gap:14px;align-items:center'},wrCover(b.cover,56,b.title),
   h('div',{style:'min-width:0'},h('div',{style:'font:600 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;opacity:.7'},k),
    h('div',{style:'font-weight:700;font-size:20px;line-height:1.2'},b.title),h('div',{style:'opacity:.85'},line))):null;
- out.push([wrK('Records'),h('div',{style:'display:grid;gap:18px;margin-top:8px'},
+ if(!mon||s.books>2)out.push([wrK('Records'),h('div',{style:'display:grid;gap:18px;margin-top:8px'},
   rec('Longest',s.longest,s.longest&&`${s.longest.pages.toLocaleString()} pages`),
   rec('Quickest',s.fastest,s.fastest&&`Read in ${wrPlural(s.fastest.days,'day')}`),
   rec('Oldest',s.oldest,s.oldest&&`Published ${s.oldest.year}`))]);
- if(s.first&&s.last&&s.books>1)out.push([wrK('Bookends'),wrSub('You started the year with'),
+ if(!mon&&s.first&&s.last&&s.books>1)out.push([wrK('Bookends'),wrSub('You started the year with'),
   h('div',{style:'display:flex;gap:14px;align-items:center;margin:10px 0 26px'},wrCover(s.first.cover,64,s.first.title),h('div',{style:'font-weight:700;font-size:22px'},s.first.title)),
   wrSub(year===now?'and most recently finished':'and ended it with'),
   h('div',{style:'display:flex;gap:14px;align-items:center;margin-top:10px'},wrCover(s.last.cover,64,s.last.title),h('div',{style:'font-weight:700;font-size:22px'},s.last.title))]);
  return out}
 
-async function openWrapped(year,offered){
+async function openWrapped(year,offered){const month=/^\d{4}-\d\d$/.test(year);      // 2026, or '2026-11' for one month
  const box=h('div',{role:'dialog','aria-label':`Your ${year} in books`,style:'position:fixed;inset:0;z-index:60;background:#05070f;color:#fff;display:flex;justify-content:center;user-select:none;-webkit-user-select:none'});
  const stage=h('div',{style:'position:relative;width:100%;max-width:480px;height:100%;overflow:hidden'});box.append(stage);document.body.append(box);
  const bars=h('div',{style:'position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:52px;display:flex;gap:4px;z-index:2'});
@@ -1039,15 +1098,16 @@ async function openWrapped(year,offered){
  document.addEventListener('keydown',key);
  stage.addEventListener('click',e=>{if(!slides||e.target.closest('button,a'))return;const r=stage.getBoundingClientRect();
   if(e.clientX-r.left<r.width/3)show(at-1);else if(at<slides.length-1)show(at+1)});
- stage.style.background=WR_BG[0];page.replaceChildren(wrSub('Gathering your year…'));
- try{s=await api(`/api/wrapped/${year}`)}catch(e){page.replaceChildren(wrK(String(year)),wrSub('Couldn’t make your year in books: '+e.message));return}
+ stage.style.background=WR_BG[0];page.replaceChildren(wrSub(`Gathering your ${month?'month':'year'}…`));
+ try{s=await api(`/api/wrapped/${year}`)}catch(e){page.replaceChildren(wrK(String(year)),wrSub(`Couldn’t make your ${month?'month':'year'} in books: `+e.message));return}
+ const name=s.name||String(year);
  slides=wrSlides(s,year);
  const cv=s.covers||[],avail=Math.min(480,innerWidth)-56,room=Math.max(240,innerHeight*0.56);let cols=1;      // every cover: the fewest columns that fit
  while(cols<cv.length){const gap=cols>6?4:8,w=(avail-gap*(cols-1))/cols,rows=Math.ceil(cv.length/cols);if(rows*w*1.5+(rows-1)*gap<=room)break;cols++}
- const finale=[wrK(`${year} in books`),h('div',{style:`display:grid;grid-template-columns:repeat(${Math.min(cols,Math.max(1,cv.length))},minmax(0,1fr));gap:${cols>6?4:8}px;margin:6px 0 20px;max-width:${cols<3?'60%':'100%'}`},cv.map(u=>h('img',{src:u,alt:'',referrerpolicy:'no-referrer',loading:'lazy',style:`width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:${cols>6?3:6}px`}))),
+ const finale=[wrK(`${name} in books`),h('div',{style:`display:grid;grid-template-columns:repeat(${Math.min(cols,Math.max(1,cv.length))},minmax(0,1fr));gap:${cols>6?4:8}px;margin:6px 0 20px;max-width:${cols<3?'60%':'100%'}`},cv.map(u=>h('img',{src:u,alt:'',referrerpolicy:'no-referrer',loading:'lazy',style:`width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:${cols>6?3:6}px`}))),
   s.books?h('div',{style:'display:flex;gap:26px;flex-wrap:wrap;margin-bottom:22px'},
-   [[s.books,'books'],[s.pages&&s.pages.toLocaleString(),'pages'],[s.hours,'hours'],[s.average,'avg rating']].filter(v=>v[0]).map(([n,l])=>h('div',{},h('div',{style:`font-weight:700;font-size:34px;color:${WR_GOLD}`},String(n)),h('div',{style:'opacity:.8'},l)))):null,
-  h('div',{class:'row',style:'gap:10px'},s.books?h('button',{class:'btn pri',onclick:e=>{e.stopPropagation();sharePicture(`/api/wrapped/${year}/card`,e.target,`My ${year} in books`)}},'Share picture'):null,
+   [[s.books,s.books===1?'book':'books'],[s.pages&&s.pages.toLocaleString(),'pages'],[s.hours,'hours'],[s.average,'avg rating']].filter(v=>v[0]).map(([n,l])=>h('div',{},h('div',{style:`font-weight:700;font-size:34px;color:${WR_GOLD}`},String(n)),h('div',{style:'opacity:.8'},l)))):null,
+  h('div',{class:'row',style:'gap:10px'},s.books?h('button',{class:'btn pri',onclick:e=>{e.stopPropagation();sharePicture(`/api/wrapped/${year}/card`,e.target,`My ${name} in books`)}},'Share picture'):null,
    h('button',{class:'btn',onclick:e=>{e.stopPropagation();close()}},'Done')),
   offered?h('div',{class:'small',style:'margin-top:14px;opacity:.7'},'You can open this again from your Account page.'):null];
  slides.push(finale);show(0)}
@@ -1127,7 +1187,13 @@ function wrappedCard(){const list=h('div',{class:'row',style:'gap:8px;flex-wrap:
   h('span',{class:'small mut'},'None yet. Each December Heliograph shows you the year as it ends; it’s kept here once you close it.'))).catch(()=>{});
  return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Your year in books'),
   h('button',{class:'btn small pri',onclick:()=>openWrapped(now,false)},`${now} so far`)),h('div',{style:'height:10px'}),list,
-  h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'small mut grow'},'Any other year:'),pick,h('button',{class:'btn small',onclick:()=>openWrapped(+pick.value,false)},'Open')))}
+  h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'small mut grow'},'Any other year:'),pick,h('button',{class:'btn small',onclick:()=>openWrapped(+pick.value,false)},'Open')),
+  monthRow())}
+function monthRow(){const t=new Date(),ago=n=>{const d=new Date(t.getFullYear(),t.getMonth()-n,1);return [`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,`${WR_MONTHS[d.getMonth()]} ${d.getFullYear()}`]};
+ const pick=h('select',{'aria-label':'Month'},Array.from({length:24},(_,i)=>{const [v,l]=ago(i+1);return h('option',{value:v},l)}));
+ return h('div',{style:'margin-top:14px;padding-top:14px;border-top:1px solid var(--line)'},h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Your month in books'),
+   h('button',{class:'btn small pri',onclick:()=>openWrapped(ago(0)[0],false)},`${WR_MONTHS[t.getMonth()]} so far`)),
+  h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'small mut grow'},'Any other:'),pick,h('button',{class:'btn small',onclick:()=>openWrapped(pick.value,false)},'Open')))}
 
 async function openBook(id){const md=$('#modal');const flash={};let cover=null,pushAll=null,hcUrl=null;const sim=similarBox(id),byline=h('div',{class:'mut'}),about=aboutBox(id,byline);
  if(ON_PHONE)api(`/api/book/${id}/hardcover?json=1`).then(r=>{if(safeUrl(r.url)){hcUrl=r.url;const el=document.querySelector('#hclink');if(el)el.href=r.url}}).catch(()=>{});api(`/api/book/${id}/cover`).then(r=>{if(r.url){cover=r.url;const el=document.querySelector('#hccover');if(el)el.setAttribute('src',r.url)}}).catch(()=>{});
@@ -1259,6 +1325,12 @@ function releaseWhen(x,now=new Date()){
  if(rough&&d.getMonth()===0)return{top:'Year',big:yr,foot:'',until,full:yr};
  return{top:mon,big:rough?yr:String(d.getDate()),foot:rough?'':yr,until,soon:days<=45,full:d.toLocaleDateString([],rough?{year:'numeric',month:'long'}:{year:'numeric',month:'long',day:'numeric'})}}
 /* A suggested book ({book_id, slug, title, cover}): its cover and title open it on Hardcover. */
+/* Five stars to tap: the left half of one is a half star. From a keyboard each is a whole star. */
+function starPicker(title,send,fail){let val=0,busy=false;const paint=n=>all.forEach((s,i)=>s.style.setProperty('--f',Math.max(0,Math.min(1,n-i))*100+'%'));
+ const half=(e,i)=>{const r=e.currentTarget.getBoundingClientRect();return i+(e.clientX-r.left<r.width/2?.5:1)};
+ const all=[0,1,2,3,4].map(i=>h('button',{type:'button',class:'star','aria-label':wrPlural(i+1,'star'),onmousemove:e=>{if(!busy)paint(half(e,i))},
+  onclick:async e=>{if(busy)return;const was=val,n=e.detail?half(e,i):i+1;busy=true;paint(n);try{await send(n);val=n}catch(x){paint(val=was);fail(x)}busy=false}},'★'));
+ return h('div',{class:'stars',role:'group','aria-label':`Rate ${title}`,onmouseleave:()=>{if(!busy)paint(val)}},all)}
 function hcLink(x,attrs,...kids){return h('a',{href:`https://hardcover.app/books/${encodeURIComponent(x.slug||x.book_id)}`,target:'_blank',rel:'noopener noreferrer',title:`Open “${x.title}” on Hardcover`,...attrs},...kids)}
 function hcCover(x){return hcLink(x,{class:'hc'},coverEl(coversOn()?x.cover:null,x.title,'rcover'),h('b',{},x.title))}
 function coverEl(src,title,cls){cls=cls||'bthumb';const ph=()=>h('div',{class:cls+' ph','aria-hidden':'true'},((title||'').trim().replace(/^untitled\s+(?=[\p{L}\p{N}])/iu,'')||'?').charAt(0).toUpperCase());if(!src)return ph();
@@ -1308,7 +1380,7 @@ const MORE={hardcover:['home_url'],goodreads:['cookie_refresh_account','favorite
  storygraph:['home_url'],fable:['home_url'],pagebound:['home_url'],librarything:['session_cookie','read_collection_id','user_agent','home_url'],
  bookorbit:['web_url'],alerts:['after_minutes','failing_books','app_url'],
  common:['poll_interval_minutes','min_update_interval_seconds','progress_mode','progress_step_percent','progress_step_pages']};
-const SYNC_GROUPS=[['What to sync',['sync_want_to_read','sync_paused_dnf','sync_ratings','read_wait_minutes','sync_reviews','overwrite_reviews','sync_notes','sync_owned','sync_favorites','remove_from_services']],
+const SYNC_GROUPS=[['What to sync',['sync_want_to_read','sync_paused_dnf','sync_ratings','ask_rating','read_wait_minutes','sync_reviews','overwrite_reviews','sync_notes','sync_owned','sync_favorites','remove_from_services']],
  ['Finding your books on each service',['link_by_isbn','link_by_title','preferred_language','avoid_audiobooks']]];
 const SMTP=['smtp_host','smtp_port','smtp_security','smtp_user','smtp_password','smtp_from'];
 /* Common mail providers: [key, name, server, port, security, what to know]. Picking one fills the first three. */

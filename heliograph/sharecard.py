@@ -203,7 +203,7 @@ def cover_grid(n, width, height):
 
 
 def render_year(s, covers=()):
-    """Your year in books as one 1080x1920 picture: a wall of covers, then the numbers."""
+    """Your year or month in books as one 1080x1920 picture: a wall of covers, then the numbers."""
     img = Image.new("RGBA", (W, H), (18, 16, 32, 255))
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
@@ -211,8 +211,11 @@ def render_year(s, covers=()):
     gd.ellipse([400, 1000, 1400, 2100], fill=(255, 140, 60, 90))
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
     d = ImageDraw.Draw(img)
-    title = f"MY {s['year']} IN BOOKS" + (" SO FAR" if s.get("so_far") else "")
-    d.text((W / 2, 110), title, font=font(52 if not s.get("so_far") else 46, "Bold"), fill=WHITE, anchor="ma")
+    title = f"MY {s.get('name') or s['year']} IN BOOKS".upper() + (" SO FAR" if s.get("so_far") else "")
+    size = 52 if not s.get("so_far") else 46
+    while d.textlength(title, font=font(size, "Bold")) > W - 120:          # "MY SEPTEMBER 2026 IN BOOKS SO FAR"
+        size -= 2
+    d.text((W / 2, 110), title, font=font(size, "Bold"), fill=WHITE, anchor="ma")
     arts = []
     for c in covers:
         try:
@@ -234,7 +237,7 @@ def render_year(s, covers=()):
     else:
         y = 480
     big, small = font(110, "Bold"), font(34, "Medium")
-    stats = [(f"{s.get('books', 0)}", "books")]
+    stats = [(f"{s.get('books', 0)}", "book" if s.get("books") == 1 else "books")]
     if s.get("pages"):
         stats.append((f"{s['pages']:,}", "pages"))
     if s.get("hours"):

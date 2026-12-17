@@ -1260,13 +1260,77 @@ def test_year_in_books_routes():
                 assert call(srv, "GET", "/api/wrapped")[1] == {"offer": None, "saved": [2026]}
                 assert call(srv, "GET", "/api/wrapped/saved")[1] == {"saved": [2026]}
                 assert call(srv, "GET", "/api/wrapped/1990")[0] == 400
+                code, s = call(srv, "GET", "/api/wrapped/2026-03")                  # one month of it
+                assert code == 200 and s["books"] == 2 and s["name"] == "March 2026"
+                code, hdrs = call(srv, "GET", "/api/wrapped/2026-03/card", raw_resp=True)
+                assert code == 200 and "march-2026-in-books.png" in hdrs["Content-Disposition"]
+                assert call(srv, "GET", "/api/wrapped/2026-13")[0] == 400
                 assert call(srv, "GET", "/api/wrapped/2026", cookie="")[0] in (401, 403)
         finally:
             srv.stop()
 
 
+def test_home_suggestions_and_stars():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            from datetime import date
+            assert call(srv, "GET", "/api/next-read")[1] == {"rounds": []}           # alice is reading Dune
+            assert call(srv, "GET", "/api/unrated")[1]["books"] == []
+            b = Book(2, "Emma", status="read", finished_on=date.today().isoformat(), cover="")
+            hc.lib[2], hc.update_book = b, mock.Mock()
+            eng.state.upsert_book(b, 0)
+            assert [x["title"] for x in call(srv, "GET", "/api/unrated")[1]["books"]] == ["Emma"]
+            for bad in ({}, {"rating": "x"}, {"rating": 9}):
+                assert call(srv, "POST", "/api/book/2/rate", bad)[0] == 400, bad
+            assert call(srv, "POST", "/api/book/99/rate", {"rating": 4})[0] == 404
+            assert not hc.update_book.called
+            assert call(srv, "POST", "/api/book/2/rate", {"rating": 4.5})[1] == {"id": 2, "rating": 4.5}
+            assert hc.update_book.call_args[0][:2] == (2, {"rating": 4.5})
+            b.rating = None
+            eng.state.upsert_book(b, 0)
+            assert call(srv, "POST", "/api/book/2/rate/hide", {})[1]["books"] == []
+        finally:
+            srv.stop()
+
+
+def test_putting_something_back():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        try:
+            import test_restore as tr
+            from heliograph import backup
+            fake = tr.HC([tr.book(1, "Dune", private_notes="Lent to Sam")])
+            eng.hc = lambda: fake
+            assert call(srv, "GET", "/api/backup/changes")[1] == {"running": False, "items": []}
+            assert call(srv, "POST", "/api/backup/compare", {})[0] == 404                       # no copy yet
+            backup.run(eng, "2026-12-10")
+            fake.books[0].update(rating=None, private_notes=None)
+            assert call(srv, "POST", "/api/backup/compare", {"day": "2026-12-10"})[0] == 200
+            tr.wait(eng)
+            j = call(srv, "GET", "/api/backup/changes")[1]
+            assert [i["kind"] for i in j["items"]] == ["rating", "notes"] and j["day"] == "2026-12-10"
+            for bad in ({}, {"keys": "x"}, {"keys": []}):
+                assert call(srv, "POST", "/api/backup/put-back", bad)[0] == 400
+            assert call(srv, "POST", "/api/backup/put-back", {"keys": [j["items"][0]["key"]]})[0] == 200
+            tr.wait(eng)
+            assert fake.writes == [("set", 1, {"rating": 4.5})]
+            # an app key can't read what's in your backups, or put anything back
+            key = call(srv, "POST", "/api/apps", {"name": "Shortcut"})[1]["token"]
+            for method, path in (("GET", "/api/backup/changes"), ("POST", "/api/backup/put-back"),
+                                 ("POST", "/api/backup/compare"), ("GET", "/api/backup/download")):
+                import requests
+                r = requests.request(method, f"http://127.0.0.1:{srv.port}{path}",
+                                     json={} if method == "POST" else None,
+                                     headers=dict(H, Authorization=f"Bearer {key}"), timeout=10)
+                assert r.status_code == 403, (path, r.status_code)
+        finally:
+            srv.stop()
+
+
 if __name__ == "__main__":
-    for t in (test_alerts_test_button_and_dashboard, test_book_history_in_the_api, test_reading_goal_route,
+    for t in (test_alerts_test_button_and_dashboard, test_home_suggestions_and_stars, test_putting_something_back,
+               test_book_history_in_the_api, test_reading_goal_route,
               test_series_routes, test_similar_routes, test_page_remembers_its_address_for_email_links,
               test_app_tokens_and_the_app_routes, test_the_installed_app,
               test_stats_route,

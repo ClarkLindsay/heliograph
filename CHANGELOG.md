@@ -2,6 +2,28 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
+## Unreleased
+
+### Added
+- **Put something back from a backup.** In **Tools → Backup**, compare your Hardcover library with any day you have a
+  copy of. It lists books that were removed and dates, ratings, reviews and private notes that are gone, and, folded
+  away, the ones that changed to something else. Pick what you want back and press **Put back**. Nothing is written
+  before that, and something that changed after you looked is left alone.
+- **Your month in books.** The year in books, for one month, with its own picture to share. On the **Reading** tab, for
+  this month so far or any of the last 24.
+- **What should I read next?** When you aren't reading anything, Home suggests three books from your Want to Read list:
+  the next one in a series you've been reading, a short one, and one that has waited a long time. **Others** shows more.
+- **Rate a book when you finish it.** A book you finished in the last two weeks without a rating shows five stars on
+  Home. Tap one (its left half for a half star) and the rating goes to Hardcover, then to your services. Turn it off
+  under **Settings → Sync**.
+
+### Changed
+- **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
+
+### Fixed
+- **A read added after a newer one** no longer counts as the latest. Adding an older read to a book you're reading
+  again could make Heliograph take that one's progress or finish date for the current one.
+
 ## 0.13.0 (2026-12-16)
 
 ### Added

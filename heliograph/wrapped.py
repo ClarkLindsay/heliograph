@@ -1,7 +1,8 @@
-"""Your year in books: a Wrapped-style summary of the reads you finished in one year, from Hardcover."""
+"""Your year (or month) in books: a Wrapped-style summary of the reads you finished in it, from Hardcover."""
 import json
+from calendar import monthrange
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December"]
@@ -76,11 +77,32 @@ def entry(r):
             "genres": _tags(b, "Genre", slugs=genre_slugs), "moods": _tags(b, "Mood"), "genre_slugs": genre_slugs}
 
 
-def summarize(year, reads):
-    """The summary of one year from its finished reads (entry() each), oldest first."""
-    reads = [r for r in reads if r["finished"] and r["finished"][:4] == str(year)]
+def days_of(year, month=None):
+    """The first and last day of a year, or of one month of it."""
+    return date(year, month or 1, 1), date(year, month or 12, monthrange(year, month or 12)[1])
+
+
+def before(year, month=None):
+    """The year before, as (year, None), or the month before, as (year, month)."""
+    if not month:
+        return year - 1, None
+    return (year, month - 1) if month > 1 else (year - 1, 12)
+
+
+def key_of(year, month=None):
+    return f"{year}-{month:02d}" if month else str(year)
+
+
+def name_of(year, month=None):
+    return f"{MONTHS[month - 1]} {year}" if month else str(year)
+
+
+def summarize(year, reads, month=None):
+    """The summary of one year (or one month of it) from its finished reads (entry() each), oldest first."""
+    reads = [r for r in reads if r["finished"] and r["finished"].startswith(key_of(year, month))]
     reads.sort(key=lambda r: r["finished"])
-    out = {"year": year, "books": len(reads), "made": date.today().isoformat()}
+    out = {"year": year, "month": month, "name": name_of(year, month), "books": len(reads),
+           "made": date.today().isoformat()}
     if not reads:
         return out
     pages = sum(r["pages"] or 0 for r in reads)
@@ -127,25 +149,31 @@ def summarize(year, reads):
     return out
 
 
-def so_far(year, today=None):
-    """{"so_far": True, "through": "2026-12-10"} for the year still going on, else {"so_far": False}."""
+def so_far(year, today=None, month=None):
+    """{"so_far": True, "through": "2026-12-10"} for the year (or month) still going on, else {"so_far": False}."""
     today = today or date.today()
-    if year == today.year and today < date(year, 12, 31):
+    start, end = days_of(year, month)
+    if start <= today < end:
         return {"so_far": True, "through": today.isoformat()}
     return {"so_far": False}
 
 
-def compare(year, reads, today=None):
-    """The year before, to compare with: its books and pages, only up to today's date while `year` is still going
-    (so a year in progress isn't measured against a whole one). None if nothing was finished then."""
+def compare(year, reads, today=None, month=None):
+    """The year (or month) before, to compare with: its books and pages, only up to the same date while this one is
+    still going (so one in progress isn't measured against a whole one). None if nothing was finished then."""
     today = today or date.today()
-    cut = f"{year - 1}-{today:%m-%d}" if year == today.year else None
-    prev = [r for r in reads if r["finished"] and r["finished"][:4] == str(year - 1)
+    start, end = days_of(year, month)
+    was = before(year, month)
+    cut = None
+    if start <= today <= end:
+        cut = (f"{year - 1}-{today:%m-%d}" if not month else
+               min(days_of(*was)[0] + timedelta(days=today.day - 1), days_of(*was)[1]).isoformat())
+    prev = [r for r in reads if r["finished"] and r["finished"].startswith(key_of(*was))
             and (cut is None or r["finished"][:10] <= cut)]
     if not prev:
         return None
-    return {"year": year - 1, "books": len(prev), "pages": sum(r["pages"] or 0 for r in prev),
-            "same_date": cut is not None}
+    return {"year": was[0], "name": MONTHS[was[1] - 1] if month else str(was[0]), "books": len(prev),
+            "pages": sum(r["pages"] or 0 for r in prev), "same_date": cut is not None}
 
 
 def season_year(today=None):

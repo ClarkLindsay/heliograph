@@ -113,16 +113,56 @@ def test_offered_once_then_kept():
             pass
 
 
+def test_one_month():
+    reads = [wrapped.entry(r) for r in ROWS]
+    s = wrapped.summarize(2026, reads, 3)
+    assert s["books"] == 2 and s["name"] == "March 2026" and s["month"] == 3 and s["pages"] == 1000
+    assert wrapped.summarize(2026, reads, 4) == dict(wrapped.summarize(2026, reads, 4), books=0, name="April 2026")
+    assert wrapped.days_of(2028, 2) == (date(2028, 2, 1), date(2028, 2, 29))
+    assert wrapped.before(2026, 1) == (2025, 12) and wrapped.before(2026, 3) == (2026, 2)
+    assert wrapped.so_far(2026, date(2026, 12, 1), 12)["so_far"]
+    assert not wrapped.so_far(2026, date(2026, 12, 31), 12)["so_far"]
+    assert not wrapped.so_far(2026, date(2026, 12, 1), 11)["so_far"]
+    was = [{"finished": d, "pages": 100} for d in ("2026-01-05", "2026-01-31", "2026-02-20", "2026-02-28")]
+    assert wrapped.compare(2026, was, date(2026, 6, 1), 2) == {"year": 2026, "name": "January", "books": 2,
+                                                               "pages": 200, "same_date": False}
+    c = wrapped.compare(2026, was, date(2026, 3, 22), 3)              # still going: only up to the same day
+    assert c["books"] == 1 and c["same_date"] and c["name"] == "February"
+    assert wrapped.compare(2026, was, date(2026, 3, 31), 3)["books"] == 2        # there's no February 31st
+    assert wrapped.compare(2026, [{"finished": "2025-12-30", "pages": None}], date(2026, 6, 1), 1)["books"] == 1
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        hc.user_id, asked = 7, []
+        hc._q = lambda query, v: asked.append((v["a"], v["b"])) or {
+            "user_book_reads": [r for r in ROWS if v["a"] <= r["finished_at"] <= v["b"]]}
+        s = eng.wrapped("2026", "03")
+        assert s["books"] == 2 and asked == [("2026-02-01", "2026-03-31")] and s["last_year"] is None
+        assert eng.wrapped_seen() == []                                 # a month isn't one of the years kept
+        hc._q = lambda *a: (_ for _ in ()).throw(RuntimeError("down"))
+        assert eng.wrapped(2026, 3)["books"] == 2
+        offline = mock.patch("heliograph.engine.requests.get", side_effect=OSError)
+        with mock.patch.object(sharecard, "render_year", return_value=b"png"), offline:
+            assert eng.wrapped_card(2026, 3) == (b"png", "march-2026-in-books.png")
+        for bad in ((2026, 13), (date.today().year + 1, 1)):
+            try:
+                eng.wrapped(*bad)
+                raise AssertionError("no such month")
+            except ValueError:
+                pass
+    long = dict(wrapped.summarize(2026, reads, 3), name="September 2026", so_far=True)
+    assert sharecard.render_year(long)[:4] == b"\x89PNG"
+
+
 def test_this_year_so_far_and_last_year():
     def read(day, pages=300):
         return {"finished": day, "pages": pages}
     reads = [read("2025-02-01"), read("2025-06-30", 100), read("2025-11-20"), read("2026-03-01")]
     # a year still going on is measured against last year up to the same date
-    assert wrapped.compare(2026, reads, date(2026, 7, 1)) == {"year": 2025, "books": 2, "pages": 400,
+    assert wrapped.compare(2026, reads, date(2026, 7, 1)) == {"year": 2025, "name": "2025", "books": 2, "pages": 400,
                                                               "same_date": True}
     assert wrapped.so_far(2026, date(2026, 7, 1)) == {"so_far": True, "through": "2026-07-01"}
     # a finished year against the whole year before
-    assert wrapped.compare(2026, reads, date(2027, 1, 3)) == {"year": 2025, "books": 3, "pages": 700,
+    assert wrapped.compare(2026, reads, date(2027, 1, 3)) == {"year": 2025, "name": "2025", "books": 3, "pages": 700,
                                                               "same_date": False}
     assert wrapped.so_far(2026, date(2027, 1, 3)) == {"so_far": False}
     assert wrapped.so_far(2026, date(2026, 12, 31)) == {"so_far": False}      # the last day counts as the whole year

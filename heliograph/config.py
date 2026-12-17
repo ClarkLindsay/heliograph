@@ -94,6 +94,7 @@ DEFAULTS = {
         "sync_want_to_read": True,
         "sync_paused_dnf": False,
         "sync_ratings": True,
+        "ask_rating": True,                  # Home asks for stars when you finish a book without a rating
         "read_wait_minutes": 10,             # a book marked Read waits this long before it goes out (0 = at once)
         "sync_reviews": False,               # send your Hardcover reviews to the services
         "sync_owned": True,                  # books on your Hardcover Owned list are marked owned on the services

@@ -18,13 +18,14 @@ NAME = re.compile(r"^hardcover-(\d{4}-\d{2}-\d{2})\.json\.gz$")
 STATUS = {1: "want", 2: "reading", 3: "read", 4: "paused", 5: "dnf"}
 SHELF = {"want": "to-read", "reading": "currently-reading", "read": "read", "paused": "paused", "dnf": "did-not-finish"}
 BINDING = {1: "Paperback", 2: "Audiobook", 4: "Kindle Edition"}
-BOOKS = """query($u: Int!, $after: Int!) { user_books(where: {user_id: {_eq: $u}, id: {_gt: $after}},
-  order_by: {id: asc}, limit: 100) {
-  id book_id edition_id status_id rating date_added review_raw review_has_spoilers private_notes privacy_setting_id
+FIELDS = """id book_id edition_id status_id rating date_added review_raw review_markdown reviewed_at
+  review_has_spoilers private_notes privacy_setting_id
   book { id slug title pages release_year contributions { contribution author { name } } }
   edition { id title isbn_10 isbn_13 pages audio_seconds reading_format_id edition_format publisher { name } }
   user_book_reads(order_by: {id: asc}) { id started_at finished_at finished_at_precision edition_id progress
-    progress_pages progress_seconds } } }"""
+    progress_pages progress_seconds }"""
+BOOKS = f"""query($u: Int!, $after: Int!) {{ user_books(where: {{user_id: {{_eq: $u}}, id: {{_gt: $after}}}},
+  order_by: {{id: asc}}, limit: 100) {{ {FIELDS} }} }}"""
 LISTS = """query { me { lists(order_by: {id: asc}) { id slug name description privacy_setting_id
   list_books(order_by: {id: asc}) { book_id edition_id position date_added } } } }"""
 NOTES = """query($u: Int!, $after: bigint!) { reading_journals(where: {user_id: {_eq: $u}, id: {_gt: $after},

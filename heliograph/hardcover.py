@@ -18,6 +18,8 @@ UB_FIELDS = """
   book { id slug title pages cached_image contributions { contribution author { name } } }
   edition { reading_format_id audio_seconds cached_image }
   user_book_reads(order_by: {id: desc}, limit: 1) { id progress_pages progress_seconds started_at finished_at }
+  open_read: user_book_reads(where: {finished_at: {_is_null: true}}, order_by: {id: desc}, limit: 1) {
+  id progress_pages progress_seconds started_at finished_at }
   last_finished: user_book_reads(where: {finished_at: {_is_null: false}}, order_by: {finished_at: desc}) {
   id started_at finished_at }
 """
@@ -101,14 +103,16 @@ def review_text(ub):
 
 def book_from_ub(ub: dict) -> Book:
     book = ub.get("book") or {}
-    reads = ub.get("user_book_reads") or []
-    read = reads[0] if reads else {}
+    read, open_read, last = ((ub.get(k) or [{}])[0] for k in ("user_book_reads", "open_read", "last_finished"))
+    if open_read and read.get("finished_at") and STATUS.get(ub.get("status_id")) in ("reading", "paused"):
+        read = open_read                       # an older read was added after the one you're in the middle of
     authors = []
     for c in book.get("contributions") or []:
         role = (c.get("contribution") or "").strip().lower()
         if c.get("author") and role in ("", "author"):      # not narrators / illustrators / translators
             authors.append(c["author"]["name"])
-    done = read if read.get("finished_at") else (ub.get("last_finished") or [{}])[0]
+    fin = read.get("finished_at")
+    done = read if fin and fin >= (last.get("finished_at") or "") else last                        # the latest by date
     reads_done = [{"id": r.get("id"), "started": (r.get("started_at") or "")[:10] or None,
                    "finished": r["finished_at"][:10]} for r in ub.get("last_finished") or [] if r.get("finished_at")]
     ed = ub.get("edition") or {}
@@ -169,8 +173,12 @@ class HardcoverClient:
 
     def add_want_to_read(self, book_id):
         """Put a book on your Want to Read shelf (a new user_book). Only when you press the button for it."""
+        return self.add_book({"book_id": int(book_id), "status_id": 1})
+
+    def add_book(self, fields):
+        """A new book in your library, from UserBookCreateInput's fields. -> its user_book id."""
         res = self._q("""mutation($o: UserBookCreateInput!) { insert_user_book(object: $o) { id error } }""",
-                      {"o": {"book_id": int(book_id), "status_id": 1}})["insert_user_book"]
+                      {"o": fields})["insert_user_book"]
         if not res or res.get("error") or not res.get("id"):
             raise HardcoverError(f"Hardcover didn't add it: {(res or {}).get('error') or 'no response'}")
         return res["id"]
@@ -393,11 +401,27 @@ class HardcoverClient:
 
     def set_review(self, ub_id, text):
         """Your review of one of your Hardcover books, from Markdown (Hardcover turns it into its own format)."""
+        self.update_book(ub_id, {"review_markdown": text}, "the review")
+
+    def update_book(self, ub_id, fields, what="the change"):
+        """Set some of UserBookUpdateInput's fields on one of your books; the rest stay as they are."""
         res = self._q("""mutation($id: Int!, $o: UserBookUpdateInput!) { update_user_book(id: $id, object: $o) { id
             error } }""",
-                      {"id": int(ub_id), "o": {"review_markdown": text}})["update_user_book"]
+                      {"id": int(ub_id), "o": fields})["update_user_book"]
         if not res or res.get("error"):
-            raise HardcoverError(f"Hardcover refused the review: {(res or {}).get('error') or 'no response'}")
+            raise HardcoverError(f"Hardcover refused {what}: {(res or {}).get('error') or 'no response'}")
+
+    def save_read(self, ub_id, read_id, fields):
+        """Write one read as DatesReadInput's fields (read_id None: add one). An update replaces the whole record."""
+        if read_id is None:
+            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { insert_user_book_read(user_book_id: $id,
+                user_book_read: $o) { id error } }""", {"id": int(ub_id), "o": fields})["insert_user_book_read"]
+        else:
+            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { update_user_book_read(id: $id, object: $o) { id
+                error } }""", {"id": int(read_id), "o": fields})["update_user_book_read"]
+        if not res or res.get("error"):
+            raise HardcoverError(f"Hardcover refused the change: {(res or {}).get('error') or 'no response'}")
+        return res.get("id")
 
     def set_edition(self, ub_id, edition_id, language=None):
         """Point one of your Hardcover books (and any reading session on the old edition) at another edition of the
@@ -471,9 +495,6 @@ class HardcoverClient:
             raise HardcoverError("That book isn't in your Hardcover library")
         if read_id is None:
             obj = {"started_at": started, "finished_at": finished, "edition_id": ub.get("edition_id")}
-            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { insert_user_book_read(user_book_id: $id,
-                user_book_read: $o) { id error } }""",
-                          {"id": int(ub_id), "o": obj})["insert_user_book_read"]
         else:
             rd = next((r for r in ub.get("user_book_reads") or [] if r["id"] == int(read_id)), None)
             if not rd:
@@ -483,12 +504,7 @@ class HardcoverClient:
             # the update takes the whole record: send the rest back unchanged
             obj = {k: rd.get(k) for k in ("edition_id", "progress_pages", "progress_seconds")}
             obj.update(started_at=started, finished_at=finished)
-            res = self._q("""mutation($id: Int!, $o: DatesReadInput!) { update_user_book_read(id: $id, object: $o) { id
-                error } }""",
-                          {"id": int(read_id), "o": obj})["update_user_book_read"]
-        if not res or res.get("error"):
-            raise HardcoverError(f"Hardcover refused the change: {(res or {}).get('error') or 'no response'}")
-        return res.get("id")
+        return self.save_read(ub_id, read_id, obj)
 
     def read_progress(self, ub_ids):
         """{user_book id: percent} of each book's open read (the one in progress), for the ids given."""
