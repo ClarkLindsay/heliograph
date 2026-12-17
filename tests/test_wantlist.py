@@ -24,6 +24,7 @@ class HC:
     def __init__(self, books, shelves=()):
         self.books, self.shelves = books, set(shelves)      # {slug: (id, title, author)}
         self.added, self.asked, self.fail, self.limit = [], 0, set(), False
+        self.editions, self.isbns = {}, {}                  # {edition id: its title}, {ISBN: edition id}
 
     def _q(self, query, v=None):
         self.asked += 1
@@ -31,7 +32,8 @@ class HC:
             return {"books": [{"id": i, "slug": s, "title": t, "contributions": [
                 {"contribution": None, "author": {"name": a}}]} for s, (i, t, a) in self.books.items() if s in v["s"]]}
         if "editions(" in query:
-            return {"editions": [{"id": i, "book_id": i // 10} for i in v["i"]]}
+            return {"editions": [{"id": i, "book_id": i // 10, "title": self.editions.get(i), "isbn_13": n} for i, n in
+                                 [(i, None) for i in v["i"]] + [(i, n) for n, i in self.isbns.items() if n in v["n"]]]}
         assert "user_books(" in query and "mutation" not in query, query
         return {"user_books": [{"book_id": b} for b in v["b"] if b in self.shelves]}
 
@@ -63,7 +65,8 @@ def test_same_book():
     same = [("Dune", "Dune"), ("The Color of Magic", "The Colour Of Magic"), ("Julius Caesar", "Julius Cæsar"),
             ("Some Series Vol. 3", "Some Series, Volume 3"), ("Mary", "Mary: An Awakening of Terror"),
             ("The Last Hero: A Fable", "The Last Hero"), ("A Field Guide to Owls", "Big Books: A Field Guide to Owls"),
-            ("Salt & Iron", "Salt and Iron")]
+            ("Salt & Iron", "Salt and Iron"), ("Harbour: Volume 9―Last Boat", "Harbour, Volume 9 - Last Boat"),
+            ("Ann Versus the Sea", "Ann vs. the Sea")]
     other = [("Some Series Vol. 3", "Some Series, Volume 4"), ("Some Series", "Some Series, Vol. 2"),
              ("Henry VI, Part 1", "The First Part of King Henry the Fourth"), ("Emma", "Emma's Garden"),
              ("Reborn: Vol. 2", "Other Series: Vol. 2")]
@@ -75,6 +78,22 @@ def test_same_book():
     assert wl.same_book("Odd Jobs for Hire", ["Various"], "Odd Jobs for Hire", ["Sam Writer"])
     assert not wl.same_book("Mary", ["Various"], "Mary: An Awakening of Terror", ["Sam Writer"])
     assert not wl.same_book("", ["Ann Author"], "", ["Ann Author"])
+    assert wl.same_book("Endurance", ["Ann Beth Author"], "Endurance", ["Sam Writer", "Ann B. Author"])
+    assert not wl.same_book("Endurance", ["A. Author"], "Endurance", ["Beth Author"])
+
+
+def test_the_isbn_or_the_edition_can_settle_it():
+    row = {"id": 20, "title": "Collected Stories of the Harbour",
+           "contributions": [{"contribution": None, "author": {"name": "Ann Author"}}]}
+    ed = {"id": 200, "book_id": 20, "title": "Arrivals", "isbn_13": "9780306406157", "isbn_10": None}
+    book = bo(1, "Arrivals", hardcoverEditionId="200")
+    assert wl.fits(book, row, [ed])                                       # the edition it picked has its title
+    assert not wl.fits(dict(book, hardcoverEditionId="201"), row, [ed])   # another edition's title says nothing
+    assert not wl.fits(dict(book, title="Departures"), row, [ed])
+    assert wl.fits(dict(book, title="Departures", isbn13="9780306406157"), row, [ed])
+    assert wl.fits(dict(book, title="Departures", isbn13="0306406152"), row, [ed])            # its 10-digit form
+    assert not wl.fits(dict(book, title="Departures", isbn13="9780306406157"), row, [dict(ed, book_id=21)])
+    assert not wl.fits(dict(book, title="Departures", isbn13=""), row, [dict(ed, isbn_13="")])
 
 
 def test_which_books_go_on():
@@ -84,17 +103,21 @@ def test_which_books_go_on():
              bo(5, "Halfway", slug="half", readingProgress=40), bo(6, "Finished", slug="fin", readStatus={"status":
                                                                                                           "read"}),
              bo(7, "Starred", slug="star", rating=3), bo(8, "Unread One", slug="un", readStatus={"status": "unread"}),
+             bo(12, "Old Name", slug="renamed", isbn13="9780306406157"),
              bo(9, "Not Matched"), bo(10, "Gone Page", slug="gone"), bo(11, "Harbour", slug="wrong")]
     page = {"night": 20, "boats": 30, "half": 50, "fin": 60, "star": 70, "un": 80, "in-library": 10}
     titles = {"night": "Night Garden", "boats": "Paper Boats", "half": "Halfway", "fin": "Finished", "star": "Starred",
               "un": "Unread One", "in-library": "In Library"}
-    hc = HC({**{s: (i, titles[s], "Ann Author") for s, i in page.items()}, "wrong": (90, "Desert", "Sam Writer")}, {10})
+    hc = HC({**{s: (i, titles[s], "Ann Author") for s, i in page.items()}, "wrong": (90, "Desert", "Sam Writer"),
+              "renamed": (95, "A New Name Entirely", "Ann Author")}, {10})
+    hc.isbns = {"9780306406157": 951}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         eng = setup(tmp, books, hc, lib)
         eng.config["bookorbit"]["want_to_read"] = False
         st = wl.look(eng)
         # each book once; an edition only when it's one of that book's
-        assert st["queue"] == [[20, 200, "Night Garden"], [30, None, "Paper Boats"], [80, None, "Unread One"]], st
+        assert st["queue"] == [[20, 200, "Night Garden"], [30, None, "Paper Boats"], [80, None, "Unread One"],
+                               [95, None, "Old Name"]], st
         why = {t: (w, i) for t, w, i in st["left"]}
         assert set(why) == {"Halfway", "Finished", "Starred", "Not Matched", "Gone Page", "Harbour"}, why
         assert why["Harbour"] == ("matched to “Desert” by Sam Writer on Hardcover", 90)
@@ -205,7 +228,8 @@ def test_a_service_that_has_it_further_is_left_alone():
 
 
 if __name__ == "__main__":
-    for t in (test_same_book, test_which_books_go_on, test_a_few_at_a_time_and_only_once,
+    for t in (test_same_book, test_the_isbn_or_the_edition_can_settle_it, test_which_books_go_on,
+              test_a_few_at_a_time_and_only_once,
               test_a_service_that_has_it_further_is_left_alone):
         t()
     print("wantlist tests passed")

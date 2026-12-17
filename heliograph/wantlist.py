@@ -18,6 +18,10 @@ UNREAD = (None, "unread", "want_to_read")
 VARIOUS = {"various", "various authors", "unknown", "unknown author", "anonymous"}
 QUERY = """query($s: [String!]) { books(where: {slug: {_in: $s}}) { id slug title
   contributions { contribution author { name } } } }"""
+EDITIONS = """query($i: [Int!], $n: [String!]) {
+  editions(where: {_or: [{id: {_in: $i}}, {isbn_13: {_in: $n}}, {isbn_10: {_in: $n}}]}) {
+    id title isbn_13 isbn_10 book_id } }"""
+SPELLING = {"volume": "vol", "versus": "vs"}
 
 
 def _load(engine):
@@ -31,9 +35,10 @@ def _save(engine, st):
 
 def _words(title):
     """A title's words, with the spellings that differ between catalogs made the same (Vol./Volume, Color/Colour)."""
-    t = (title or "").replace("æ", "ae").replace("Æ", "ae").replace("œ", "oe").replace("–", "-").replace("—", "-")
-    t = "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
-    return [re.sub(r"our$", "or", "vol" if w == "volume" else w) for w in matching.match_tokens(t)
+    t = (title or "").replace("æ", "ae").replace("Æ", "ae").replace("œ", "oe")
+    t = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKD", t)
+                if not unicodedata.combining(c))
+    return [re.sub(r"our$", "or", SPELLING.get(w, w)) for w in matching.match_tokens(t)
             if w not in ("the", "a", "an", "and")]
 
 
@@ -45,11 +50,23 @@ def _short_forms(title):
     return out
 
 
+def _same_author(names, hc_names):
+    """How alike the authors are, 0 to 1 (None when one side names nobody). A middle name may be an initial there, or
+    left out: "Ann Beth Author", "Ann B. Author"."""
+    def ends(name):
+        w = matching.match_tokens(name)
+        return (w[0], w[-1]) if len(w) > 1 and len(w[0]) > 1 else None
+    by = matching.author_similarity(names, hc_names)
+    if by is not None and {ends(n) for n in names} & {ends(n) for n in hc_names} - {None}:
+        return 1.0
+    return by
+
+
 def same_book(title, authors, hc_title, hc_authors):
     """Whether BookOrbit's book and the Hardcover book it's matched to look like one book. Either title may leave off
     a subtitle or a series name; a different word or number ("Vol. 3", "Vol. 4") makes it another book."""
     names = [a for a in authors or [] if str(a).strip().lower() not in VARIOUS]
-    a, b, by = _words(title), _words(hc_title), matching.author_similarity(names, hc_authors)
+    a, b, by = _words(title), _words(hc_title), _same_author(names, hc_authors)
     if a == b:
         return bool(a) and (by is None or by >= matching.MIN_AUTHOR_SIMILARITY or len(a) >= 3)
     if by is None or by < matching.MIN_AUTHOR_SIMILARITY:
@@ -69,11 +86,32 @@ def _names(bo):
     return [a if isinstance(a, str) else (a or {}).get("name") or "" for a in bo.get("authors") or []]
 
 
-def sort_out(books, here, done, ids, rows, sure=()):
+def _isbns(*values):
+    return {i for v in values for i in matching.isbn_forms(v)}
+
+
+def fits(bo, row, eds):
+    """Whether Hardcover's book is BookOrbit's: the same ISBN, or the title and author (of the book, or of the edition
+    BookOrbit picked: some books have another title there)."""
+    title, names, authors = bo.get("title") or "", _names(bo), authors_of(row)
+    theirs, isbns = [e for e in eds if e["book_id"] == row["id"]], _isbns(bo.get("isbn13"), bo.get("isbn10"))
+    return (any(isbns & _isbns(e.get("isbn_13"), e.get("isbn_10")) for e in theirs)
+            or any(same_book(title, names, t, authors) for t in
+                   [row.get("title")] + [e.get("title") for e in theirs if str(e["id"]) == _edition(bo)]))
+
+
+def _edition(bo):
+    return str(bo.get("hardcoverEditionId") or "")
+
+
+def sort_out(books, here, done, ids, rows, eds=(), sure=()):
     """(to add: [[Hardcover book id, edition id, title]], left out: [[title, why, book id you can say is right]]) for
     BookOrbit's `books`. here: ids in your Hardcover library; done: ids that had their turn; ids: {slug: id};
-    rows: {slug: Hardcover book}; sure: [title, id] pairs you said are the same book."""
-    queue, left, seen = [], [], set()
+    rows: {slug: Hardcover book}; eds: Hardcover's editions with your books' ids and ISBNs; sure: [title, id] pairs
+    you said are the same book."""
+    queue, left, seen, mine = [], [], set(), {}
+    for e in eds:
+        mine.setdefault(e["book_id"], []).append(e)
     for bo in books:
         slug, title = str(bo.get("hardcoverId") or ""), bo.get("title") or "?"
         known = ids.get(slug)
@@ -85,14 +123,14 @@ def sort_out(books, here, done, ids, rows, sure=()):
             left.append([title, "started, finished or rated in BookOrbit", None])
         elif slug not in rows:
             left.append([title, "BookOrbit's match is a page Hardcover no longer has", None])
-        elif ([title, rows[slug]["id"]] not in sure
-              and not same_book(title, _names(bo), rows[slug].get("title"), authors_of(rows[slug]))):
+        elif [title, known] not in sure and not fits(bo, rows[slug], mine.get(known, ())):
             by = ", ".join(authors_of(rows[slug])[:2])
             theirs = f"“{rows[slug].get('title')}”" + (f" by {by}" if by else "")
-            left.append([title, f"matched to {theirs} on Hardcover", rows[slug]["id"]])
-        elif rows[slug]["id"] not in seen:
-            seen.add(rows[slug]["id"])
-            queue.append([rows[slug]["id"], bo.get("hardcoverEditionId"), title])
+            left.append([title, f"matched to {theirs} on Hardcover", known])
+        elif known not in seen:
+            seen.add(known)
+            ed = next((e["id"] for e in mine.get(known, ()) if str(e["id"]) == _edition(bo)), None)
+            queue.append([known, ed, title])                 # an edition of another book would be refused
     return queue, sorted(left, key=lambda x: x[0].lower())
 
 
@@ -110,22 +148,18 @@ def _look(engine):
         raise ValueError("Your Hardcover library hasn't been read yet: wait for the first sync")
     ids = json.loads(engine.state.get("bo_slug_ids") or "{}")
     settled = here | set(st["done"])
-    slugs = sorted({str(b.get("hardcoverId")) for b in books if b.get("hardcoverId")
-                    and ids.get(str(b["hardcoverId"])) not in settled})
-    rows = {}
+    new = [b for b in books if b.get("hardcoverId") and ids.get(str(b["hardcoverId"])) not in settled]
+    slugs, rows, eds = sorted({str(b["hardcoverId"]) for b in new}), {}, {}
     for i in range(0, len(slugs), 100):
         rows.update({r["slug"]: r for r in hc._q(QUERY, {"s": slugs[i:i + 100]}).get("books") or []})
     ids.update({s: r["id"] for s, r in rows.items()})
     engine.state.set("bo_slug_ids", json.dumps(ids))
-    queue, left = sort_out(books, here, set(st["done"]), ids, rows, st["sure"])
-    eds = sorted({int(q[1]) for q in queue if str(q[1] or "").isdigit()})
-    of = {}
-    for i in range(0, len(eds), 100):                    # an edition of another book would be refused
-        of.update({e["id"]: e["book_id"] for e in
-                   hc._q("query($i: [Int!]) { editions(where: {id: {_in: $i}}) { id book_id } }",
-                         {"i": eds[i:i + 100]}).get("editions") or []})
-    for q in queue:
-        q[1] = int(q[1]) if str(q[1] or "").isdigit() and of.get(int(q[1])) == q[0] else None
+    for i in range(0, len(new), 100):
+        part = new[i:i + 100]
+        eds.update({e["id"]: e for e in hc._q(EDITIONS, {
+            "i": sorted({int(_edition(b)) for b in part if _edition(b).isdigit()}),
+            "n": sorted({n for b in part for n in _isbns(b.get("isbn13"), b.get("isbn10"))})}).get("editions") or []})
+    queue, left = sort_out(books, here, set(st["done"]), ids, rows, list(eds.values()), st["sure"])
     # a BookOrbit book that's in your library had its turn: taken off on Hardcover later, it isn't put back
     had = {ids.get(str(b.get("hardcoverId") or "")) for b in books} & here
     st.update(at=time.time(), queue=queue, left=left, done=sorted(set(st["done"]) | had), error=None)
