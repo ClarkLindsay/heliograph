@@ -13,7 +13,8 @@ from .backup import authors_of
 from .hardcover import HardcoverDailyLimit
 
 EVERY = 3600                     # how often BookOrbit is looked at for new books
-PER_SYNC = 5                     # books put on Want to Read at each sync
+PER_SYNC = 2                     # books put on Want to Read at each sync: each one is several requests to every
+                                 # service, and a steady stream of them sets off Goodreads' bot check
 UNREAD = (None, "unread", "want_to_read")
 VARIOUS = {"various", "various authors", "unknown", "unknown author", "anonymous"}
 QUERY = """query($s: [String!]) { books(where: {slug: {_in: $s}}) { id slug title
@@ -25,7 +26,8 @@ SPELLING = {"volume": "vol", "versus": "vs"}
 
 
 def _load(engine):
-    return dict({"at": 0, "queue": [], "left": [], "done": [], "sure": [], "added": 0, "error": None},
+    return dict({"at": 0, "queue": [], "left": [], "done": [], "sure": [], "added": 0, "error": None,
+                 "waiting": None},
                 **json.loads(engine.state.get("bo_want") or "{}"))
 
 
@@ -188,7 +190,13 @@ def _run(engine):
     try:
         if time.time() - st["at"] >= EVERY:
             st = _look(engine)
-        if not st["queue"]:
+        resting = next((p.label for p in engine.providers if p.enabled and p.resting()), None)
+        if resting != st["waiting"]:
+            st["waiting"] = resting
+            _save(engine, st)
+            if resting and st["queue"]:
+                engine.log.info("BookOrbit: no more books on Want to Read until %s lets Heliograph in again", resting)
+        if not st["queue"] or resting:
             return
         hc, n, now = engine.hc(), 0, st["queue"][:PER_SYNC]
         there = _on_shelves(hc, [q[0] for q in now])
@@ -238,4 +246,4 @@ def view(engine):
     st = _load(engine)
     return {"on": bool(engine.config["bookorbit"].get("want_to_read")), "at": st["at"] or None, "added": st["added"],
             "to_go": [q[2] for q in st["queue"]], "left": [{"title": t, "why": w, "id": i} for t, w, i in st["left"]],
-            "per_sync": PER_SYNC, "error": st["error"]}
+            "per_sync": PER_SYNC, "waiting": st["waiting"], "error": st["error"]}

@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import time
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -153,49 +154,82 @@ def test_a_few_at_a_time_and_only_once():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         eng = setup(tmp, books, hc, lib)
         hc.fail = {104}
+        with mock.patch.object(wl, "PER_SYNC", 5):
+            _a_few_at_a_time(eng, hc, books)
+
+
+def test_waits_while_a_service_needs_a_break():
+    books = [bo(i, f"Tale {i} of Harbour", slug=f"t{i}") for i in range(1, 9)]
+    hc = HC({f"t{i}": (100 + i, f"Tale {i} of Harbour", "Ann Author") for i in range(1, 9)})
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng = setup(tmp, books, hc, [Book(1, "In Library", book_id=10, status="read")])
         wl.maybe_run(eng)
-        # five had their turn: one was put on a shelf a moment ago (left alone), one failed
-        assert [a["book_id"] for a in hc.added] == [101, 102, 105] and all(a["status_id"] == 1 for a in hc.added)
-        v = wl.view(eng)
-        assert (v["added"], len(v["to_go"])) == (3, 7) and "nope" in v["left"][0]["why"], v
+        assert len(hc.added) == wl.PER_SYNC == 2 and wl.view(eng)["waiting"] is None
+        gr = eng.providers[0]
+        gr.resting = lambda: True
+        wl.maybe_run(eng)
+        wl.maybe_run(eng)
+        assert len(hc.added) == 2 and wl.view(eng)["waiting"] == "Goodreads" and len(wl.view(eng)["to_go"]) == 6
+        gr.resting = lambda: False
+        wl.maybe_run(eng)
+        assert len(hc.added) == 4 and wl.view(eng)["waiting"] is None
+
+
+def test_goodreads_rests_during_a_pause():
+    from heliograph.providers.goodreads import Goodreads
+    p = Goodreads.__new__(Goodreads)
+    p._cooldown_until, p._blocked = 0.0, None
+    assert not p.resting()
+    p._cooldown_until, p._blocked = time.monotonic() + 60, ("/search", 1)
+    assert p.resting()
+    p._blocked = ("/review/list/7", 1)                       # only My Books is blocked: books still go through
+    assert not p.resting()
+
+
+def _a_few_at_a_time(eng, hc, books):
+    wl.maybe_run(eng)
+    # five had their turn: one was put on a shelf a moment ago (left alone), one failed
+    assert [a["book_id"] for a in hc.added] == [101, 102, 105] and all(a["status_id"] == 1 for a in hc.added)
+    v = wl.view(eng)
+    assert (v["added"], len(v["to_go"])) == (3, 7) and "nope" in v["left"][0]["why"], v
+    asked = hc.asked
+    wl.maybe_run(eng)
+    assert hc.asked == asked + 1 and len(hc.added) == 8           # no new look within the hour
+    hc.limit = True
+    try:
+        wl.maybe_run(eng)
+        raise AssertionError("the daily limit stops the run")
+    except HardcoverDailyLimit:
+        pass
+    assert len(wl.view(eng)["to_go"]) == 2 and wl.view(eng)["error"]
+    hc.limit = False
+    wl.maybe_run(eng)
+    hc.fail = set()
+    due(eng)
+    wl.maybe_run(eng)                                    # the one that failed is tried again
+    assert len(hc.added) == 11 and hc.added[-1]["book_id"] == 104 and wl.view(eng)["error"] is None
+    # taken off on Hardcover, also one that was in your library from the start: not put back
+    hc.shelves.clear()
+    due(eng)
+    eng.state.upsert_book(Book(2, "Other", book_id=999, status="want"), time.time())
+    wl.maybe_run(eng)
+    assert len(hc.added) == 11 and wl.view(eng)["to_go"] == [], wl.view(eng)
+    # a book added to BookOrbit later goes on
+    books.append(bo(50, "Late Arrival Here", slug="late"))
+    hc.books["late"] = (500, "Late Arrival Here", "Ann Author")
+    due(eng)
+    wl.maybe_run(eng)
+    assert hc.added[-1]["book_id"] == 500
+    for k, off in (("want_to_read", False), ("url", "")):
+        was, eng.config["bookorbit"][k] = eng.config["bookorbit"][k], off
         asked = hc.asked
-        wl.maybe_run(eng)
-        assert hc.asked == asked + 1 and len(hc.added) == 8           # no new look within the hour
-        hc.limit = True
-        try:
-            wl.maybe_run(eng)
-            raise AssertionError("the daily limit stops the run")
-        except HardcoverDailyLimit:
-            pass
-        assert len(wl.view(eng)["to_go"]) == 2 and wl.view(eng)["error"]
-        hc.limit = False
-        wl.maybe_run(eng)
-        hc.fail = set()
         due(eng)
-        wl.maybe_run(eng)                                    # the one that failed is tried again
-        assert len(hc.added) == 11 and hc.added[-1]["book_id"] == 104 and wl.view(eng)["error"] is None
-        # taken off on Hardcover, also one that was in your library from the start: not put back
-        hc.shelves.clear()
-        due(eng)
-        eng.state.upsert_book(Book(2, "Other", book_id=999, status="want"), time.time())
-        wl.maybe_run(eng)
-        assert len(hc.added) == 11 and wl.view(eng)["to_go"] == [], wl.view(eng)
-        # a book added to BookOrbit later goes on
-        books.append(bo(50, "Late Arrival Here", slug="late"))
-        hc.books["late"] = (500, "Late Arrival Here", "Ann Author")
-        due(eng)
-        wl.maybe_run(eng)
-        assert hc.added[-1]["book_id"] == 500
-        for k, off in (("want_to_read", False), ("url", "")):
-            was, eng.config["bookorbit"][k] = eng.config["bookorbit"][k], off
-            asked = hc.asked
-            due(eng)
-            wl.maybe_run(eng)
-            assert hc.asked == asked
-            eng.config["bookorbit"][k] = was
-        eng.dry = True
         wl.maybe_run(eng)
         assert hc.asked == asked
+        eng.config["bookorbit"][k] = was
+    eng.dry = True
+    wl.maybe_run(eng)
+    assert hc.asked == asked
 
 
 def test_a_service_that_has_it_further_is_left_alone():
@@ -230,6 +264,7 @@ def test_a_service_that_has_it_further_is_left_alone():
 if __name__ == "__main__":
     for t in (test_same_book, test_the_isbn_or_the_edition_can_settle_it, test_which_books_go_on,
               test_a_few_at_a_time_and_only_once,
+              test_waits_while_a_service_needs_a_break, test_goodreads_rests_during_a_pause,
               test_a_service_that_has_it_further_is_left_alone):
         t()
     print("wantlist tests passed")

@@ -227,6 +227,10 @@ class Provider:
         """Is this record one of your entries there? True / False, or None where the service can't say."""
         return None
 
+    def resting(self):
+        """True while the service is being left alone for a while (Goodreads, after its bot check)."""
+        return False
+
     def twin_on_shelves(self, remote_id, book, matcher=None):
         """The linked record isn't on your shelves, but another entry of yours is the same book (e.g. another edition
         you added yourself): that entry, as a suggestion to link instead of adding a second copy. Else None."""

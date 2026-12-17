@@ -524,6 +524,10 @@ class Goodreads(Provider):
         self.end_pause()
         return True
 
+    def resting(self):
+        only_my_books = self._blocked and self._blocked[0].startswith(MY_BOOKS)       # the rest goes on then
+        return self._cooldown_until > time.monotonic() and not only_my_books
+
     def end_pause(self):
         """Try Goodreads again now."""
         self._cooldown_until = 0.0

@@ -1587,7 +1587,7 @@ function wantBox(){const box=h('div',{class:'small mut'}),out=h('div');let open=
     :r.on?(n?`${r.added} put on so far, ${n} to go: ${r.per_sync} at each sync. Untick it and save to stop.`:`${r.added} put on so far. Nothing waiting.`)
     :`${n} would go on, ${r.per_sync} at each sync.`),
     h('button',{class:'btn small',onclick:e=>post('/api/bookorbit/want',{},e.target)},r.at?'Look again':'See which books')),
-   r.error?h('div',{class:'msg warn small'},r.error):null,
+   r.error?h('div',{class:'msg warn small'},r.error):r.on&&n&&r.waiting?h('div',{class:'msg warn small'},`On hold until ${r.waiting} lets Heliograph in again. It goes on by itself.`):null,
    list('go','To go',r.to_go.map(t=>h('div',{style:'padding:4px 0'},t))),
    list('left','Left out',[h('p',{class:'small mut',style:'margin:4px 0 8px'},'A wrong match can be fixed under Tools → BookOrbit.'),...r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
      x.id?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.id},e.target)},'Same book'):null))].slice(r.left.length?0:1)),out)};
