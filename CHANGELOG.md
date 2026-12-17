@@ -2,7 +2,7 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
-## Unreleased
+## 0.13.0 (2026-12-16)
 
 ### Added
 - **Search settings.** Type in the box at the top of **Settings** to find a setting wherever it is. Only the ones that
