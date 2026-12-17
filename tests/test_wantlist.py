@@ -169,7 +169,8 @@ def test_left_out_books_are_issues_in_the_bookorbit_tool():
 
         def items():
             return {p["title"]: p for p in eng.bo_job["items"]}
-        assert {t: p["fix"] for t, p in items().items()} == dict.fromkeys(("Harbour", "Not Matched", "Starred"), "want")
+        assert {t: p["fix"] for t, p in items().items()} == dict.fromkeys(("Harbour", "Not Matched"), "want")
+        assert wl.view(eng)["past"] == ["Starred"]                       # already rated: nothing to fix
         assert items()["Harbour"]["same"] == 90 and "Desert" in items()["Harbour"]["problem"]
         # the last scan called it right: now it's an issue; one the scan has a fix for keeps that fix
         eng.bo_job["items"] = [dict(items()["Harbour"], fix="right", result="✓ already right", problem=None),
@@ -178,8 +179,8 @@ def test_left_out_books_are_issues_in_the_bookorbit_tool():
         assert items()["Harbour"]["fix"] == "want" and items()["Harbour"]["result"] == ""
         assert items()["Not Matched"]["problem"] == "scan says"
         # set aside: gone from the left-out list too, and not put back
-        eng.bookorbit_set_aside("3")
-        assert "Starred" not in {x[0] for x in wl.look(eng)["left"]} and items()["Starred"]["fix"] == "aside"
+        eng.bookorbit_set_aside("2")
+        assert "Not Matched" not in {x[0] for x in wl.look(eng)["left"]} and items()["Not Matched"]["fix"] == "aside"
         # you match it yourself: that's settled, whatever the title says, and it goes on
         client = mock.Mock()
         eng._bo_link(items()["Harbour"], {"id": 91, "slug": "right", "title": "The Harbour Book"}, {"id": 910},

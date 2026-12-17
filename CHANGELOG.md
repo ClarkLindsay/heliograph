@@ -27,6 +27,9 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   leaves it as it is there.
 - **Goodreads' bot check on its search page no longer stops the rest.** Most books are found without that page. While
   it's blocked, only a book that needs it waits, and it's tried again at the next syncs.
+- **Tools → BookOrbit questions fewer right matches.** A Hardcover book with another title counts as right when one of
+  its editions has your ISBN, or the linked edition has your title, and a match you picked yourself stays. A suggestion
+  from a search no longer says it's in your Hardcover library.
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed

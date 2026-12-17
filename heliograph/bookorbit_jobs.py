@@ -380,7 +380,7 @@ class BookOrbitJobs:
                 else:
                     job["message"] = f"Checking '{b.get('title')}' on Hardcover…"
                     try:
-                        p = bookorbit.plan_book(b, look, self.matcher, library)
+                        p = bookorbit.plan_book(b, look, self.matcher, library, wantlist.chosen(self))
                     except HardcoverDailyLimit:
                         raise
                     except Exception as e:
@@ -1001,7 +1001,7 @@ class BookOrbitJobs:
                 look = look or bookorbit.HardcoverLookup(self.hc())
                 if lib is None:
                     lib = self._bo_library()
-                p = bookorbit.plan_book(b, look, self.matcher, lib)
+                p = bookorbit.plan_book(b, look, self.matcher, lib, wantlist.chosen(self))
                 edit = {k: v for k, v in p["changes"].items() if k in ("hardcoverEditionId", "language")}
                 if "hardcoverEditionId" in edit and "hardcoverId" not in p["changes"]:
                     client.update(b["id"], edit)

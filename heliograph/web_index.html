@@ -791,12 +791,13 @@ function coversCard(tok){const c={msg:h('span',{class:'small'}),bar:h('i'),out:h
  c.apply.disabled=true;
  loop(async()=>{try{return await poll()||(tok===tabToken?8000:0)}catch(e){note(c.out,e.message,'bad');return 8000}},tok);
  return card}
+let boFilter='';                                              // the group to open the BookOrbit tool on
 function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
  const FIX={want:'Left off Want to Read',relink:'Wrong Hardcover book',link:'Not linked yet',edition:'Edition',language:'Language',ok:'Needs a look',error:'Error',aside:'Set aside',done:'Done'};
  // items keep their identity across polls (merged by key) and each row is rebuilt only when its own data changes,
  // so ticking a box or using a suggestion touches one row, not the whole list
  const d={msg:h('div',{class:'small'}),bar:h('i',{style:'width:0%'}),list:h('div',{style:'margin-top:6px'}),out:h('div'),sel:new Set(),seen:0,picked:0,
-          items:[],byKey:new Map(),rows:new Map(),filter:'',fsig:'',lsig:'',base:''};
+          items:[],byKey:new Map(),rows:new Map(),filter:boFilter,fsig:'',lsig:'',base:''};
  const isDone=i=>/^✓/.test(i.result||'');
  const canApply=i=>!isDone(i)&&(Object.keys(i.changes||{}).length>0||!!i.suggestion);
  const full=h('input',{type:'checkbox'});
@@ -874,7 +875,9 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
     findBtn?h('div',{class:'row',style:'margin-top:4px'},findBtn):null,panel));
   return {el,cb}}
  const rowSig=i=>sigOf([i.fix,i.result,i.changes,i.suggestion&&i.suggestion.id,i.same,i.problem,i.book&&i.book.id,i.edition&&i.edition.id,d.running,!!d.base]);
+ boFilter='';
  function render(){
+  if(d.items.length&&!d.items.some(i=>group(i)===d.filter))d.filter='';        // its last one is done: show the rest
   const fs=sigOf([d.items.map(group),d.filter]);
   if(fs!==d.fsig){d.fsig=fs;fill(d.filters,['want','relink','link','edition','language','ok','error','aside','done'].map(ch))}
   const v=vis(),shown=v.slice(0,400);
@@ -1590,9 +1593,12 @@ function wantBox(){const box=h('div',{class:'small mut'}),out=h('div');let open=
     :`${n} would go on, ${r.per_sync} at each sync.`),
     h('button',{class:'btn small',onclick:e=>post('/api/bookorbit/want',{},e.target)},r.at?'Look again':'See which books')),
    r.error?h('div',{class:'msg warn small'},r.error):r.on&&n&&r.waiting?h('div',{class:'msg warn small'},`On hold until ${r.waiting} lets Heliograph in again. It goes on by itself.`):null,
+   r.on&&r.left.length?h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'grow'},`${r.left.length} book${r.left.length===1?' is':'s are'} left out until you check ${r.left.length===1?'its':'their'} match.`),
+    h('button',{class:'btn small pri',onclick:()=>{boFilter='want';setTab('bookorbit');scrollTo(0,0)}},'Fix in Tools')):null,
    list('go','To go',r.to_go.map(t=>h('div',{style:'padding:4px 0'},t))),
-   list('left','Left out',[h('p',{class:'small mut',style:'margin:4px 0 8px'},'These are listed under Tools → BookOrbit too, where you can fix the match.'),...r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
-     x.id?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.id},e.target)},'Same book'):null))].slice(r.left.length?0:1)),out)};
+   list('left','Left out',r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
+     x.id?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.id},e.target)},'Same book'):null))),
+   list('past','Already started, finished or rated',r.past.map(t=>h('div',{style:'padding:4px 0'},t))),out)};
  api('/api/bookorbit/want').then(draw).catch(e=>setText(box,e.message));return box}
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
    reading status is shown but can't be ticked: its books already go to each service's own shelf for that status. */

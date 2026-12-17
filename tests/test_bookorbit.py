@@ -1146,7 +1146,32 @@ def test_bookorbit_client_reads_shelves_and_smart_shelves():
     assert calls[-1][:2] == ("POST", "/api/v1/collections/4/books/query")
 
 
-ALL = [test_cawpile_scores_go_with_the_review, test_a_review_keeps_its_paragraphs,
+def test_a_right_match_with_another_title_is_kept():
+    look = Look()
+    look.books["the-first-part"] = {"id": 3, "slug": "the-first-part", "title": "The First Part of King Oswin",
+                                    "authors": ["Ann Author"]}
+    look.eds[3] = [dict(ed(31, 4), title="King Oswin", isbn13="9780306406157"), dict(ed(32, 1), title="Other")]
+    k = {"hardcoverId": "the-first-part", "hardcoverEditionId": "31"}
+    p = bo.plan_book(book(1, "King Oswin", ["Ann Author"], ["epub"], **k), look)           # the edition has your title
+    assert p["fix"] == "ok" and not p["changes"] and not p["problem"], p
+    look.eds[3].append(dict(ed(33, 4, users=900), title="Oswin, Annotated"))               # more popular: not taken
+    p = bo.plan_book(book(1, "King Oswin", ["Ann Author"], ["epub"], **k), look)
+    assert p["fix"] == "ok" and not p["changes"], p
+    p = bo.plan_book(book(1, "Oswin: A Play", ["Ann Author"], ["epub"], isbn13="9780306406157", **k), look)
+    assert p["fix"] == "ok" and not p["changes"] and not p["problem"], p
+    p = bo.plan_book(book(1, "Oswin: A Play", ["Ann Author"], ["epub"], **k), look)        # nothing says it's this one
+    assert p["problem"] == "not found on Hardcover"
+    p = bo.plan_book(book(1, "Oswin: A Play", ["Ann Author"], ["epub"], **k), look, chosen=[["Oswin: A Play", 3]])
+    assert p["fix"] == "ok" and not p["problem"], p                                        # you picked it yourself
+    # a suggestion that came from the search isn't called a book in your library
+    look.search = lambda title, authors: [{"id": 1, "slug": "dune", "title": "Dune: The Graphic Novel, Book One",
+                                           "authors": ["Frank Herbert"], "users": 1, "pages": None, "isbns": []}]
+    p = bo.plan_book(book(1, "Dune", ["Frank Herbert"], ["epub"]), look)
+    assert "library" not in " ".join(p["why"] + [p["problem"] or ""]), p
+
+
+ALL = [test_a_right_match_with_another_title_is_kept,
+       test_cawpile_scores_go_with_the_review, test_a_review_keeps_its_paragraphs,
        test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
        test_bookorbit_client_reads_shelves_and_smart_shelves,
        test_add_owned_waits_for_hardcover_to_show_it,

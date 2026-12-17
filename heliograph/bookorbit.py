@@ -13,7 +13,7 @@ Nothing is written to BookOrbit until you apply a change (except the ebook swap 
 import re
 import requests
 
-from . import smartmatch
+from . import matching, smartmatch
 
 EBOOK = {"epub", "kepub", "mobi", "azw3", "azw", "pdf", "fb2", "djvu", "cbz", "cbr", "cb7"}
 AUDIO = {"m4b", "mp3", "m4a", "opus", "ogg", "flac", "aac", "wav"}
@@ -405,9 +405,9 @@ def library_edition(library, book):
     return library.get(str(book.get("slug") or "")) or library.get(str(book.get("id") or ""))
 
 
-def plan_book(bo, look, matcher=None, library=None):
+def plan_book(bo, look, matcher=None, library=None, chosen=()):
     """-> {"id", "title", "authors", "kind", "changes": {field: value}, "why": [..], "kind_of_fix": str, "problem":
-    str|None}"""
+    str|None}. chosen: [title, Hardcover book id] pairs you picked yourself, which aren't questioned."""
     matcher = matcher or smartmatch.Matcher()
     title = bo.get("title") or ""
     authors = list(bo.get("authors") or [])
@@ -427,6 +427,20 @@ def plan_book(bo, look, matcher=None, library=None):
         r = matcher.evaluate(title, authors, [hb])[0]
         return r if r["ok"] else None
 
+    def backed(hb):
+        """The titles differ, but Hardcover's own editions say it's this book: one has your ISBN, or the one it's
+        linked to has your title (Hardcover names some books after another edition)."""
+        mine = {f for i in isbns for f in matching.isbn_forms(i)}
+        return titled(hb) or any(mine & {f for i in (e["isbn13"], e["isbn10"]) for f in matching.isbn_forms(i)}
+                                 for e in look.editions(hb["id"]))
+
+    def titled(hb):
+        """The edition it's linked to, when that one has your title. None for an audiobook of an ebook."""
+        eid = str(bo.get("hardcoverEditionId") or "")
+        return next((e for e in look.editions(hb["id"])
+                     if str(e["id"]) == eid and (e["format"] == "audio") == (want == "audio")
+                     and fits(dict(hb, title=e["title"] or ""))), None)
+
     # 1. the Hardcover book: the one in your Hardcover library if it's there (Hardcover can have several records of a
     #    book, and BookOrbit's own sync would add a second entry for another one), else the current link if it's
     #    right, else ISBN, else a search
@@ -435,9 +449,11 @@ def plan_book(bo, look, matcher=None, library=None):
     owned = found["cand"] if found and strong else None
     near = found if found and not strong else None
     book, how = None, None
-    if current and near and str(near["cand"]["id"]) == str(current["id"]):
+    if current and [title, current["id"]] in chosen:
+        book, how, near = current, "kept", None
+    elif current and near and str(near["cand"]["id"]) == str(current["id"]):
         book, how, near = current, "kept", None        # already on your library's record of it: leave it there
-    elif current and fits(current) and not (owned and str(owned["id"]) != str(current["id"])):
+    elif current and not (owned and str(owned["id"]) != str(current["id"])) and (fits(current) or backed(current)):
         book, how = current, "kept"
     elif owned:
         book, how = owned, "library"
@@ -463,12 +479,12 @@ def plan_book(bo, look, matcher=None, library=None):
             if best:
                 book, how = best["cand"], "search"
             else:
-                near = next((r for r in ranked if not r["blocked"] and r["confidence"] >= smartmatch.SUGGEST
-                             and english(r["cand"])), None)
-                if near:
-                    out["suggestion"] = {"id": near["cand"]["id"], "slug": near["cand"].get("slug"),
-                                         "title": near["cand"]["title"], "authors": near["cand"]["authors"],
-                                         "confidence": round(near["confidence"], 2), "reasons": near["reasons"]}
+                close = next((r for r in ranked if not r["blocked"] and r["confidence"] >= smartmatch.SUGGEST
+                              and english(r["cand"])), None)
+                if close:
+                    out["suggestion"] = {"id": close["cand"]["id"], "slug": close["cand"].get("slug"),
+                                         "title": close["cand"]["title"], "authors": close["cand"]["authors"],
+                                         "confidence": round(close["confidence"], 2), "reasons": close["reasons"]}
     if how == "library":
         pass
     elif current and how != "kept":
@@ -500,6 +516,8 @@ def plan_book(bo, look, matcher=None, library=None):
         out["book"] = book
     elif book:
         ed = pick_edition(look.editions(book["id"]), want, isbns)
+        if how == "kept" and not fits(book):
+            ed = titled(book) or ed                      # the edition that says it's this book: another may not
         if not ed:
             out["problem"] = "Hardcover has no English edition of it"
         else:
