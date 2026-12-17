@@ -32,6 +32,10 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   from a search no longer says it's in your Hardcover library.
 - **"Already on your shelves" asks less often.** The next book in a series with nearly the same title is no longer
   taken for the one you have, and picking an edition yourself settles the question.
+- **More books find their match by themselves.** When Hardcover's title finds nothing, your edition's own title is tried
+  ("Henry V" for "The Life of King Henry the Fifth"), and an anthology is looked for under its editor. A series or
+  imprint in brackets, a split word and letters like æ no longer get in the way. "King Richard III" is no longer
+  suggested for "King Richard II".
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed

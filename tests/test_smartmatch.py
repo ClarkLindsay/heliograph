@@ -298,7 +298,58 @@ def test_shelf_linking_borrows_isbns_and_untangles_books_sharing_an_entry():
         assert eng.state.link(1, "goodreads")["remote_id"] == "G1"
 
 
-ALL = [test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons,
+def test_the_same_title_written_another_way():
+    who = ["Ann Author"]
+    for ours, theirs in (("Edmund IV, Part II", "Edmund IV Part 2 (Harbour Library)"), ("Cæsura", "Caesura"),
+                         ("Nightslayers", "Night Slayers"), ("The Lost Fleet", "The Lost Fleet (Nightboy)")):
+        assert ok(ours, who, theirs, who), (ours, theirs)
+    for ours, theirs in (("King Edmund II", "King Edmund III"), ("Edmund V", "Edmund VI Part 2"),
+                         ("Edmund V", "Edmund IX")):
+        assert blocked(ours, who, theirs, who), (ours, theirs)
+    for theirs in ("Harbour (No Fear Classics)", "Harbour (Graphic Novel)", "Harbour (Part 1)"):
+        assert not ok("Harbour", who, theirs, who), theirs
+
+
+def test_your_editions_title_and_the_editor_find_it_too():
+    from heliograph.hardcover import Book, HardcoverClient
+    from heliograph.providers.base import Match, Provider
+
+    class Shop(Provider):
+        def __init__(self, shelf):
+            self.shelf, self.asked = shelf, []
+
+        def search_book(self, title, authors):
+            self.asked.append(title)
+            return [dict(id=t, title=t, authors=[a], pages=None) for t, a in self.shelf]
+
+        def search(self, query):
+            return []
+
+        def finalize(self, cand):
+            return Match(cand["id"], None)
+    formal = Book(1, "The Life of King Edmund the Fifth", authors=["Ann Author"], edition_title="Edmund V")
+    shop = Shop([("Edmund VI", "Ann Author"), ("Edmund V", "Ann Author")])
+    m = shop.find(formal, matcher=sm.Matcher())
+    assert m.id == "Edmund V" and "your edition" in m.note
+    assert Shop([("Edmund VI", "Ann Author")]).find(formal, matcher=sm.Matcher()) is None
+    stories = Book(2, "Odd Stories", authors=["A Writer", "B Writer"], editors=["Ed Itor"])
+    assert Shop([("Odd Stories", "Ed Itor")]).find(stories, matcher=sm.Matcher()).id == "Odd Stories"
+    assert Shop([("Odd Stories Again", "Ed Itor")]).find(stories, matcher=sm.Matcher()) is None
+    assert Shop([("Odd Stories", "Someone Else")]).find(stories, matcher=sm.Matcher()) is None
+    king = Book(3, "King Edmund II", authors=["Ann Author"])
+    assert Shop([("King Edmund III", "Ann Author"), ("Edmund II", "Ann Author")]).find(king).id == "Edmund II"
+    # where they come from: your edition on Hardcover
+    hc = HardcoverClient("t")
+    hc._q = lambda q, v=None: {"editions": [{
+        "id": 9, "title": "Edmund V", "contributions": [{"contribution": "Editor", "author": {"name": "Ed Itor"}}],
+        "book": {"contributions": [{"contribution": None, "author": {"name": "Ann Author"}}]}}]}
+    b = Book(4, "The Life of King Edmund the Fifth", edition_id=9)
+    hc.hydrate(b)
+    assert (b.edition_title, b.editors) == ("Edmund V", ["Ed Itor"])
+
+
+ALL = [test_the_same_title_written_another_way, test_your_editions_title_and_the_editor_find_it_too,
+       test_real_cases_from_a_library_cleanup, test_ranking_suggestions_and_reasons,
        test_learning_from_your_choices_is_bounded,
        test_helpers, test_engine_searches_again_suggests_and_learns,
        test_unlinked_books_are_linked_to_the_entries_on_your_shelves,

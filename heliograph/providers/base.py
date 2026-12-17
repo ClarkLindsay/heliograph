@@ -292,6 +292,18 @@ class Provider:
                 if (not r["blocked"] and r["confidence"] >= smartmatch.SUGGEST
                         and (not near or r["confidence"] > near["confidence"])):
                     near = r
+        for title, authors in smartmatch.other_names(book)[:max(1, self.SEARCHES)]:    # only the same title will do
+            evals = matcher.evaluate(title, authors, self.search_book(title, authors), hints, pages)
+            for r in [r for r in evals if r["ok"] and smartmatch.same_title(title, r["cand"].get("title"))][:5]:
+                m = self.finalize(dict(r["cand"], want_isbns=hints, want_audio=audio))
+                if m:
+                    note = "; ".join(r["reasons"][:3] + ["by your edition's title or its editor"])
+                    m.note = f"{m.note}; {note}" if m.note else note
+                    return m
+            for r in evals:
+                if (not r["blocked"] and r["confidence"] >= smartmatch.SUGGEST
+                        and (not near or r["confidence"] > near["confidence"])):
+                    near = r
         if near:
             c = near["cand"]
             self.last_suggestion = {"candidate": c, "id": str(c.get("id")), "title": c.get("title") or "",

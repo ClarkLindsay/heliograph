@@ -111,6 +111,43 @@ SYNONYMS = {"vs": "versus", "v": "versus", "mr": "mister", "mrs": "missus", "dr"
             "colour": "color", "honour": "honor", "favourite": "favorite"}
 
 
+_BRACKETS = re.compile(r"\s*\(([^()\d]+)\)\s*$")                   # "(Wheel of Time)", but nothing with a number in it
+_OTHER_TEXT = re.compile(r"\b(no fear|made easy|retold|adapt\w*|abridged|young readers?|junior|comics?|manga|graphic|"
+                         r"prequel|novella|short stor(y|ies)|prologue|sampler|preview|excerpt|parody|unofficial|"
+                         r"part|parts|volumes?|translated|in \w+ english)\b", re.I)
+
+
+def same_title(title, ctitle):
+    """The same title to the word. Theirs may add a series or an imprint in brackets ("Distinctions (Wheel of Time)",
+    "Henry VI Part 2 (Folger Shakespeare Library)"), and a word may be split ("Mindslayers", "Mind Slayers")."""
+    m = _BRACKETS.search(clean_title(ctitle))
+    if m and not _OTHER_TEXT.search(m.group(1)) and not any(rx.search(m.group(0)) for _, rx, _ in _KIND_RX):
+        ctitle = clean_title(ctitle)[:m.start()]
+    a, b = _tokens(title), _tokens(ctitle)
+    return bool(a) and "".join(a) == "".join(b)
+
+
+def regnal(title):
+    """The numeral after a name: "King Richard II" -> {2}, "Henry VI, Part 2" -> {6}."""
+    t = re.sub(r"\b" + VOL_WORDS + r"\.?\s*[ivx]+\b", " ", clean_title(title).lower())
+    return {ROMAN[m] for m in re.findall(r"(?<=[a-z] )(?:[ivx]{2,}|[vx](?=\W*$|\s*[,:(]))(?![a-z'’])", t) if m in ROMAN}
+
+
+def other_names(book):
+    """Other ways the same book is listed: [(title, authors)]. Hardcover's title can be a formal one ("The Life of
+    King Henry the Fifth") while your edition has the usual one ("Henry V"), and a service may list an anthology under
+    its editor."""
+    titles = [book.title, getattr(book, "edition_title", None) or ""]
+    titles += [t[5:] for t in titles if re.match(r"King \w+ [IVX]+\b", t)]
+    out, editors = [], list(getattr(book, "editors", None) or [])
+    for t in dict.fromkeys(t for t in titles if t.strip()):
+        if _tokens(t) != _tokens(book.title):
+            out.append((t, book.authors))
+    if editors:
+        out.append((getattr(book, "edition_title", None) or book.title, editors))
+    return out
+
+
 def _contained(a, b):
     """The shorter title appears whole inside the longer one ("The Knights of Crystallia" in "Alcatraz Versus the
     Knights of Crystallia"; "A Journey Through…" in "Harry Potter: A Journey Through…"). Needs 3+ words and half
@@ -147,7 +184,7 @@ def assess(title, authors, cand, isbns=(), pages=None, rank=0):
            "features": {...}, "reasons": [str]}"""
     ctitle, cauthors = cand.get("title") or "", _useful_authors(cand.get("authors"))
     ours, theirs = _tokens(title), _tokens(ctitle)
-    t = _sim(ours, theirs)
+    t = 1.0 if same_title(title, ctitle) else _sim(ours, theirs)
     mo, mt = _tokens(main_title(title)), _tokens(main_title(ctitle))
     main = max(_sim(mo, theirs), _sim(ours, mt), _sim(mo, mt))
     a = author_similarity(_useful_authors(authors), cauthors)
@@ -157,6 +194,8 @@ def assess(title, authors, cand, isbns=(), pages=None, rank=0):
     extra_volume = 0.0
     if nv and cv and not (nv & cv):
         blocked = f"volume {', '.join(map(str, sorted(cv)))}, not {', '.join(map(str, sorted(nv)))}"
+    elif regnal(title) and regnal(ctitle) and not regnal(title) & regnal(ctitle):
+        blocked = "another number after the name"
     elif cv and not nv:
         extra_volume = 1.0
         reasons.append(f"it's volume {min(cv)}; yours has no volume number")

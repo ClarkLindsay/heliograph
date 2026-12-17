@@ -25,6 +25,10 @@ UB_FIELDS = """
 """
 
 
+EDITION = """id pages isbn_10 isbn_13 title contributions { contribution author { name } }
+  book { contributions { contribution author { name } } }"""
+
+
 class HardcoverError(Exception):
     pass
 
@@ -64,6 +68,8 @@ class Book:
     review_spoilers: bool = False
     cover: Optional[str] = None         # cover image URL; "" = Hardcover has none, None = not looked up yet
     hydrated: bool = False
+    edition_title: Optional[str] = None # your edition's own title; and the book's editors (neither is stored)
+    editors: list = field(default_factory=list)
 
     @property
     def timed(self):
@@ -521,7 +527,7 @@ class HardcoverClient:
                                  if not b.hydrated and b.edition_id and ("e", b.edition_id) not in self._ed_cache))
         for i in range(0, len(ids), 100):
             chunk = ids[i:i + 100]
-            rows = self._q("query($ids: [Int!]) { editions(where: {id: {_in: $ids}}) { id pages isbn_10 isbn_13 } }",
+            rows = self._q("query($ids: [Int!]) { editions(where: {id: {_in: $ids}}) { %s } }" % EDITION,
                            {"ids": chunk}).get("editions") or []
             got = {r["id"]: r for r in rows}
             for e in chunk:
@@ -536,16 +542,20 @@ class HardcoverClient:
         key = ("e", b.edition_id) if b.edition_id else ("b", b.book_id)
         if key not in self._ed_cache and key[1]:
             if b.edition_id:
-                q = "query($id: Int!) { editions(where: {id: {_eq: $id}}) { id pages isbn_10 isbn_13 } }"
+                q = "query($id: Int!) { editions(where: {id: {_eq: $id}}) { %s } }" % EDITION
             else:
                 q = """query($id: Int!) { editions(where: {book_id: {_eq: $id}, _or: [{reading_format_id: {_is_null:
                     true}},
                        {reading_format_id: {_neq: 2}}]}, order_by: {users_count: desc_nulls_last}, limit: 1)
-                       { id pages isbn_10 isbn_13 } }"""
+                       { %s } }""" % EDITION
             rows = self._q(q, {"id": key[1]}).get("editions") or []
             self._ed_cache[key] = rows[0] if rows else {}
         ed = self._ed_cache.get(key) or {}
         b.isbn13, b.isbn10 = ed.get("isbn_13") or b.isbn13, ed.get("isbn_10") or b.isbn10
         if ed.get("pages"):
             b.total_pages = ed["pages"]
+        b.edition_title = ed.get("title") or None
+        people = (ed.get("contributions") or []) + ((ed.get("book") or {}).get("contributions") or [])
+        b.editors = list(dict.fromkeys(c["author"]["name"] for c in people if c.get("author")
+                                       and "editor" in (c.get("contribution") or "").lower()))
         b.hydrated = True

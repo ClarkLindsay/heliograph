@@ -11,7 +11,8 @@ def match_tokens(value, is_title=False):
     if not isinstance(value, str):
         return []
     v = (value.lower().replace("’", "'").replace("‘", "'").replace("‑", "-").replace("–", "-")
-         .replace("—", "-").replace("&", " and ").replace("'", ""))
+         .replace("—", "-").replace("&", " and ").replace("'", "")
+         .replace("æ", "ae").replace("œ", "oe"))
     tokens = _PUNCT.sub(" ", v).split()
     if is_title and len(tokens) > 1 and tokens[0] in ("a", "an", "the"):
         tokens = tokens[1:]
