@@ -30,6 +30,8 @@ def review_norm(text):
     return " ".join(t.split())
 
 
+NO_MATCH = "no confident match found"
+RELINK_EACH = 5                  # unmatched books looked for again at one sync, longest ago first
 RELINK_AFTER = 6 * 3600          # retry an unmatched book every 6h
 LIST_RETRY_AFTER = 6 * 3600   # a book a list sync couldn't mark (owned, favorite) is tried again after this
 IMPORT_RETRY_DELAYS = (10, 30)   # a failed book/service is retried after these many seconds...
@@ -284,6 +286,10 @@ class Engine(BookOrbitJobs):
                     seen.setdefault(b.ub_id, b)
             for b in self._date_edits(hc, active, seen):
                 seen[b.ub_id] = b
+            for ub in self._unmatched(active, seen):  # nothing changed on Hardcover, but the service may have it now
+                b = hc.fetch_one(ub)
+                if b:
+                    seen[b.ub_id] = b
             for ub in self._waiting_reads():          # marked Read a moment ago: their wait may be over now
                 if int(ub) not in seen:
                     b = hc.fetch_one(int(ub))
@@ -336,6 +342,20 @@ class Engine(BookOrbitJobs):
             if self.heartbeat:
                 self.heartbeat.write_text(str(time.time()))
         return n
+
+    def _unmatched(self, active, seen):
+        """Books a service had no match for, whose six hours are over: the next few to look for again."""
+        due = {}
+        for p in active:
+            if p.resting():
+                continue
+            for ub, link in self.state.links_for_service(p.key):
+                b = self.state.get_book(ub)
+                if (link["error"] == NO_MATCH and not link["remote_id"] and not link["skip"] and not link["status"]
+                        and time.time() - link["link_failed_at"] >= RELINK_AFTER
+                        and ub not in seen and b and self._allowed(p, b.status)):
+                    due[ub] = min(due.get(ub, link["link_failed_at"]), link["link_failed_at"])
+        return sorted(due, key=due.get)[:RELINK_EACH]
 
     def _allowed(self, p, status):
         c = self.common
@@ -733,7 +753,7 @@ class Engine(BookOrbitJobs):
         else:
             near = getattr(p, "last_suggestion", None)
             if flag or not dry:
-                self.state.save_link(b.ub_id, p.key, link_failed_at=now, error="no confident match found",
+                self.state.save_link(b.ub_id, p.key, link_failed_at=now, error=NO_MATCH,
                                      suggest=json.dumps(near) if near else None)
             if outcome is not None:
                 outcome["nomatch"] = True

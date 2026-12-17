@@ -635,6 +635,32 @@ def test_a_second_copy_is_not_added_when_you_already_have_the_book():
         assert ("status", "R-other", "reading") in p.calls, p.calls
 
 
+def test_unmatched_books_are_looked_for_again():
+    from heliograph import engine as en
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="push")
+        find, p.find = p.find, lambda *a, **k: None
+        for i in range(1, 8):
+            hc.lib[i] = Book(i, f"Book {i}", status="want")
+        eng.run_once()
+        assert eng.state.link(1, "goodreads")["error"] == en.NO_MATCH
+        hc.fetch_updated_since = lambda ts: []                  # nothing changes on Hardcover from here on
+        p.find = find
+        eng.run_once()
+        assert p.calls == []                                    # not before its six hours are over
+        for i in range(1, 8):
+            eng.state.save_link(i, "goodreads", link_failed_at=time.time() - en.RELINK_AFTER - i)
+        eng.state.save_link(7, "goodreads", skip=1)
+        p.resting = lambda: True
+        eng.run_once()
+        assert p.calls == []                                    # nor while the service is left alone
+        p.resting = lambda: False
+        eng.run_once()
+        assert sorted(c[1] for c in p.calls) == ["R2", "R3", "R4", "R5", "R6"], p.calls        # a few at a sync
+        eng.run_once()
+        assert len(p.calls) == 6 and p.calls[-1][1] == "R1"     # and the skipped one never
+
+
 def test_the_next_in_a_series_is_not_a_second_copy():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp, initial="push")
@@ -863,7 +889,7 @@ if __name__ == "__main__":
               test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
               test_dates_changed_later_and_a_rating_taken_off,
               test_date_edits_are_found_without_the_book_counting_as_updated,
-              test_the_next_in_a_series_is_not_a_second_copy,
+              test_the_next_in_a_series_is_not_a_second_copy, test_unmatched_books_are_looked_for_again,
               test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews,
               test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow,
               test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed,

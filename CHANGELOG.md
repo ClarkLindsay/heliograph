@@ -36,6 +36,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   ("Henry V" for "The Life of King Henry the Fifth"), and an anthology is looked for under its editor. A series or
   imprint in brackets, a split word and letters like æ no longer get in the way. "King Richard III" is no longer
   suggested for "King Richard II".
+- **A book without a match is really looked for again.** The retry after six hours only happened if the book had also
+  changed on Hardcover. Now a few are looked for again at each sync.
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed
