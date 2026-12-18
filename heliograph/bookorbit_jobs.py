@@ -666,7 +666,7 @@ class BookOrbitJobs:
         hc = self.hc()
         book_id, ed_id = hc.add_to_catalog(m.group(1))
         book, ed = None, None
-        for wait in (0, 2, 4, 8):                        # a new book can take a moment to be readable
+        for wait in (0, 2, 8):                        # a new book can take a moment to be readable
             time.sleep(wait)
             look = bookorbit.HardcoverLookup(hc)
             book = look.book(book_id)

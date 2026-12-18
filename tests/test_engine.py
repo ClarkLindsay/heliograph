@@ -653,7 +653,9 @@ def test_a_service_adds_a_book_from_goodreads():
         shop, asked = Fake(eng.config, eng.log), []
         shop.key, shop.label, shop.ADDS_FROM = "pagebound", "Shop", "Goodreads"
         shop.add_to_catalog = asked.append
-        shop.find = lambda *a, **k: asked and Match("S1", 300)
+        looks = []
+        shop.find = lambda *a, **k: looks.append(1) or (asked and len(looks) >= 3 and Match("S1", 300))
+        en.ADD_TRIES, en.ADD_LATER = (0, 0), 0
         eng.providers.append(shop)
         eng.config["pagebound"]["enabled"] = True
         hc.lib[1] = Book(1, "Far Shore", status="want")
@@ -671,14 +673,19 @@ def test_a_service_adds_a_book_from_goodreads():
             pass
         eng.state.save_link(1, "goodreads", remote_id="G1")
         assert view()["can_add"] == "Goodreads"
-        eng.add_to_service(1, "pagebound")
+        hc.fetch_one = lambda ub: hc.lib.get(ub)
+        assert eng.add_to_service(1, "pagebound") is False             # not there at 2 s or 10 s
         assert asked == ["G1"] and eng.state.link(1, "pagebound")["error"] == en.ASKED
-        hc.fetch_updated_since = lambda ts: []
-        eng.run_once()
-        assert not eng.state.link(1, "pagebound")["remote_id"]       # given a few minutes first
-        eng.state.save_link(1, "pagebound", link_failed_at=time.time() - en.RELINK_AFTER - 1)
-        eng.run_once()
-        assert eng.state.link(1, "pagebound")["remote_id"] == "S1"
+        eng._add_later.join(5)
+        assert eng.state.link(1, "pagebound")["remote_id"] == "S1"     # there at a minute
+        # never shows up: looked for 15 minutes after asking, at a sync
+        eng.state.save_link(1, "pagebound", remote_id=None, error=en.NO_MATCH, status=None)
+        looks.clear()
+        shop.find = lambda *a, **k: looks.append(1) and None
+        assert eng.add_to_service(1, "pagebound") is False
+        eng._add_later.join(5)
+        link = eng.state.link(1, "pagebound")
+        assert link["error"] == en.ASKED and 0 < link["link_failed_at"] - (time.time() - en.RELINK_AFTER) <= en.ADD_WAIT
 
 
 def test_unmatched_books_are_looked_for_again():

@@ -571,8 +571,7 @@ class Api:
         return self.book(ub_id)
 
     def add(self, ub_id, key):
-        self._guard(self.e.add_to_service, ub_id, key)
-        return self.book(ub_id)
+        return {"linked": bool(self._guard(self.e.add_to_service, ub_id, key)), "book": self.book(ub_id)}
 
     def push(self, ub_id, key):
         res = self._guard(self.e.push_now, ub_id, key)

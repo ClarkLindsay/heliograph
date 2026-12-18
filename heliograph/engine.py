@@ -32,7 +32,9 @@ def review_norm(text):
 
 NO_MATCH = "no confident match found"
 ASKED = "asked to add it: looked for again shortly"
-ADD_WAIT = 15 * 60               # after asking a service to add a book, before it's looked for there
+ADD_TRIES = (2, 8)               # after asking a service to add a book: looked for 2 s and 10 s later, while you wait,
+ADD_LATER = 50                   # then at a minute,
+ADD_WAIT = 15 * 60               # and at 15 minutes, at a sync
 RELINK_EACH = 5                  # unmatched books looked for again at one sync, longest ago first
 RELINK_AFTER = 6 * 3600          # retry an unmatched book every 6h
 LIST_RETRY_AFTER = 6 * 3600   # a book a list sync couldn't mark (owned, favorite) is tried again after this
@@ -372,10 +374,31 @@ class Engine(BookOrbitJobs):
             raise ValueError(f"Link this book on Goodreads first: {p.label} adds it from its Goodreads page")
         with self.busy(key, why="adding a book"):
             p.add_to_catalog(gid)
-        self.state.save_link(ub_id, key, error=ASKED, link_failed_at=time.time() - RELINK_AFTER + ADD_WAIT,
-                             suggest=None)
-        self._history(b, p, [("link", f"asked {p.label} to add it from Goodreads ({gid})")], time.time(), dry=False)
+        asked = time.time()
+        self._history(b, p, [("link", f"asked {p.label} to add it from Goodreads ({gid})")], asked, dry=False)
         self.log.info("%s: asked to add '%s' from its Goodreads page (%s)", p.label, b.title, gid)
+        for wait in ADD_TRIES:
+            time.sleep(wait)
+            if self._look_for_added(ub_id, key, asked):
+                return True
+        self._add_later = threading.Thread(target=self._look_for_added, args=(ub_id, key, asked, ADD_LATER),
+                                           daemon=True, name="add-" + key)
+        self._add_later.start()
+        return False
+
+    def _look_for_added(self, ub_id, key, asked, wait=0):
+        """Look on the service for a book it was asked to add; if it isn't there yet, the next look is 15 minutes after
+        asking (at a sync), then the usual six hours."""
+        time.sleep(wait)
+        try:
+            if self.push_now(ub_id, key)["linked"]:
+                self.log.info("%s: the added book is linked", self.provider(key).label)
+                return True
+        except Exception as e:
+            self.log.debug("looking for the added book: %s", e)
+        if not self.state.link(ub_id, key)["remote_id"]:
+            self.state.save_link(ub_id, key, error=ASKED, link_failed_at=asked - RELINK_AFTER + ADD_WAIT, suggest=None)
+        return False
 
     def _allowed(self, p, status):
         c = self.common
