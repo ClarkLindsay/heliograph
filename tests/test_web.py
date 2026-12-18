@@ -675,6 +675,10 @@ def test_import_log_flagged_books_and_retry_failed():
             call(srv, "POST", "/api/book/1/goodreads/link",
                  {"candidate": {"id": "99", "title": "Dune", "authors": [], "pages": 400}})
             assert call(srv, "GET", "/api/books?problems=nomatch")[1]["total"] == 1
+            assert call(srv, "GET", "/api/books?problems=skip")[1]["total"] == 0
+            call(srv, "POST", "/api/book/2/goodreads/skip", {"skip": True})
+            assert [b["id"] for b in call(srv, "GET", "/api/books?problems=skip")[1]["books"]] == [2]
+            call(srv, "POST", "/api/book/2/goodreads/skip", {"skip": False})
             # linked by hand: drops off the list
             assert [i["id"] for i in call(srv, "GET", "/api/import")[1]["unmatched"]] == [2]
             # failures are listed and can be retried

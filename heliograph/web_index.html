@@ -968,7 +968,7 @@ let bq={q:'',status:'',flag:'',offset:0};
 async function books(){const m=$('#main'),tok=tabToken;
  const q=h('input',{type:'text',placeholder:'Search title or author',value:bq.q,class:'grow',onkeydown:e=>{if(e.key==='Enter')go()}});
  const st=h('select',{onchange:()=>go()},...[['','All statuses'],['reading','Reading'],['want','Want to read'],['read','Read'],['paused','Paused'],['dnf','Did not finish']].map(([v,l])=>h('option',{value:v,selected:bq.status===v},l)));
- const fl=h('select',{onchange:()=>go()},...[['','All books'],['any','Needs attention (no match / errors / progress back)'],['nomatch','⚑ Flagged: no match'],['back','↩ Progress went back']].map(([v,l])=>h('option',{value:v,selected:bq.flag===v},l)));
+ const fl=h('select',{onchange:()=>go()},...[['','All books'],['any','Needs attention (no match / errors / progress back)'],['nomatch','⚑ Flagged: no match'],['back','↩ Progress went back'],['skip','⊘ Skipping a service']].map(([v,l])=>h('option',{value:v,selected:bq.flag===v},l)));
  const out=h('div',{},skeleton(7));let sig='',loaded=0,tbody=null;
  function go(){bq={q:q.value,status:st.value,flag:fl.value,offset:0};load('reset')}
  const rowFor=b=>{const nm=Object.values(b.services).some(v=>v.state==='nomatch');return h('tr',{class:'book',onclick:()=>openBook(b.id)},
@@ -980,7 +980,7 @@ async function books(){const m=$('#main'),tok=tabToken;
  async function load(mode){try{
   const off=mode==='more'?loaded:0,limit=mode==='refresh'?Math.min(200,Math.max(50,loaded)):50;
   if(mode==='refresh'&&loaded>200)return;
-  const p=new URLSearchParams({q:bq.q,status:bq.status,problems:bq.flag==='nomatch'?'nomatch':bq.flag==='back'?'back':bq.flag==='any'?'1':'0',offset:off,limit});const r=await api('/api/books?'+p);if(tok!==tabToken)return;
+  const p=new URLSearchParams({q:bq.q,status:bq.status,problems:bq.flag==='nomatch'?'nomatch':bq.flag==='back'?'back':bq.flag==='skip'?'skip':bq.flag==='any'?'1':'0',offset:off,limit});const r=await api('/api/books?'+p);if(tok!==tabToken)return;
   if(mode==='more'){r.books.forEach(b=>tbody.append(rowFor(b)));loaded+=r.books.length;sig='';more(r.total);return}
   const sg=sigOf([r.total,r.books]);if(mode==='refresh'&&sg===sig)return;sig=sg;loaded=r.books.length;
   if(!r.total){tbody=null;out.replaceChildren(h('p',{class:'mut'},bq.flag?'Nothing flagged. ':'No books match. If this is empty, use Home → Refresh library.'));return}

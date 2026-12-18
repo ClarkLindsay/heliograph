@@ -458,6 +458,8 @@ class Api:
             views = [v for v in views if v["back"] or any(s["state"] in want for s in v["services"].values())]
         elif flag == "back":
             views = [v for v in views if v["back"]]
+        elif flag == "skip":                             # you chose to skip a service for these
+            views = [v for v in views if any(s["state"] == "skip" for s in v["services"].values())]
         page = views[offset: offset + limit]
         by_id = {b.ub_id: b for b in books}
         self.e.fill_covers([by_id[v["id"]] for v in page])
