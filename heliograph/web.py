@@ -283,6 +283,10 @@ CREDENTIAL_KEYS = {"email", "password", "username"}      # changing these invali
 TOKEN_KEYS = ("id_token", "refresh_token", "token_expires_at", "api_token", "user_id")
 
 
+# A service refused or failed: not 502, which reverse proxies swap for their own error page, hiding the message
+FAILED = 422
+
+
 class ApiError(Exception):
     def __init__(self, code, message):
         super().__init__(message)
@@ -523,7 +527,7 @@ class Api:
         try:
             return self.e.bookorbit_shelves() if ids is None and not every else self.e.pick_shelves(ids or [], every)
         except bookorbit.BookOrbitError as e:
-            raise ApiError(502, f"BookOrbit: {e}")
+            raise ApiError(FAILED, f"BookOrbit: {e}")
 
     def log_lines(self, n):
         return {"lines": tail(self.log_path, n), "verbose": bool(self.cfg["common"]["verbose_logging"])}
@@ -540,7 +544,7 @@ class Api:
             raise ApiError(400, str(e))
         except Exception as e:
             self.log.error("Web action failed: %s", e)
-            raise ApiError(502, str(e)[:300])
+            raise ApiError(FAILED, str(e)[:300])
 
     def sync_now(self):
         self.e.request_sync()
@@ -1084,7 +1088,7 @@ def make_handler(hub, cfg, server_log):
                     except KeyError:
                         raise ApiError(404, "no such book")
                     except Exception as e:
-                        raise ApiError(502, f"Couldn't reach Hardcover: {str(e)[:200]}")
+                        raise ApiError(FAILED, f"Couldn't reach Hardcover: {str(e)[:200]}")
                     if (q.get("json") or [""])[0]:       # the page puts the real address on the link, so a phone
                         return self._send(200, {"url": url})     # can open it in the Hardcover app
                     return self._send(302, b"", "text/plain", extra={"Location": url})
@@ -1104,7 +1108,7 @@ def make_handler(hub, cfg, server_log):
                     try:
                         url = prov.web_url(m.group(2)) if prov else None
                     except Exception as e:
-                        raise ApiError(502, f"Couldn't reach {m.group(1).title()}: {str(e)[:200]}")
+                        raise ApiError(FAILED, f"Couldn't reach {m.group(1).title()}: {str(e)[:200]}")
                     if not url:                          # opened in a new tab, so words rather than JSON
                         name = m.group(1).title()
                         gone = (f"{name} doesn't have this book any more: it may have replaced it with another "
