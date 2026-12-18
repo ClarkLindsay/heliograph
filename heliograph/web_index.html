@@ -1285,11 +1285,17 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
     h('button',{class:'btn small',onclick:()=>search()},'Find edition…'),
     h('button',{class:'btn small',disabled:!v.remote_id&&v.state!=='pending'&&v.state!=='recorded'&&v.state!=='nomatch'&&v.state!=='error',onclick:()=>act(`/api/book/${b.id}/${k}/push`,{},r=>{flash[k]={t:r.result.error?('Failed: '+r.result.error):(r.result.pushed?`Pushed ${r.result.pushed} update(s).`:(r.result.linked?'Nothing needed pushing.':'No match found yet.')),c:r.result.error?'bad':'good'};draw(r.book)})},'Push current status now'),
     v.can_add?h('button',{class:'btn small',title:`${svcLabels[k]||k} doesn’t have this book: it adds it from its ${v.can_add} page`,onclick:e=>{e.target.disabled=true;e.target.textContent='Adding…';act(`/api/book/${b.id}/${k}/add`,{},r=>{flash[k]=r.linked?{t:`Added to ${svcLabels[k]||k} and linked.`,c:'good'}:{t:`Asked ${svcLabels[k]||k} to add it. It’s not showing yet: it’s looked for again in a minute, then at 15 minutes.`,c:'good'};draw(r.book)})}},`Add to ${svcLabels[k]||k}`):null,
-    v.add_page?h('button',{class:'btn small',title:`${svcLabels[k]||k}’s own form for a missing book. Check the details against your copy: it asks for data from the book or its publisher only`,onclick:()=>{window.open(v.add_page,'_blank','noopener');fill(pick,h('div',{class:'msg small',style:'margin-top:6px'},h('div',{},'Your edition, to check against your copy:'),
-      h('div',{class:'mut'},[b.title,b.authors.join(', '),b.isbn?'ISBN '+b.isbn:null,b.total_pages?b.total_pages+' pages':null].filter(Boolean).join(' · ')),
-      h('div',{class:'mut'},`Once it’s added, use Find edition… or paste its ${svcLabels[k]||k} link.`)))}},`Add to ${svcLabels[k]||k}…`):null,
+    v.add_page?h('button',{class:'btn small',title:`${svcLabels[k]||k}’s own form for a missing book`,onclick:()=>addForm(k,v.add_page)},`Add to ${svcLabels[k]||k}…`):null,
     v.remote_id?h('button',{class:'btn small danger',onclick:()=>act(`/api/book/${b.id}/${k}/unlink`,{})},'Unlink'):null,
     h('button',{class:'btn small',onclick:()=>act(`/api/book/${b.id}/${k}/skip`,{skip:v.state!=='skip'})},v.state==='skip'?'Stop skipping':'Skip this service for this book')),res,pick);
+  function addForm(k,url){
+   const name=svcLabels[k]||k,copy=(label,val)=>val?h('div',{class:'row',style:'margin-top:4px'},h('span',{class:'mut',style:'min-width:4.5em'},label),h('span',{class:'grow'},String(val)),
+     h('button',{class:'btn small',onclick:async e=>{try{await navigator.clipboard.writeText(String(val));e.target.textContent='Copied'}catch(x){e.target.textContent='Can’t copy'}}},'Copy')):null;
+   fill(pick,h('div',{class:'msg small',style:'margin-top:6px'},
+    h('div',{},`${name} can’t be filled in from here. Copy each detail, then open its form and paste. Check them against your copy: ${name} asks for details from the book or its publisher only.`),
+    copy('Title',b.title),copy('Authors',b.authors.join(', ')),copy('ISBN',b.isbn),copy('Pages',b.total_pages),
+    h('div',{class:'row',style:'margin-top:6px'},h('a',{class:'btn small pri',href:url,target:'_blank',rel:'noopener noreferrer'},`Open ${name}’s form ↗`)),
+    h('div',{class:'mut',style:'margin-top:4px'},`Once it’s added, use Find edition… or paste its ${name} link.`)))}
   function search(){
    const q=h('input',{type:'text',class:'grow',value:[b.title,...b.authors].join(' ')});
    const paste=h('input',{type:'text',class:'grow',placeholder:'…or paste a book URL / id from '+(svcLabels[k]||k)});

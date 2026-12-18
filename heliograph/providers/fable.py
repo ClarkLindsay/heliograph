@@ -21,6 +21,7 @@ class Fable(Provider):
     HOME = "https://fable.co/"
     SUPPORTED = ("want", "reading", "read", "dnf")          # Fable has no Paused list
     CHECKS_EDITIONS = True
+    ADD_PAGE = "https://forms.gle/zqT3aeCkX9DuYeSg9"        # Fable's book request form
 
     def __init__(self, config, log):
         super().__init__(config, log)
