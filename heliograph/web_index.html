@@ -1616,9 +1616,6 @@ function wantBox(){const box=h('div',{class:'small mut'}),out=h('div');let open=
    iss.length?h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'grow'},`${iss.length} book${iss.length===1?'':'s'} to fix in BookOrbit`+(r.on&&left?`, ${left} of them left off Want to Read until then.`:'.')),
     h('button',{class:'btn small pri',onclick:()=>{boFilter=new Set(iss.map(x=>x.fix)).size===1?iss[0].fix:'';setTab('bookorbit');scrollTo(0,0)}},'Fix in Tools')):null,
    list('go','To go',r.to_go.map(t=>h('div',{style:'padding:4px 0'},t))),
-   list('left','To fix',iss.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),
-      h('div',{class:'small mut'},x.label+(x.problem?': '+x.problem:'')+(x.want_left&&x.fix!=='want'&&r.on?' · left off Want to Read until then':''))),
-     x.same?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.same},e.target)},'Same book'):null))),
    list('past','Already started, finished or rated',r.past.map(t=>h('div',{style:'padding:4px 0'},t))),out)};
  api('/api/bookorbit/want').then(draw).catch(e=>setText(box,e.message));return box}
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
