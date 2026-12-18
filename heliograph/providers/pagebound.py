@@ -129,7 +129,7 @@ class Pagebound(Provider):
 
     ADDS_FROM = "Goodreads"
 
-    def add_to_catalog(self, goodreads_id):
+    def add_to_catalog(self, goodreads_id, book=None):
         """Pagebound's own "Add a missing book": it reads the book's Goodreads page. The book shows up in its search
         a little later, so it's looked for again then."""
         code, d = self._req("/api/v1/goodreads/add_book", "POST",

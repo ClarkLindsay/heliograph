@@ -76,6 +76,7 @@ def test_fable_isbn_lookup_needs_that_isbn():
         other = {"id": "a", "title": "Some Other Book", "isbn": "9781111111111", "authors": [{"name": "X"}]}
         mine = {"id": "b", "title": "Dune", "isbn": "0306406152", "authors": [{"name": "Frank Herbert"}]}
         p.finalize = lambda c: Match(c["id"])
+        p.by_isbn = lambda isbn: None                                   # Fable's own lookup: not there either
         with mock.patch.object(p, "_books", return_value=[other]):
             assert p.lookup_isbn("9780306406157") is None                   # used to link the first result
         with mock.patch.object(p, "_books", return_value=[other, mine]):

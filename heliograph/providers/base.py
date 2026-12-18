@@ -84,7 +84,7 @@ class Provider:
     SUPPORTED = ("want", "reading", "read")
     tracks_progress = True      # False for services that only store status/rating
     ADD_PAGE = None             # the service's own page for adding a book by hand, when it can't add one from here
-    ADDS_FROM = None            # "Goodreads": the service adds a missing book to its catalogue from its Goodreads page
+    ADDS_FROM = None            # the service adds a missing book to its catalogue from its "Goodreads" page or "ISBN"
     state = None                # set by the engine: a tiny kv store for providers that need to remember things
     # set while blocked on something slow (e.g. the Goodreads cookie refresher), for UI messages
     waiting_on = None

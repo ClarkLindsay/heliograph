@@ -21,7 +21,41 @@ class Fable(Provider):
     HOME = "https://fable.co/"
     SUPPORTED = ("want", "reading", "read", "dnf")          # Fable has no Paused list
     CHECKS_EDITIONS = True
-    ADD_PAGE = "https://forms.gle/zqT3aeCkX9DuYeSg9"        # Fable's book request form
+    ADD_PAGE = "https://forms.gle/zqT3aeCkX9DuYeSg9"        # Fable's book request form, for a book with no ISBN
+    ADDS_FROM = "ISBN"
+
+    def by_isbn(self, isbn):
+        """Fable's own lookup by ISBN or ASIN (as its browser extension does): the book's id, or None."""
+        code, d = self._req(f"/api/books/{quote(isbn, safe='')}")
+        d = d.get("response", d) if isinstance(d, dict) else None
+        return str(d["id"]) if code == 200 and isinstance(d, dict) and d.get("id") else None
+
+    def add_to_catalog(self, goodreads_id, book):
+        """Fable's browser extension's "save to a list": a book Fable doesn't have is made from its ISBN, title,
+        author and cover, and goes on the list for its status. -> its Fable id, when Fable shows it."""
+        isbn = book.isbn13 or book.isbn10
+        if not isbn:
+            raise ValueError("Fable adds a book from its ISBN, and Hardcover has none for your edition. Fable's "
+                             f"book request form takes it instead: {self.ADD_PAGE}")
+        have = self.by_isbn(isbn)
+        if have:
+            return have
+        ids = self._list_ids()
+        lid = ids.get(SYSTEM_TYPE.get(book.status) or "want_to_read") or ids.get("want_to_read")
+        if not lid:
+            raise ProviderError("Fable: no list to put the book on")
+        item = {"title": book.title, "author": (book.authors or [""])[0], "isbn": isbn, "favourite": False,
+                "sort_value": 0, "source": "browser_ext"}
+        if getattr(book, "cover", None):
+            item["cover_image"] = book.cover
+        if book.total_pages:
+            item["page_count"] = book.total_pages
+        code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists/book_bulk", "POST",
+                            {"add_to_bookshelf": False, "book_list_ids": [lid], "books": [item]})
+        if not 200 <= (code or 0) < 300:
+            raise ProviderError(f"Fable didn't take the book (HTTP {code})")
+        self.log.debug("Fable book_bulk answered: %s", str(d)[:500])
+        return self.by_isbn(isbn)
 
     def __init__(self, config, log):
         super().__init__(config, log)
@@ -171,6 +205,8 @@ class Fable(Provider):
             return isbn_forms(i) or ({str(i)} if i else set())
         cands = [self._cand(b) for b in self._books(isbn)]
         hit = next((c for c in cands if forms(c["isbn"]) & forms(isbn)), None)  # never just the first: another book
+        if not hit and (bid := self.by_isbn(isbn)):      # Fable's own lookup finds some its search doesn't
+            hit = {"id": bid, "title": None, "authors": [], "pages": None, "isbn": isbn}
         return self.finalize(dict(hit, isbn=isbn, want_audio=want_audio)) if hit else None
 
     def finalize(self, cand):

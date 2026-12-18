@@ -652,7 +652,7 @@ def test_a_service_adds_a_book_from_goodreads():
         hc, p, eng = make(tmp, initial="push")
         shop, asked = Fake(eng.config, eng.log), []
         shop.key, shop.label, shop.ADDS_FROM = "pagebound", "Shop", "Goodreads"
-        shop.add_to_catalog = asked.append
+        shop.add_to_catalog = lambda gid, b: asked.append(gid)
         looks = []
         shop.find = lambda *a, **k: looks.append(1) or (asked and len(looks) >= 3 and Match("S1", 300))
         en.ADD_TRIES, en.ADD_LATER = (0, 0), (0,)
@@ -688,7 +688,7 @@ def test_a_service_adds_a_book_from_goodreads():
         link = eng.state.link(1, "pagebound")
         assert link["error"] == en.ASKED and 0 < link["link_failed_at"] - (time.time() - en.RELINK_AFTER) <= en.ADD_WAIT
         # the service answers with the book it made: linked at once, before its search lists it
-        shop.add_to_catalog = lambda gid: "S9"
+        shop.add_to_catalog = lambda gid, b: "S9"
         shop.finalize = lambda cand: Match(cand["id"], 300)
         shop.parse_ref = lambda t: t
         assert eng.add_to_service(1, "pagebound") is True

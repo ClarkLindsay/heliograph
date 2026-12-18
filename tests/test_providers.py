@@ -1327,6 +1327,37 @@ def test_fable_flow():
             assert p.read_state("B1")["rating"] is None                # not reviewed
 
 
+def test_fable_adds_a_book_from_its_isbn():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["fable"].update(enabled=True, id_token="I", refresh_token="R", token_expires_at=time.time() + 3000,
+                          user_id="U")
+        f, sent, made = fb.Fable(c, LOG), [], []
+        def fake(method, url, **kw):
+            path = url.replace(fb.API, "")
+            sent.append((method, path, kw.get("json")))
+            if path == "/api/books/9780000000002":
+                return Resp(200, {"response": {"id": "B1"}}) if made else Resp(404, {})
+            if path.startswith("/api/v2/users/U/book_lists?"):
+                return Resp(200, {"results": [{"id": "L1", "type": "system", "system_type": "want_to_read"},
+                                              {"id": "L2", "type": "system", "system_type": "finished"}]})
+            if method == "POST" and path == "/api/v2/users/U/book_lists/book_bulk":
+                made.append(kw["json"])
+                return Resp(201, {})
+            return Resp(404, {})
+        b = Book(1, "Far Shore", authors=["Ann Lee"], status="want", isbn13="9780000000002", total_pages=300)
+        with mock.patch("requests.request", side_effect=fake):
+            assert f.add_to_catalog(None, b) == "B1"
+            assert made[0]["book_list_ids"] == ["L1"] and made[0]["books"][0]["isbn"] == "9780000000002"
+            assert made[0]["books"][0]["title"] == "Far Shore" and made[0]["books"][0]["author"] == "Ann Lee"
+            assert f.add_to_catalog(None, b) == "B1" and len(made) == 1     # Fable has it now: nothing made twice
+            try:
+                f.add_to_catalog(None, Book(2, "No ISBN", status="want"))
+                assert False
+            except ValueError:
+                pass
+
+
 def test_adding_a_missing_book():
     from heliograph.hardcover import HardcoverClient, HardcoverError
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -1655,7 +1686,8 @@ def test_start_date_of_a_book_in_progress():
     assert pb.status_payload("reading", was_finished)["started_reading_at"] == pb.pb_date()
 
 
-ALL = [test_adding_a_missing_book, test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
+ALL = [test_fable_adds_a_book_from_its_isbn,
+       test_adding_a_missing_book, test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
        test_goodreads_keeps_its_form_token, test_goodreads_reads_a_books_shelves_from_its_editor,
        test_goodreads_blocked_my_books_stops_nothing_else,
        test_goodreads_blocked_search_stops_only_books_that_need_it,

@@ -332,7 +332,8 @@ def book_view(b, links, providers):
     on_goodreads = bool((links.get("goodreads") or {}).get("remote_id"))
     for p in providers:                                  # not on that service: it can add it from Goodreads
         asked = (links.get(p.key) or {}).get("error") == ASKED          # already asked: waiting for it
-        if p.ADDS_FROM and on_goodreads and svcs[p.key]["state"] == "nomatch" and not asked:
+        has = on_goodreads if p.ADDS_FROM == "Goodreads" else True     # an ISBN is read from Hardcover when pressed
+        if p.ADDS_FROM and has and svcs[p.key]["state"] == "nomatch" and not asked:
             svcs[p.key]["can_add"] = p.ADDS_FROM
         elif p.ADD_PAGE and svcs[p.key]["state"] == "nomatch":
             svcs[p.key]["add_page"] = p.ADD_PAGE

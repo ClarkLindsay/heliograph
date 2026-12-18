@@ -363,17 +363,24 @@ class Engine(BookOrbitJobs):
         return sorted(due, key=due.get)[:RELINK_EACH]
 
     def add_to_service(self, ub_id, key):
-        """Ask a service to add a book it doesn't have, from the book's Goodreads page (linked here already)."""
+        """Ask a service to add a book it doesn't have: from the book's Goodreads page (linked here already), or its
+        ISBN."""
         p = self.provider(key)
         if not p or not p.ADDS_FROM:
             raise ValueError("That service can't add books from here")
         b, gid = self.state.get_book(ub_id), self.state.link(ub_id, "goodreads")["remote_id"]
         if not b:
             raise KeyError("unknown book")
-        if not gid:
+        if p.ADDS_FROM == "Goodreads" and not gid:
             raise ValueError(f"Link this book on Goodreads first: {p.label} adds it from its Goodreads page")
+        if p.ADDS_FROM == "ISBN":                        # ISBNs aren't kept here: Hardcover's, for your edition
+            try:
+                b = self.hc().fetch_one(ub_id) or b
+                self.hc().hydrate(b)
+            except Exception as e:
+                self.log.debug("couldn't read the ISBN from Hardcover: %s", e)
         with self.busy(key, why="adding a book"):
-            new = p.add_to_catalog(gid)
+            new = p.add_to_catalog(gid, b)
         asked = time.time()
         if new:                                          # the service said which book it made: linked now
             try:
@@ -383,8 +390,9 @@ class Engine(BookOrbitJobs):
                 return True
             except Exception as e:
                 self.log.debug("linking the added book %s: %s", new, e)
-        self._history(b, p, [("link", f"asked {p.label} to add it from Goodreads ({gid})")], asked, dry=False)
-        self.log.info("%s: asked to add '%s' from its Goodreads page (%s)", p.label, b.title, gid)
+        whence = f"Goodreads ({gid})" if p.ADDS_FROM == "Goodreads" else f"its ISBN ({b.isbn13 or b.isbn10})"
+        self._history(b, p, [("link", f"asked {p.label} to add it from {whence}")], asked, dry=False)
+        self.log.info("%s: asked to add '%s' from %s", p.label, b.title, whence)
         for wait in ADD_TRIES:
             time.sleep(wait)
             if self._look_for_added(ub_id, key, asked):

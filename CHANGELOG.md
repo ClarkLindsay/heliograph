@@ -6,8 +6,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ### Added
 - **Add a book a service doesn't have.** When Pagebound has no match, **Add to Pagebound** adds the book from its
-  Goodreads page. StoryGraph and Fable get **Add to StoryGraph…** and **Add to Fable…**: your edition's details to copy,
-  and a link to the service's own form. In **Tools → BookOrbit**, pasting a Goodreads link under **Find on Hardcover…** adds the book to Hardcover and links it. Hardcover
+  Goodreads page. **Add to Fable** makes the book from your edition's ISBN, as Fable's browser extension does.
+  StoryGraph gets **Add to StoryGraph…**: your edition's details to copy, and a link to its own form. In **Tools → BookOrbit**, pasting a Goodreads link under **Find on Hardcover…** adds the book to Hardcover and links it. Hardcover
   needs one more permission for that: sign in to Hardcover again.
 - **Put something back from a backup.** In **Tools → Backup**, compare your Hardcover library with any day you have a
   copy of. It lists books that were removed and dates, ratings, reviews and private notes that are gone, and, folded
@@ -47,6 +47,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed
+- Fable: books its search misses are found by their ISBN.
 - Pagebound: finished books now count toward Pagebound's reading goal for the year you finished them.
 - When Hardcover or another service refused something, a reverse proxy in front of Heliograph could show only
   "HTTP 502". Now the reason is shown.
