@@ -5,6 +5,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
+- **Books → Sort**: by status, title, author, recently read, recently finished, recently added, rating or progress.
 - **Hardcover → Find edition…** in a book's window on the Books tab: the most-read editions of each format, with covers and yours marked, to switch to. Status, rating, dates and reading sessions move with it.
 - BookOrbit books to fix are listed in one place, Tools → BookOrbit, each book once; Settings shows how many.
 - **Books → ⊘ Skipping a service**: a filter for the books you've chosen to skip a service for.
@@ -30,6 +31,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   default.
 
 ### Changed
+- Change your Hardcover edition of a book (here or on Hardcover) and BookOrbit's copy takes it too, so BookOrbit's own Hardcover sync doesn't put the old one back; each service is then sent the book again. Pick another edition on a service and it's sent everything at once.
 - **Currently reading** on Home puts the book you read most recently first, instead of ordering by title or progress.
 - Reading stats are in colour: tinted tiles, a gradient chart with the busiest months lit, and authors and genres as chips. Card titles across the app use the home page's section headings.
 - **A new Want to Read never takes a book back.** If a service already has the book as started or read, Heliograph

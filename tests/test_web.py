@@ -1127,6 +1127,15 @@ def test_app_tokens_and_the_app_routes():
             eng.state.upsert_book(Book(2, "Emma", status="reading", pages=12, total_pages=400), time.time())
             st, r = call(srv, "GET", "/api/books?status=reading&sort=recent")
             assert [b["title"] for b in r["books"]] == ["Emma", "Ulysses", "Dune"]
+            eng.state.upsert_book(Book(4, "The Abyss", authors=["Zed Young"], status="read", rating=5,
+                                       finished_on="2026-01-02"), time.time())
+            order = {k: [b["title"] for b in call(srv, "GET", f"/api/books?sort={k}")[1]["books"]]
+                     for k in ("title", "author", "finished", "rating", "progress", "added", "")}
+            assert order["title"] == ["The Abyss", "Dune", "Emma", "Ulysses"]           # "The" doesn't count
+            assert order["author"][:2] == ["Emma", "Ulysses"] and order["author"][-1] == "The Abyss"
+            assert order["finished"][0] == "The Abyss" and order["rating"][0] == "The Abyss"
+            assert order["progress"][0] == "Ulysses" and order["added"][0] == "The Abyss"
+            assert order[""][-1] == "The Abyss"                                     # status first, as before
             assert [b["title"] for b in call(srv, "GET", "/api/app/summary", headers=app, cookie="")[1]["reading"]] == [
                 "Emma", "Ulysses", "Dune"]
             # ...but never on your account, the admin pages or the tokens themselves

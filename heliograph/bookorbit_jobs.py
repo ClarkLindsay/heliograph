@@ -235,6 +235,30 @@ class BookOrbitJobs:
             last["errors"] = last["errors"][:20]
             self.state.set("bo_shelves_last", json.dumps(last))
 
+    def bookorbit_follow_edition(self, b):
+        """Your Hardcover edition of a book changed: BookOrbit's copy of it takes that edition too. BookOrbit sends
+        its own edition with your progress, so otherwise the next page you read there puts the old one back.
+        -> how many BookOrbit books were changed."""
+        c = self.config["bookorbit"]
+        if self.dry or not (c.get("url") and c.get("api_key")) or not (b.book_id and b.edition_id):
+            return 0
+        slug = (bookorbit.HardcoverLookup(self.hc()).book(b.book_id) or {}).get("slug")
+        client, n = self.bookorbit(), 0
+        for x in client.books():
+            if str(x.get("hardcoverId") or "") not in {str(b.book_id), str(slug or "")} - {""}:
+                continue
+            if str(x.get("hardcoverEditionId") or "") == str(b.edition_id):
+                continue
+            if "hardcoverEditionId" in (x.get("lockedFields") or []):
+                self.log.info("BookOrbit: '%s' keeps edition %s: its Hardcover edition is locked there",
+                              x.get("title") or b.title, x.get("hardcoverEditionId"))
+                continue
+            client.update(x["id"], {"hardcoverEditionId": str(b.edition_id)})
+            self.log.info("BookOrbit: '%s' now uses Hardcover edition %s (was %s), as on Hardcover",
+                          x.get("title") or b.title, b.edition_id, x.get("hardcoverEditionId"))
+            n += 1
+        return n
+
     def bookorbit_owned_auto(self):
         """With the setting on: every OWNED_EVERY, mark the BookOrbit books added since (the rest are remembered)."""
         c = self.config["bookorbit"]

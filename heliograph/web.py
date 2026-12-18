@@ -158,6 +158,12 @@ HEADER = "X-Requested-With"
 HEADER_VALUE = "heliograph-ui"
 STATUS_ORDER = {"reading": 0, "paused": 1, "want": 2, "read": 3, "dnf": 4}
 
+
+def sort_title(title):
+    """A title as a shelf sorts it: without a leading The, A or An."""
+    return re.sub(r"^(the|a|an)\s+", "", (title or "").strip().lower())
+
+
 # section -> (label, [(key, label, kind)])   kind: str | secret | bool | int | choice:a,b
 SPEC = {
     "hardcover": ("Hardcover", [("token", "API token", "secret"), ("home_url", "Dashboard icon link", "str")]),
@@ -452,8 +458,24 @@ class Api:
         offset, limit = qint(q, "offset", 0), qint(q, "limit", 50, 1, 200)
         books = self.e.state.books(text or None, status or None)
         books.sort(key=lambda b: (STATUS_ORDER.get(b.status, 9), (b.title or "").lower()))
-        if (q.get("sort") or [""])[0] == "recent":           # the one you read last first (Home's Currently reading)
+        order = (q.get("sort") or [""])[0]
+        def surname(b):
+            name = (b.authors or [""])[0].split()
+            return ((name[-1] if name else "").lower(), (b.title or "").lower())
+        if order == "title":
+            books.sort(key=lambda b: (sort_title(b.title), (b.title or "").lower()))
+        elif order == "author":
+            books.sort(key=surname)
+        elif order == "recent":                              # the one you read last first (Home's Currently reading)
             books.sort(key=lambda b: b.updated_at or "", reverse=True)
+        elif order == "finished":                            # latest finish first; never finished at the end
+            books.sort(key=lambda b: b.finished_on or "", reverse=True)
+        elif order == "added":                               # newest in your Hardcover library first
+            books.sort(key=lambda b: b.ub_id, reverse=True)
+        elif order == "rating":
+            books.sort(key=lambda b: -(b.rating or 0))
+        elif order == "progress":
+            books.sort(key=lambda b: -(b.percent if b.percent is not None else -1))
         by_book, prov = self.e.state.links_by_book(), self.enabled_providers
         views = [book_view(b, by_book.get(b.ub_id, {}), prov) for b in books]
         if problems:

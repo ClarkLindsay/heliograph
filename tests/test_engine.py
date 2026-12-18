@@ -954,6 +954,38 @@ def test_pick_another_hardcover_edition():
         assert hc.set_edition.call_args[0] == (1, 9, "English")
 
 
+def test_a_new_edition_is_sent_everything_and_bookorbit_follows():
+    from unittest import mock
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="import_all")
+        hc.lib[1] = Book(1, "Dune", status="reading", pages=40, total_pages=400, book_id=50, edition_id=7)
+        eng.run_once()
+        assert eng.state.link(1, p.key)["status"] == "reading"
+        # changed on Hardcover: BookOrbit is told, and the service is sent the book again in that cycle
+        hc.lib[1].edition_id = 8
+        p.calls.clear()
+        with mock.patch.object(eng, "bookorbit_follow_edition") as follow:
+            eng.run_once()
+            for t in [t for t in __import__("threading").enumerate() if t.name == "bookorbit-edition"]:
+                t.join(5)
+        assert follow.call_args[0][0].edition_id == 8 and ("status", "R1", "reading") in p.calls
+        # BookOrbit's copy takes the edition unless it's locked there
+        client = mock.Mock()
+        client.books.return_value = [{"id": 3, "title": "Dune", "hardcoverId": "dune", "hardcoverEditionId": "7"},
+                                     {"id": 4, "title": "Dune", "hardcoverId": "dune", "hardcoverEditionId": "7",
+                                      "lockedFields": ["hardcoverEditionId"]},
+                                     {"id": 5, "title": "Emma", "hardcoverId": "emma", "hardcoverEditionId": "7"}]
+        eng.config["bookorbit"].update(url="http://bo", api_key="k")
+        with (mock.patch.object(eng, "bookorbit", return_value=client),
+              mock.patch("heliograph.bookorbit.HardcoverLookup.book", return_value={"slug": "dune"})):
+            assert eng.bookorbit_follow_edition(hc.lib[1]) == 1
+        assert client.update.call_args[0] == (3, {"hardcoverEditionId": "8"})
+        # another edition picked on a service: sent everything there
+        eng.state.save_link(1, p.key, status="reading", pages=40)
+        eng._send_again(1, {p.key})
+        assert eng.state.link(1, p.key)["status"] is None
+
+
 def test_start_date_of_a_read_in_progress_follows_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
@@ -983,7 +1015,8 @@ def test_start_date_of_a_read_in_progress_follows_hardcover():
 
 
 if __name__ == "__main__":
-    for t in (test_pick_another_hardcover_edition, test_start_date_of_a_read_in_progress_follows_hardcover,
+    for t in (test_a_new_edition_is_sent_everything_and_bookorbit_follows, test_pick_another_hardcover_edition,
+              test_start_date_of_a_read_in_progress_follows_hardcover,
               test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
               test_dates_changed_later_and_a_rating_taken_off,
               test_date_edits_are_found_without_the_book_counting_as_updated,

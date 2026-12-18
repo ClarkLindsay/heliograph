@@ -420,7 +420,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
  function build(){
   const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),rate:h('div'),reading:h('div'),series:h('div'),readKey:null,readAt:0,
    imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),start:h('div'),startSig:null,alerts:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
-  u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',offset:0};setTab('books')}},'Review them on the Books tab'));
+  u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',sort:'',offset:0};setTab('books')}},'Review them on the Books tab'));
   u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open Tools → Import'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
@@ -978,13 +978,14 @@ function importTab(){const m=toolMount||$('#main'),tok=tabToken;let ui=null;fill
  onClose=()=>{if(ui)refresh().catch(()=>{})};
  loop(async()=>{try{return await refresh()}catch(e){if(!ui)fill(m,h('div',{class:'msg bad'},e.message));return 8000}},tok)}
 
-let bq={q:'',status:'',flag:'',offset:0};
+let bq={q:'',status:'',flag:'',sort:'',offset:0};
 async function books(){const m=$('#main'),tok=tabToken;
  const q=h('input',{type:'text',placeholder:'Search title or author',value:bq.q,class:'grow',onkeydown:e=>{if(e.key==='Enter')go()}});
  const st=h('select',{onchange:()=>go()},...[['','All statuses'],['reading','Reading'],['want','Want to read'],['read','Read'],['paused','Paused'],['dnf','Did not finish']].map(([v,l])=>h('option',{value:v,selected:bq.status===v},l)));
  const fl=h('select',{onchange:()=>go()},...[['','All books'],['any','Needs attention (no match / errors / progress back)'],['nomatch','⚑ Flagged: no match'],['back','↩ Progress went back'],['skip','⊘ Skipping a service']].map(([v,l])=>h('option',{value:v,selected:bq.flag===v},l)));
+ const so=h('select',{'aria-label':'Sort by',onchange:()=>go()},...[['','Sort: status'],['title','Sort: title'],['author','Sort: author'],['recent','Sort: recently read'],['finished','Sort: recently finished'],['added','Sort: recently added'],['rating','Sort: rating'],['progress','Sort: progress']].map(([v,l])=>h('option',{value:v,selected:(bq.sort||'')===v},l)));
  const out=h('div',{},skeleton(7));let sig='',loaded=0,tbody=null;
- function go(){bq={q:q.value,status:st.value,flag:fl.value,offset:0};load('reset')}
+ function go(){bq={q:q.value,status:st.value,flag:fl.value,sort:so.value,offset:0};load('reset')}
  const rowFor=b=>{const nm=Object.values(b.services).some(v=>v.state==='nomatch');return h('tr',{class:'book',onclick:()=>openBook(b.id)},
    h('td',{},h('div',{class:'bk'},coverEl(b.cover,b.title),h('div',{},b.back?h('span',{class:'flag',title:'Progress went backwards on Hardcover: open it to confirm before it is sent'},'↩ '):null,nm?h('span',{class:'flag',title:'No match on at least one service: open it to link the right edition'},'⚑ '):null,h('b',{},b.title),h('div',{class:'small mut'},b.authors.join(', '))))),
    h('td',{class:'small'},b.status||'—'),
@@ -994,7 +995,7 @@ async function books(){const m=$('#main'),tok=tabToken;
  async function load(mode){try{
   const off=mode==='more'?loaded:0,limit=mode==='refresh'?Math.min(200,Math.max(50,loaded)):50;
   if(mode==='refresh'&&loaded>200)return;
-  const p=new URLSearchParams({q:bq.q,status:bq.status,problems:bq.flag==='nomatch'?'nomatch':bq.flag==='back'?'back':bq.flag==='skip'?'skip':bq.flag==='any'?'1':'0',offset:off,limit});const r=await api('/api/books?'+p);if(tok!==tabToken)return;
+  const p=new URLSearchParams({q:bq.q,status:bq.status,problems:bq.flag==='nomatch'?'nomatch':bq.flag==='back'?'back':bq.flag==='skip'?'skip':bq.flag==='any'?'1':'0',sort:bq.sort||'',offset:off,limit});const r=await api('/api/books?'+p);if(tok!==tabToken)return;
   if(mode==='more'){r.books.forEach(b=>tbody.append(rowFor(b)));loaded+=r.books.length;sig='';more(r.total);return}
   const sg=sigOf([r.total,r.books]);if(mode==='refresh'&&sg===sig)return;sig=sg;loaded=r.books.length;
   if(!r.total){tbody=null;out.replaceChildren(h('p',{class:'mut'},bq.flag?'Nothing flagged. ':'No books match. If this is empty, use Home → Refresh library.'));return}
@@ -1003,7 +1004,7 @@ async function books(){const m=$('#main'),tok=tabToken;
   else{tbody=h('tbody',{},rows);out.replaceChildren(h('div',{class:'small mut',style:'margin:6px 0'},`${r.total} book(s)`),h('table',{},h('thead',{},h('tr',{},h('th',{},'Book'),h('th',{},'Status'),h('th',{},'Progress / rating'),h('th',{},'Services'))),tbody))}
   const cnt=out.firstChild;if(cnt&&cnt.className&&cnt.className.includes('small'))setText(cnt,`${r.total} book(s)`);more(r.total)
  }catch(e){if(mode!=='refresh')out.replaceChildren(h('div',{class:'msg bad'},e.message))}}
- fill(m,h('div',{class:'row'},q,st,fl,h('button',{class:'btn pri',onclick:go},'Search'),h('button',{class:'btn',onclick:()=>addBook()},'+ Add a book')),out);
+ fill(m,h('div',{class:'row'},q,st,fl,so,h('button',{class:'btn pri',onclick:go},'Search'),h('button',{class:'btn',onclick:()=>addBook()},'+ Add a book')),out);
  if(!Object.keys(svcLabels).length){try{(await api('/api/status')).services.forEach(x=>{svcLabels[x.key]=x.label;svcHome[x.key]=x.home})}catch(e){}}
  await load('reset');
  pulled.books=()=>load('reset');if(tok===tabToken)onClose=()=>load('refresh');

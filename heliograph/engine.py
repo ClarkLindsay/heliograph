@@ -308,7 +308,12 @@ class Engine(BookOrbitJobs):
         failed, n, self._problems = set(), 0, 0
         for b in books:
             if not self.dry:
+                old = self.state.get_book(b.ub_id)
                 self.state.upsert_book(b, time.time())
+                if old and old.edition_id and b.edition_id and old.edition_id != b.edition_id:
+                    self.log.info("Hardcover: '%s' is on edition %s now (was %s)", b.title, b.edition_id,
+                                  old.edition_id)
+                    self._edition_changed(b, wait=False)
             for p in active:
                 if p.key in failed:
                     continue
@@ -908,11 +913,14 @@ class Engine(BookOrbitJobs):
                                  f"other-language editions; see Settings)")
             self._move_entry(p, b, m, dry=False)
             answered = None
+            was = self.state.link(ub_id, key).get("remote_id")
             if self._twin_shown(ub_id, key):             # asked which entry is this book, you picked this one
                 answered = json.dumps({"twin": True, "answered": True})
             self.state.save_link(ub_id, key, remote_id=m.id, remote_pages=m.pages, manual=1, skip=0,
                                  link_failed_at=0, error=None, error_at=0, suggest=answered)
             self.log.info("%s: '%s' manually linked -> %s", p.label, b.title, m.id)
+            if str(m.id) != str(was or ""):              # another edition: send it everything, now
+                self._send_again(ub_id, {key})
             self._history(b, p, [("link", f"linked by you to {m.id}")], time.time(), dry=False)
             if cand is not None and ref is None:
                 self._learn_from_pick(b, key, cand)
@@ -2095,11 +2103,35 @@ class Engine(BookOrbitJobs):
         b = self.hc().fetch_one(int(ub_id))                     # refresh the local copy (title, ISBNs, pages)
         if b:
             self.state.upsert_book(b, time.time())
+            self._edition_changed(b)
         self.log.info("Hardcover: '%s' now uses edition %s (was %s)%s", b.title if b else ub_id, res["new"], res["old"],
                       f"; {res['reads_moved']} reading session(s) moved too" if res["reads_moved"] else "")
         return res
 
     # ---- editions check: linked audiobook / other-language editions, and moving them to the right one
+    def _edition_changed(self, b, wait=True):
+        """Your Hardcover edition of a book changed (here or on Hardcover): BookOrbit takes it too, and each service
+        is sent the book again, so what goes out fits the edition you have now."""
+        def follow():
+            try:
+                self.bookorbit_follow_edition(b)
+            except Exception as e:
+                self.log.warning("BookOrbit: couldn't give '%s' your new Hardcover edition (%s)", b.title, e)
+        if wait:
+            follow()
+        else:
+            threading.Thread(target=follow, daemon=True, name="bookorbit-edition").start()
+        self._send_again(b.ub_id)
+
+    def _send_again(self, ub_id, keys=None):
+        """Forget what was last sent for a book (to these services, or all), so the next sync sends it all, and run
+        one now."""
+        for p in self.providers:
+            if keys is None or p.key in keys:
+                self.state.save_link(ub_id, p.key, status=None, pages=None, unit=None, held=None, rating=None,
+                                     pushed_at=0)
+        self.request_sync()
+
     def start_edition_check(self, fix=False):
         if self.ed_job.get("running"):
             raise ValueError("An editions check is already running")
