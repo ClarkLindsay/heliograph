@@ -37,6 +37,9 @@ class Fable(Provider):
         if not isbn:
             raise ValueError("Fable adds a book from its ISBN, and Hardcover has none for your edition. Fable's "
                              f"book request form takes it instead: {self.ADD_PAGE}")
+        if not book.authors:
+            raise ValueError("Fable needs the book's author to add it, and Hardcover lists none for it: add one on "
+                             f"Hardcover, or use Fable's book request form: {self.ADD_PAGE}")
         have = self.by_isbn(isbn)
         if have:
             return have
@@ -53,7 +56,8 @@ class Fable(Provider):
         code, d = self._req(f"/api/v2/users/{self._uid()}/book_lists/book_bulk", "POST",
                             {"add_to_bookshelf": False, "book_list_ids": [lid], "books": [item]})
         if not 200 <= (code or 0) < 300:
-            raise ProviderError(f"Fable didn't take the book (HTTP {code})")
+            why = (d.get("detail") or d.get("message") or d.get("error") or d) if isinstance(d, (dict, list)) else d
+            raise ProviderError(f"Fable didn't take the book (HTTP {code}){': ' + str(why)[:200] if why else ''}")
         self.log.debug("Fable book_bulk answered: %s", str(d)[:500])
         return self.by_isbn(isbn)
 

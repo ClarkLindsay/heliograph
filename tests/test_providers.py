@@ -1356,6 +1356,11 @@ def test_fable_adds_a_book_from_its_isbn():
                 assert False
             except ValueError:
                 pass
+            try:                                                 # Fable needs an author
+                f.add_to_catalog(None, Book(3, "Nobody's", status="want", isbn13="9780000000019"))
+                assert False
+            except ValueError as e:
+                assert "author" in str(e)
 
 
 def test_adding_a_missing_book():
