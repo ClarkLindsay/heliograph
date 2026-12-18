@@ -687,6 +687,22 @@ def test_a_service_adds_a_book_from_goodreads():
         eng._add_later.join(5)
         link = eng.state.link(1, "pagebound")
         assert link["error"] == en.ASKED and 0 < link["link_failed_at"] - (time.time() - en.RELINK_AFTER) <= en.ADD_WAIT
+        # it needs an author and Hardcover has none: the book's other credits are offered, and the name you give is used
+        from heliograph.providers.base import NeedsAuthor
+        def needs(gid, book):
+            if not book.authors:
+                raise NeedsAuthor("needs an author")
+            sent.append(book.authors)
+        sent, shop.add_to_catalog, hc.credits = [], needs, (lambda ub: ["Brand Co"])
+        try:
+            eng.add_to_service(1, "pagebound")
+            assert False
+        except NeedsAuthor as e:
+            assert e.credits == ["Brand Co"]
+        eng.add_to_service(1, "pagebound", "Brand Co")
+        eng._add_later.join(5)
+        assert sent == [["Brand Co"]]
+        eng.state.save_link(1, "pagebound", remote_id=None, error=en.NO_MATCH, status=None)
         # the service answers with the book it made: linked at once, before its search lists it
         shop.add_to_catalog = lambda gid, b: "S9"
         shop.finalize = lambda cand: Match(cand["id"], 300)

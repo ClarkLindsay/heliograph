@@ -4,7 +4,7 @@ import time
 import requests
 from . import firebase
 from urllib.parse import quote
-from .base import Provider, AuthError, ProviderError, Match, mapped_page, clean_cover
+from .base import Provider, AuthError, NeedsAuthor, ProviderError, Match, mapped_page, clean_cover
 from ..matching import isbn_forms
 
 API = "https://api.fable.co"
@@ -38,8 +38,8 @@ class Fable(Provider):
             raise ValueError("Fable adds a book from its ISBN, and Hardcover has none for your edition. Fable's "
                              f"book request form takes it instead: {self.ADD_PAGE}")
         if not book.authors:
-            raise ValueError("Fable needs the book's author to add it, and Hardcover lists none for it: add one on "
-                             f"Hardcover, or use Fable's book request form: {self.ADD_PAGE}")
+            raise NeedsAuthor("Fable needs the book's author to add it, and Hardcover lists none for it. Add the "
+                              "author on Hardcover, or add it here with the name you'd like Fable to show.")
         have = self.by_isbn(isbn)
         if have:
             return have

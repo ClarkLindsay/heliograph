@@ -13,6 +13,7 @@ from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, pus
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import ASKED, Busy
+from .providers.base import NeedsAuthor
 from .providers.goodreads import REFRESHER_ACCOUNT
 
 INDEX = Path(__file__).with_name("web_index.html")
@@ -578,8 +579,13 @@ class Api:
         self._guard(self.e.set_skip, ub_id, key, bool(body.get("skip")))
         return self.book(ub_id)
 
-    def add(self, ub_id, key):
-        return {"linked": bool(self._guard(self.e.add_to_service, ub_id, key)), "book": self.book(ub_id)}
+    def add(self, ub_id, key, body=None):
+        def run():
+            try:
+                return {"linked": bool(self.e.add_to_service(ub_id, key, str((body or {}).get("author") or "")))}
+            except NeedsAuthor as e:                     # asked which name to give as the author
+                return {"needs_author": str(e), "credits": e.credits}
+        return dict(self._guard(run), book=self.book(ub_id))
 
     def push(self, ub_id, key):
         res = self._guard(self.e.push_now, ub_id, key)
@@ -1416,7 +1422,7 @@ def make_handler(hub, cfg, server_log):
                         raise ApiError(404, "unknown service")
                     return {"search": lambda: api.search(ub, key, body), "link": lambda: api.link(ub, key, body),
                             "unlink": lambda: api.unlink(ub, key), "skip": lambda: api.skip(ub, key, body),
-                            "push": lambda: api.push(ub, key), "add": lambda: api.add(ub, key)}[act]()
+                            "push": lambda: api.push(ub, key), "add": lambda: api.add(ub, key, body)}[act]()
             raise ApiError(404, "not found")
 
         def do_GET(self):

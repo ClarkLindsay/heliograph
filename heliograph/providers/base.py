@@ -30,6 +30,14 @@ class ProviderError(Exception):
     pass
 
 
+class NeedsAuthor(ValueError):
+    """The service needs the book's author to add it, and Hardcover lists none: credits holds the book's other credits
+    there (e.g. a "Brand"), to offer instead."""
+    def __init__(self, message, credits=()):
+        super().__init__(message)
+        self.credits = list(credits)
+
+
 class TryLater(ProviderError):
     """This one book can't be looked up right now, through no fault of its own; the service's other books can. Asked
     again at the next sync."""

@@ -192,6 +192,16 @@ class HardcoverClient:
             raise HardcoverError(f"Hardcover didn't add it: {(res or {}).get('error') or 'no response'}")
         return res["id"]
 
+    def credits(self, ub_id):
+        """Everyone credited on your copy of the book, authors or not (a "Brand", an illustrator...), as Hardcover
+        lists them."""
+        d = self._q("""query($id: Int!) { user_books(where: {id: {_eq: $id}}) {
+            book { contributions { contribution author { name } } }
+            edition { contributions { contribution author { name } } } } }""", {"id": int(ub_id)})
+        rows = (d.get("user_books") or [{}])[0] if d.get("user_books") else {}
+        people = [c for part in ("edition", "book") for c in ((rows.get(part) or {}).get("contributions") or [])]
+        return list(dict.fromkeys(c["author"]["name"] for c in people if (c.get("author") or {}).get("name")))
+
     def add_to_catalog(self, goodreads_id):
         """Add a book Hardcover doesn't have, from its Goodreads page (Hardcover's own import). -> (book id, edition id
         or None). The same page twice gives the same book."""

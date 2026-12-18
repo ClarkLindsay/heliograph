@@ -5,6 +5,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
+- **Books → ⊘ Skipping a service**: a filter for the books you've chosen to skip a service for.
 - **Add a book a service doesn't have.** When Pagebound has no match, **Add to Pagebound** adds the book from its
   Goodreads page. **Add to Fable** makes the book from your edition's ISBN, as Fable's browser extension does.
   StoryGraph gets **Add to StoryGraph…**: your edition's details to copy, and a link to its own form. In **Tools → BookOrbit**, pasting a Goodreads link under **Find on Hardcover…** adds the book to Hardcover and links it. Hardcover

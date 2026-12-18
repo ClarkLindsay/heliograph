@@ -17,7 +17,7 @@ from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
 from .hardcover import HardcoverClient, HardcoverDailyLimit, web_image
-from .providers.base import AuthError, Match, Provider, ReadMissing, TryLater, is_audio
+from .providers.base import AuthError, Match, NeedsAuthor, Provider, ReadMissing, TryLater, is_audio
 
 
 def review_norm(text):
@@ -362,7 +362,7 @@ class Engine(BookOrbitJobs):
                     due[ub] = min(due.get(ub, link["link_failed_at"]), link["link_failed_at"])
         return sorted(due, key=due.get)[:RELINK_EACH]
 
-    def add_to_service(self, ub_id, key):
+    def add_to_service(self, ub_id, key, author=None):
         """Ask a service to add a book it doesn't have: from the book's Goodreads page (linked here already), or its
         ISBN."""
         p = self.provider(key)
@@ -379,8 +379,17 @@ class Engine(BookOrbitJobs):
                 self.hc().hydrate(b)
             except Exception as e:
                 self.log.debug("couldn't read the ISBN from Hardcover: %s", e)
-        with self.busy(key, why="adding a book"):
-            new = p.add_to_catalog(gid, b)
+        if author and author.strip():                    # you named the author (Hardcover has none)
+            b.authors = [author.strip()]
+        try:
+            with self.busy(key, why="adding a book"):
+                new = p.add_to_catalog(gid, b)
+        except NeedsAuthor as e:
+            try:
+                e.credits = self.hc().credits(ub_id)      # offered instead: the book's other credits on Hardcover
+            except Exception:
+                pass
+            raise
         asked = time.time()
         if new:                                          # the service said which book it made: linked now
             try:
