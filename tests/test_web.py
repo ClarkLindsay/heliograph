@@ -1118,6 +1118,17 @@ def test_app_tokens_and_the_app_routes():
             st, s = call(srv, "GET", "/api/app/summary", headers=app, cookie="")
             assert st == 200 and [b["title"] for b in s["reading"]] == ["Dune"] and s["reading"][0]["percent"] == 13
             assert {"needs", "services", "goal", "running"} <= set(s)
+            # Currently reading: the one Hardcover changed last comes first, whatever its percent; a copy saved
+            # without that time (not from Hardcover) keeps the one it had
+            eng.state.upsert_book(Book(2, "Emma", status="reading", pages=10, total_pages=400,
+                                       updated_at="2026-12-18T10:00:00Z"), time.time())
+            eng.state.upsert_book(Book(3, "Ulysses", status="reading", pages=390, total_pages=400,
+                                       updated_at="2026-12-17T10:00:00Z"), time.time())
+            eng.state.upsert_book(Book(2, "Emma", status="reading", pages=12, total_pages=400), time.time())
+            st, r = call(srv, "GET", "/api/books?status=reading&sort=recent")
+            assert [b["title"] for b in r["books"]] == ["Emma", "Ulysses", "Dune"]
+            assert [b["title"] for b in call(srv, "GET", "/api/app/summary", headers=app, cookie="")[1]["reading"]] == [
+                "Emma", "Ulysses", "Dune"]
             # ...but never on your account, the admin pages or the tokens themselves
             for method, path in (("POST", "/api/account/password"), ("GET", "/api/admin/users"), ("GET", "/api/apps"),
                                  ("POST", "/api/apps"), ("POST", "/api/apps/revoke")):

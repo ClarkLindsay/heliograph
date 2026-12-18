@@ -73,6 +73,7 @@ class Book:
     hydrated: bool = False
     edition_title: Optional[str] = None # your edition's own title; and the book's editors (neither is stored)
     editors: list = field(default_factory=list)
+    updated_at: Optional[str] = None    # when Hardcover last changed it (progress included), ISO
 
     @property
     def timed(self):
@@ -136,7 +137,7 @@ def book_from_ub(ub: dict) -> Book:
                 seconds=read.get("progress_seconds"),
                 total_seconds=(ub.get("edition") or {}).get("audio_seconds") or None, slug=book.get("slug"),
                 review=review_text(ub),
-                review_spoilers=bool(ub.get("review_has_spoilers")), cover=cover,)
+                review_spoilers=bool(ub.get("review_has_spoilers")), cover=cover, updated_at=ub.get("updated_at"),)
 
 
 # most browsers can't show these (1984's edition cover is a TIFF)

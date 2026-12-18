@@ -452,6 +452,8 @@ class Api:
         offset, limit = qint(q, "offset", 0), qint(q, "limit", 50, 1, 200)
         books = self.e.state.books(text or None, status or None)
         books.sort(key=lambda b: (STATUS_ORDER.get(b.status, 9), (b.title or "").lower()))
+        if (q.get("sort") or [""])[0] == "recent":           # the one you read last first (Home's Currently reading)
+            books.sort(key=lambda b: b.updated_at or "", reverse=True)
         by_book, prov = self.e.state.links_by_book(), self.enabled_providers
         views = [book_view(b, by_book.get(b.ub_id, {}), prov) for b in books]
         if problems:
@@ -484,7 +486,7 @@ class Api:
     def app_summary(self):
         """Everything the iPhone app's Home screen and widgets show, in one request."""
         st = self.status()
-        reading = sorted(self.e.state.books(status="reading"), key=lambda b: -(b.percent or 0))
+        reading = sorted(self.e.state.books(status="reading"), key=lambda b: b.updated_at or "", reverse=True)
         try:
             self.e.fill_covers(reading)
         except Exception:

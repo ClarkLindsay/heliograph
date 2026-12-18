@@ -30,6 +30,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   default.
 
 ### Changed
+- **Currently reading** on Home puts the book you read most recently first, instead of ordering by title or progress.
 - Reading stats are in colour: tinted tiles, a gradient chart with the busiest months lit, and authors and genres as chips. Card titles across the app use the home page's section headings.
 - **A new Want to Read never takes a book back.** If a service already has the book as started or read, Heliograph
   leaves it as it is there.

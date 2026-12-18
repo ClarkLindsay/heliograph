@@ -458,7 +458,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
   {const st=(n,u,l)=>h('div',{},h('b',{},n,u?h('small',{},u):null),h('span',{},l));fill(ui.cnt,st(s.books??0,'','in library'),st(s.last_end?s.examined??0:'—','','examined'),st(s.last_end?s.pushed??0:'—','','pushed'),st(next>0?Math.ceil(next/60):'—',next>0?'m':'','next sync'))}cards(s);
   if(ui.readKey!==String(s.last_end)||Date.now()-ui.readAt>60000){ui.readKey=String(s.last_end);ui.readAt=Date.now();reading();unrated()}
   return j.running?3000:8000}
- async function reading(){let r;try{r=await api('/api/books?'+new URLSearchParams({status:'reading',limit:30}))}catch(e){return}
+ async function reading(){let r;try{r=await api('/api/books?'+new URLSearchParams({status:'reading',limit:30,sort:'recent'}))}catch(e){return}
   if(tok!==tabToken||!ui)return;if(r.books.length)api('/api/pace').then(p=>{if(tok===tabToken&&ui&&sigOf(p.pace)!==sigOf(ui.pace)){ui.pace=p.pace;ui.readSig=null;drawReading(r)}}).catch(()=>{});
   drawReading(r)}
  function drawReading(r){const sig=sigOf(r.books);if(sig===ui.readSig)return;ui.readSig=sig;
