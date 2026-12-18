@@ -1209,6 +1209,9 @@ def make_handler(hub, cfg, server_log):
                 m = re.fullmatch(r"/api/book/(\d+)/about", path)
                 if m:
                     return api._guard(api.e.book_about, int(m.group(1)))
+                m = re.fullmatch(r"/api/book/(\d+)/editions", path)
+                if m:
+                    return api._guard(api.e.hardcover_editions, int(m.group(1)))
                 m = re.fullmatch(r"/api/book/(\d+)/similar", path)
                 if m:
                     return api._guard(api.e.similar_books, int(m.group(1)),
@@ -1406,6 +1409,14 @@ def make_handler(hub, cfg, server_log):
                 m = re.fullmatch(r"/api/book/(\d+)/rate/hide", path)
                 if m:
                     return api._guard(api.e.unrated_hide, int(m.group(1)))
+                m = re.fullmatch(r"/api/book/(\d+)/edition", path)          # you picked another edition
+                if m:
+                    try:
+                        ed = int(body["edition_id"])
+                    except (KeyError, TypeError, ValueError):
+                        raise ApiError(400, "Send edition_id")
+                    res = api._guard(api.e.hardcover_set_edition, int(m.group(1)), ed, True)
+                    return dict(res, book=api.book(int(m.group(1))))
                 m = re.fullmatch(r"/api/book/(\d+)/push-all", path)
                 if m:
                     return api.push_all(int(m.group(1)))

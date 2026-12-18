@@ -2070,8 +2070,24 @@ class Engine(BookOrbitJobs):
             raise ValueError("Set a Preferred edition language in Settings first")
         return {"language": lang, "books": self.hc().edition_cleanup(lang)}
 
-    def hardcover_set_edition(self, ub_id, edition_id):
-        lang = (self.common.get("preferred_language") or "").strip() or None
+    def hardcover_editions(self, ub_id):
+        """The editions of one of your Hardcover books to choose from (the most-read of each format), yours first,
+        then ones in your preferred language."""
+        from .bookorbit import HardcoverLookup
+        b = self.state.get_book(int(ub_id)) or self.hc().fetch_one(int(ub_id))
+        if not b:
+            raise ValueError("That book isn't in your Hardcover library")
+        eds = [dict(e) for e in HardcoverLookup(self.hc()).editions(b.book_id)]
+        lang = (self.common.get("preferred_language") or "").strip().lower()
+        for e in eds:
+            e["yours"] = e["id"] == b.edition_id
+        eds.sort(key=lambda e: (not e["yours"], bool(lang) and (e.get("language") or "").lower() != lang,
+                                -(e.get("users") or 0)))
+        return {"current": b.edition_id, "editions": eds,
+                "hardcover": f"https://hardcover.app/books/{b.slug}/editions" if getattr(b, "slug", None) else None}
+
+    def hardcover_set_edition(self, ub_id, edition_id, any_language=False):
+        lang = None if any_language else (self.common.get("preferred_language") or "").strip() or None
         res = self.hc().set_edition(int(ub_id), int(edition_id), lang)
         b = self.hc().fetch_one(int(ub_id))                     # refresh the local copy (title, ISBNs, pages)
         if b:

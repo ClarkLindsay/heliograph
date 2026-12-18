@@ -932,6 +932,26 @@ def test_health_check_finds_and_fixes():
         assert ("status", "R4", "read") in p.calls and ("rating", "R4", 3.0) in p.calls and held["R3"]["rating"] is None
 
 
+def test_pick_another_hardcover_edition():
+    from unittest import mock
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        hc.lib[1] = Book(1, "Dune", status="read", book_id=50, edition_id=7)
+        eng.run_once()
+        eng.common["preferred_language"] = "English"
+        eds = [{"id": 8, "users": 900, "language": "German", "format": "print"},
+               {"id": 9, "users": 40, "language": "English", "format": "audio"},
+               {"id": 7, "users": 10, "language": "English", "format": "print"}]
+        with mock.patch("heliograph.bookorbit.HardcoverLookup.editions", return_value=eds):
+            got = eng.hardcover_editions(1)
+        assert [e["id"] for e in got["editions"]] == [7, 9, 8] and got["editions"][0]["yours"]   # yours, then English
+        hc.set_edition, hc.fetch_one = mock.Mock(return_value={"old": 7, "new": 8, "reads_moved": 1}), lambda i: None
+        eng.hardcover_set_edition(1, 8, any_language=True)          # your own pick: any language
+        assert hc.set_edition.call_args[0] == (1, 8, None)
+        eng.hardcover_set_edition(1, 9)                             # the cleanup tool keeps to your language
+        assert hc.set_edition.call_args[0] == (1, 9, "English")
+
+
 def test_start_date_of_a_read_in_progress_follows_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
@@ -961,7 +981,7 @@ def test_start_date_of_a_read_in_progress_follows_hardcover():
 
 
 if __name__ == "__main__":
-    for t in (test_start_date_of_a_read_in_progress_follows_hardcover,
+    for t in (test_pick_another_hardcover_edition, test_start_date_of_a_read_in_progress_follows_hardcover,
               test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
               test_dates_changed_later_and_a_rating_taken_off,
               test_date_edits_are_found_without_the_book_counting_as_updated,
