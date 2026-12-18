@@ -373,12 +373,14 @@ class Engine(BookOrbitJobs):
             raise KeyError("unknown book")
         if p.ADDS_FROM == "Goodreads" and not gid:
             raise ValueError(f"Link this book on Goodreads first: {p.label} adds it from its Goodreads page")
-        if p.ADDS_FROM == "ISBN":                        # ISBNs aren't kept here: Hardcover's, for your edition
+        if p.ADDS_FROM in ("ISBN", "Hardcover"):         # ISBNs aren't kept here: Hardcover's, for your edition
             try:
                 b = self.hc().fetch_one(ub_id) or b
                 self.hc().hydrate(b)
+                if p.ADDS_FROM == "Hardcover":           # and the rest of what its add-a-book form asks for
+                    b.details = self.hc().edition_details(ub_id)
             except Exception as e:
-                self.log.debug("couldn't read the ISBN from Hardcover: %s", e)
+                self.log.debug("couldn't read the edition from Hardcover: %s", e)
         if author and author.strip():                    # you named the author (Hardcover has none)
             b.authors = [author.strip()]
         try:
@@ -399,7 +401,8 @@ class Engine(BookOrbitJobs):
                 return True
             except Exception as e:
                 self.log.debug("linking the added book %s: %s", new, e)
-        whence = f"Goodreads ({gid})" if p.ADDS_FROM == "Goodreads" else f"its ISBN ({b.isbn13 or b.isbn10})"
+        whence = {"Goodreads": f"Goodreads ({gid})", "ISBN": f"its ISBN ({b.isbn13 or b.isbn10})"}.get(
+            p.ADDS_FROM, "your Hardcover edition's details")
         self._history(b, p, [("link", f"asked {p.label} to add it from {whence}")], asked, dry=False)
         self.log.info("%s: asked to add '%s' from %s", p.label, b.title, whence)
         for wait in ADD_TRIES:

@@ -7,8 +7,8 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
-from .base import (Provider, AuthError, ProviderError, Match, ReadMissing, mapped_page, clean_cover, is_audio,
-                   read_to_date)
+from .base import (Provider, AuthError, NeedsAuthor, ProviderError, Match, ReadMissing, mapped_page, clean_cover,
+                   is_audio, read_to_date)
 
 FORMAT_RANK = ("paperback", "hardcover", "mass market", "digital", "ebook", "kindle")   # print first, then digital
 
@@ -434,6 +434,87 @@ class StoryGraph(Provider):
         res = parse_search(r.text)
         # editions you'd want first; the rest stay so their work's other editions can still be reached
         return sorted(res, key=lambda c: self.edition_problem(c["language"], c["format"]) is not None)
+
+    ADDS_FROM = "Hardcover"
+
+    def _picked(self, path, name, make=None):
+        """The id StoryGraph's author/publisher picker gives a name (the same search it runs), or a new one made as
+        its "add author" does (make: the JSON key), or None."""
+        name = (name or "").strip()
+        if not name:
+            return None
+        r = self._req("GET", path, params={"term": name},
+                      headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"})
+        try:
+            found = r.json() if r.status_code == 200 else []
+        except ValueError:
+            found = []
+        hit = (next((x for x in found if x.get("name") == name), None)
+               or next((x for x in found if (x.get("name") or "").casefold() == name.casefold()), None))
+        if hit or not make:
+            return hit and hit.get("id")
+        page = self._req("GET", "/books/new")
+        r = requests.post(BASE + path, json={make: {"name": name}}, timeout=30, allow_redirects=False,
+                          headers=self._headers({"Accept": "application/json", "X-CSRF-Token": _csrf(page.text) or "",
+                                                 "X-Requested-With": "XMLHttpRequest"}))
+        try:
+            return r.json().get("id") if 200 <= r.status_code < 300 else None
+        except ValueError:
+            return None
+
+    def add_to_catalog(self, goodreads_id, book):
+        """StoryGraph's own Add a book form, filled in from your Hardcover edition (book.details) and sent as its
+        Add book button does. One it already has (by ISBN) is used instead. -> the new book's id."""
+        d = getattr(book, "details", None) or {}
+        isbn = d.get("isbn") or book.isbn13 or book.isbn10
+        if isbn:
+            m = self.lookup_isbn(isbn, want_audio=book.audio)
+            if m:
+                return m.id
+        if not book.authors:
+            raise NeedsAuthor("StoryGraph needs the book's author to add it, and Hardcover lists none for it. Add the "
+                              "author on Hardcover, or add it here with the name you'd like StoryGraph to show.")
+        authors = [a for a in (self._picked("/authors", n, "author") for n in book.authors[:5]) if a]
+        if not authors:
+            raise ProviderError("StoryGraph wouldn't find or add the author")
+        page = self._req("GET", "/books/new")
+        csrf = _csrf(page.text)
+        if not csrf:
+            raise ProviderError("StoryGraph's Add a book form didn't load (signed out?)")
+        fmt = (d.get("format") or "").lower()
+        fmt = ("audio" if "audio" in fmt or book.audio else "digital" if "ebook" in fmt
+               else "hardcover" if "hardcover" in (d.get("binding") or "").lower() else "paperback")
+        pages = d.get("pages") or book.total_pages
+        fields = [("authenticity_token", csrf), ("book[title]", d.get("title") or book.title),
+                  ("book[author_ids][]", "")] + [("book[author_ids][]", a) for a in authors] + [
+                  ("book[isbn]", re.sub(r"[^0-9X]", "", (isbn or "").upper())), ("book[format]", fmt),
+                  ("book[number_of_pages]", str(pages) if pages and fmt != "audio" else ""),
+                  ("book[number_of_hours]", "%d:%02d" % divmod(int(secs) // 60, 60)
+                   if fmt == "audio" and (secs := d.get("seconds") or book.total_seconds) else ""),
+                  ("book[publication_date]", d.get("published") or ""),
+                  ("book[original_publication_year]", str(d.get("year") or 0)),
+                  ("book[language]", (d.get("language") or "english").lower()),
+                  ("book[published_book_attributes][publisher_id]",
+                   self._picked("/publishers", d.get("publisher")) or ""),
+                  ("book[not_a_book]", "0")]
+        files = None
+        if d.get("cover"):
+            try:
+                img = requests.get(d["cover"], timeout=30)
+                if img.status_code == 200 and img.content:
+                    files = {"book[cover_image]": ("cover.jpg", img.content, img.headers.get("content-type")
+                                                   or "image/jpeg")}
+            except requests.RequestException:
+                pass
+        r = requests.post(BASE + "/books", data=fields, files=files, timeout=60, allow_redirects=False,
+                          headers=self._headers({"Accept": "text/html,application/xhtml+xml"}))
+        new = self.parse_ref(r.headers.get("location") or "")
+        if not new:
+            why = [t.get_text(" ", strip=True) for t in BeautifulSoup(r.text or "", "html.parser").select(
+                ".error, .errors li, .field_with_errors + .error, #error_explanation li")][:3]
+            raise ProviderError(f"StoryGraph didn't add the book (HTTP {r.status_code})"
+                                + (": " + "; ".join(why) if why else ""))
+        return new
 
     def lookup_isbn(self, isbn, want_audio=False):
         res = self.search(isbn)

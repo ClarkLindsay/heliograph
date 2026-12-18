@@ -13,7 +13,7 @@ from heliograph.config import Config
 from heliograph.hardcover import Book, book_from_ub
 from heliograph.state import State
 from heliograph.providers import goodreads as gr, storygraph as sg, pagebound as pb, fable as fb
-from heliograph.providers.base import AuthError, BotCheck, ProviderError, mapped_page
+from heliograph.providers.base import AuthError, BotCheck, Match, ProviderError, mapped_page
 
 LOG = logging.getLogger("t")
 
@@ -1327,6 +1327,44 @@ def test_fable_flow():
             assert p.read_state("B1")["rating"] is None                # not reviewed
 
 
+def test_storygraph_adds_a_book_from_your_hardcover_edition():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["storygraph"].update(enabled=True, session_cookie="S")
+        p, posts = sg.StoryGraph(c, LOG), []
+        form = '<meta name="csrf-token" content="TOK">'
+        def get(method, url, **kw):
+            if url.endswith("/books/new"):
+                return Resp(200, form, url=url)
+            if url.endswith("/authors"):
+                return Resp(200, [{"id": "A2", "name": "Ann Leeds"}, {"id": "A1", "name": "Ann Lee"}], url=url)
+            if url.endswith("/publishers"):
+                return Resp(200, [{"id": "P1", "name": "Tor Books"}], url=url)
+            return Resp(200, "<html></html>", url=url)
+        def post(url, **kw):
+            posts.append((url, kw))
+            return Resp(302, "", headers={"location": sg.BASE + "/books/11111111-2222-3333-4444-555555555555"})
+        b = Book(1, "Far Shore", authors=["Ann Lee"], status="want")
+        b.details = {"title": "Far Shore", "pages": 300, "published": "2020-05-01", "year": 2019,
+                     "isbn": "978-0-00-000000-2", "format": "Ebook", "language": "English", "publisher": "Tor Books "}
+        with (mock.patch("requests.request", side_effect=get), mock.patch("requests.post", side_effect=post),
+              mock.patch.object(p, "lookup_isbn", return_value=None)):
+            assert p.add_to_catalog(None, b) == "11111111-2222-3333-4444-555555555555"
+        url, kw = posts[-1]
+        sent = dict(kw["data"])
+        assert url == sg.BASE + "/books" and sent["authenticity_token"] == "TOK"
+        assert [v for k, v in kw["data"] if k == "book[author_ids][]"] == ["", "A1"]       # the exact name only
+        assert (sent["book[isbn]"], sent["book[format]"], sent["book[number_of_pages]"]) == ("9780000000002", "digital",
+                                                                                          "300")
+        assert sent["book[original_publication_year]"] == "2019" and sent["book[language]"] == "english"
+        assert sent["book[number_of_hours]"] == ""                                       # an audiobook's length only
+        assert sent["book[published_book_attributes][publisher_id]"] == "P1"
+        # it's there already (found by ISBN): that one, nothing added
+        posts.clear()
+        with mock.patch.object(p, "lookup_isbn", return_value=Match("OLD")):
+            assert p.add_to_catalog(None, b) == "OLD" and not posts
+
+
 def test_fable_adds_a_book_from_its_isbn():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp)
@@ -1691,7 +1729,8 @@ def test_start_date_of_a_book_in_progress():
     assert pb.status_payload("reading", was_finished)["started_reading_at"] == pb.pb_date()
 
 
-ALL = [test_fable_adds_a_book_from_its_isbn,
+ALL = [test_storygraph_adds_a_book_from_your_hardcover_edition,
+       test_fable_adds_a_book_from_its_isbn,
        test_adding_a_missing_book, test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
        test_goodreads_keeps_its_form_token, test_goodreads_reads_a_books_shelves_from_its_editor,
        test_goodreads_blocked_my_books_stops_nothing_else,

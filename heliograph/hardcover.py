@@ -192,6 +192,24 @@ class HardcoverClient:
             raise HardcoverError(f"Hardcover didn't add it: {(res or {}).get('error') or 'no response'}")
         return res["id"]
 
+    def edition_details(self, ub_id):
+        """What a service's own add-a-book form asks for, from your Hardcover edition: title, ISBN, pages, format,
+        dates, language, publisher, cover."""
+        d = self._q("""query($id: Int!) { user_books(where: {id: {_eq: $id}}) {
+            book { title release_year }
+            edition { title pages audio_seconds release_date isbn_13 isbn_10 edition_format reading_format { format }
+                      language { language } publisher { name } cached_image } } }""", {"id": int(ub_id)})
+        row = (d.get("user_books") or [{}])[0]
+        bk, ed = row.get("book") or {}, row.get("edition") or {}
+        return {"title": ed.get("title") or bk.get("title"), "pages": ed.get("pages"),
+                "seconds": ed.get("audio_seconds"),
+                "published": (ed.get("release_date") or "")[:10] or None,
+                "year": bk.get("release_year") or (int(ed["release_date"][:4]) if ed.get("release_date") else None),
+                "isbn": ed.get("isbn_13") or ed.get("isbn_10"),
+                "format": (ed.get("reading_format") or {}).get("format"),
+                "binding": ed.get("edition_format"), "language": (ed.get("language") or {}).get("language"),
+                "publisher": (ed.get("publisher") or {}).get("name"), "cover": image_url(ed.get("cached_image"))}
+
     def credits(self, ub_id):
         """Everyone credited on your copy of the book, authors or not (a "Brand", an illustrator...), as Hardcover
         lists them."""
