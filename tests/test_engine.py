@@ -655,7 +655,7 @@ def test_a_service_adds_a_book_from_goodreads():
         shop.add_to_catalog = asked.append
         looks = []
         shop.find = lambda *a, **k: looks.append(1) or (asked and len(looks) >= 3 and Match("S1", 300))
-        en.ADD_TRIES, en.ADD_LATER = (0, 0), 0
+        en.ADD_TRIES, en.ADD_LATER = (0, 0), (0,)
         eng.providers.append(shop)
         eng.config["pagebound"]["enabled"] = True
         hc.lib[1] = Book(1, "Far Shore", status="want")
@@ -686,6 +686,12 @@ def test_a_service_adds_a_book_from_goodreads():
         eng._add_later.join(5)
         link = eng.state.link(1, "pagebound")
         assert link["error"] == en.ASKED and 0 < link["link_failed_at"] - (time.time() - en.RELINK_AFTER) <= en.ADD_WAIT
+        # the service answers with the book it made: linked at once, before its search lists it
+        shop.add_to_catalog = lambda gid: "S9"
+        shop.finalize = lambda cand: Match(cand["id"], 300)
+        shop.parse_ref = lambda t: t
+        assert eng.add_to_service(1, "pagebound") is True
+        assert eng.state.link(1, "pagebound")["remote_id"] == "S9"
 
 
 def test_unmatched_books_are_looked_for_again():

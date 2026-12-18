@@ -135,6 +135,11 @@ class Pagebound(Provider):
         if not 200 <= code < 300:
             raise ProviderError(f"Pagebound didn't take the book (HTTP {code}): "
                                 f"{(d or {}).get('error') if isinstance(d, dict) else ''}".rstrip(": "))
+        self.log.debug("Pagebound add_book answered: %s", str(d)[:500])
+        book = (d.get("book") or d) if isinstance(d, dict) else {}
+        if isinstance(book, dict) and book.get("id") and book.get("uuid"):
+            return f"{book['id']}:{book['uuid']}"      # the new book, linkable before search lists it
+        return None
 
     def check_auth(self):
         self._ensure(force=True)

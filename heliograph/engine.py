@@ -33,7 +33,7 @@ def review_norm(text):
 NO_MATCH = "no confident match found"
 ASKED = "asked to add it: looked for again shortly"
 ADD_TRIES = (2, 8)               # after asking a service to add a book: looked for 2 s and 10 s later, while you wait,
-ADD_LATER = 50                   # then at a minute,
+ADD_LATER = (20, 30)             # then at 30 s and a minute (its search can take that long to list it),
 ADD_WAIT = 15 * 60               # and at 15 minutes, at a sync
 RELINK_EACH = 5                  # unmatched books looked for again at one sync, longest ago first
 RELINK_AFTER = 6 * 3600          # retry an unmatched book every 6h
@@ -373,18 +373,31 @@ class Engine(BookOrbitJobs):
         if not gid:
             raise ValueError(f"Link this book on Goodreads first: {p.label} adds it from its Goodreads page")
         with self.busy(key, why="adding a book"):
-            p.add_to_catalog(gid)
+            new = p.add_to_catalog(gid)
         asked = time.time()
+        if new:                                          # the service said which book it made: linked now
+            try:
+                self.link_candidate(ub_id, key, ref=new)
+                self.push_now(ub_id, key)                # and its status sent, as at a sync
+                self.log.info("%s: added '%s' and linked it (%s)", p.label, b.title, new)
+                return True
+            except Exception as e:
+                self.log.debug("linking the added book %s: %s", new, e)
         self._history(b, p, [("link", f"asked {p.label} to add it from Goodreads ({gid})")], asked, dry=False)
         self.log.info("%s: asked to add '%s' from its Goodreads page (%s)", p.label, b.title, gid)
         for wait in ADD_TRIES:
             time.sleep(wait)
             if self._look_for_added(ub_id, key, asked):
                 return True
-        self._add_later = threading.Thread(target=self._look_for_added, args=(ub_id, key, asked, ADD_LATER),
-                                           daemon=True, name="add-" + key)
+        self._add_later = threading.Thread(target=self._look_later, args=(ub_id, key, asked), daemon=True,
+                                           name="add-" + key)
         self._add_later.start()
         return False
+
+    def _look_later(self, ub_id, key, asked):
+        for wait in ADD_LATER:
+            if self._look_for_added(ub_id, key, asked, wait):
+                return
 
     def _look_for_added(self, ub_id, key, asked, wait=0):
         """Look on the service for a book it was asked to add; if it isn't there yet, the next look is 15 minutes after
