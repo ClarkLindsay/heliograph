@@ -85,6 +85,19 @@ input[type=checkbox],input[type=radio]{accent-color:var(--acc2);cursor:pointer}
 .card:hover{border-color:#5a6cff77;box-shadow:0 0 0 1px #5a6cff2a,0 8px 30px -8px #6c5cff55}
 .cards>.card:hover{transform:translateY(-2px)}
 .card h3{margin:0 0 4px;font-size:15px}
+.card>h3:first-child:not(:has(svg,img)),.card>.row:first-child>h3,.card h3.csect,.subsect{display:flex;align-items:center;gap:9px;font-size:16.5px;font-weight:650;letter-spacing:-.02em}
+.card>h3:first-child:not(:has(svg,img))::before,.card>.row:first-child>h3::before,.card h3.csect::before,.subsect::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:var(--sun);
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--sun) 20%,transparent),0 0 10px var(--sun)}
+.card>h3:first-child:not(:has(svg,img))::after,.card>.row:first-child>h3::after,.card h3.csect::after,.subsect::after{content:"";flex:1;min-width:12px;height:2px;margin-left:4px;border-radius:2px;opacity:.55;
+ background:repeating-linear-gradient(90deg,var(--sun) 0 3px,transparent 3px 9px,var(--acc2) 9px 21px,transparent 21px 27px);
+ -webkit-mask-image:linear-gradient(90deg,#000 20%,transparent);mask-image:linear-gradient(90deg,#000 20%,transparent)}
+.subsect{font:600 11.5px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:16px 0 8px;gap:8px}
+.subsect::before{width:5px;height:5px;box-shadow:0 0 0 2px color-mix(in srgb,var(--sun) 20%,transparent),0 0 8px var(--sun)}
+.stile{--c:var(--acc);min-width:88px;flex:1 1 120px;padding:9px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);
+ background:linear-gradient(160deg,color-mix(in srgb,var(--c) 14%,transparent),color-mix(in srgb,var(--c) 3%,transparent));box-shadow:0 0 16px color-mix(in srgb,var(--c) 12%,transparent)}
+.stile>b{display:block;font:600 24px/1.2 var(--mono);font-variant-numeric:tabular-nums;color:var(--c);text-shadow:0 0 14px color-mix(in srgb,var(--c) 45%,transparent)}
+.chip.tint{--c:var(--acc);font-size:12.5px;padding:3px 10px;margin:2px 4px 2px 0;color:var(--fg);border-color:color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.chip.tint b{color:var(--c);font:600 11.5px var(--mono);margin-left:5px}.chip.tint.top{border-color:var(--sun);box-shadow:0 0 10px var(--sunglow)}
 pre{font-family:var(--mono);line-height:1.6;background:var(--pre);border:1px solid var(--line);border-radius:10px;padding:11px;overflow:auto;max-height:340px;font-size:12px;white-space:pre-wrap;color:var(--prefg);box-shadow:inset 0 0 24px #4d9fff0d}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 7px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--mut);font:500 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.09em}
@@ -1158,29 +1171,31 @@ function statsCard(){const box=h('div',{class:'card',style:'margin-bottom:12px'}
  const n=x=>x==null?'—':Number(x).toLocaleString();
  const load=async(q,key)=>{cur=key;Object.entries(btns).forEach(([k,b])=>b.classList.toggle('pri',k===key));fill(body,h('span',{class:'small mut'},'Loading…'));
   try{draw(await api('/api/stats?'+new URLSearchParams(q)))}catch(e){fill(body,h('div',{class:'msg bad small'},e.message))}};
- const tile=(v,l)=>h('div',{style:'min-width:88px'},h('div',{style:'font:600 22px/1.2 var(--mono);font-variant-numeric:tabular-nums'},v),h('div',{class:'small mut'},l));
+ const tile=(v,l,c)=>h('div',{class:'stile',style:`--c:var(--${c})`},h('b',{},v),h('div',{class:'small mut'},l));
  const chart=s=>{const ps=s.periods||[];if(ps.length<2)return null;const max=Math.max(1,...ps.map(p=>p.books));
   const top=ps.reduce((a,p)=>p.books>a.books?p:a,ps[0]);const read=h('div',{class:'small',style:'min-height:1.4em;font-variant-numeric:tabular-nums'},'\u00a0');
   const say=p=>read.textContent=`${p.label}: ${p.books} book${p.books===1?'':'s'}`+(p.pages?` · ${p.pages.toLocaleString()} pages`:'');
   const every=Math.ceil(ps.length/12);
-  return h('div',{style:'margin-top:12px'},h('div',{class:'small mut'},`Books finished by ${s.by}`),
+  return h('div',{style:'margin-top:12px'},h('div',{class:'subsect'},`Books finished by ${s.by}`),
    h('div',{role:'img','aria-label':`Books finished by ${s.by}: `+ps.map(p=>`${p.label} ${p.books}`).join(', '),
      style:'display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:18px;border-bottom:1px solid var(--track)',onmouseleave:()=>read.textContent='\u00a0'},
     ps.map(p=>h('div',{tabindex:0,title:`${p.label}: ${p.books}`,onmouseenter:()=>say(p),onfocus:()=>say(p),
       style:'flex:1;min-width:0;max-width:28px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:default;outline-offset:2px'},
-     h('div',{style:`position:relative;width:100%;height:${p.books/max*100}%;min-height:${p.books?2:0}px;background:var(--acc);border-radius:4px 4px 0 0`},
-      p===top&&p.books?h('div',{style:'position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font:500 11px var(--mono);color:var(--fg,currentColor)'},String(p.books)):null)))),
+     h('div',{style:`position:relative;width:100%;height:${p.books/max*100}%;min-height:${p.books?2:0}px;border-radius:4px 4px 0 0;`+(p.books===max&&p.books?'background:linear-gradient(180deg,var(--sun),var(--acc2));box-shadow:0 0 14px var(--sunglow)':'background:linear-gradient(180deg,var(--acc2),var(--acc));box-shadow:0 0 10px color-mix(in srgb,var(--acc) 30%,transparent)')},
+      p===top&&p.books?h('div',{style:'position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font:600 11px var(--mono);color:var(--sun)'},String(p.books)):null)))),
    h('div',{style:'display:flex;gap:2px;margin-top:3px'},ps.map((p,i)=>h('div',{class:'mut',style:'flex:1;min-width:0;max-width:28px;font-size:10px;text-align:center;overflow:visible;white-space:nowrap'},i%every?'':p.label))),
    read,
    h('details',{class:'small'},h('summary',{},'As a table'),h('table',{class:'small grid'},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{},'Books'),h('th',{},'Pages')),
     ps.map(p=>h('tr',{},h('td',{},p.label),h('td',{},String(p.books)),h('td',{},p.pages.toLocaleString()))))))};
- const list=(t,xs,path)=>xs&&xs.length?h('div',{style:'margin-top:10px'},h('div',{class:'small mut'},t),h('div',{class:'small'},xs.map((x,i)=>h('span',{},i?' · ':'',x.slug?h('a',{href:`https://hardcover.app/${path}/${encodeURIComponent(x.slug)}`,target:'_blank',rel:'noopener noreferrer',title:`${x.name} on Hardcover`},x.name):x.name,` (${x.books})`)))):null;
+ const list=(t,xs,path,c)=>xs&&xs.length?h('div',{style:'margin-top:4px'},h('div',{class:'subsect'},t),h('div',{},xs.map((x,i)=>{const lab=[x.name,h('b',{},String(x.books))];
+   return x.slug?h('a',{class:'chip tint'+(i?'':' top'),style:`--c:var(--${c})`,href:`https://hardcover.app/${path}/${encodeURIComponent(x.slug)}`,target:'_blank',rel:'noopener noreferrer',title:`${x.name} on Hardcover`},lab)
+    :h('span',{class:'chip tint'+(i?'':' top'),style:`--c:var(--${c})`},lab)}))):null;
  const draw=s=>{if(!s.books){fill(body,h('p',{class:'small mut'},`${s.label}: no finished books on Hardcover.`));return}
-  fill(body,h('div',{class:'row',style:'gap:18px;flex-wrap:wrap;align-items:flex-start;margin-top:4px'},
-    tile(n(s.books),s.rereads?`books (${s.rereads} reread${s.rereads===1?'':'s'})`:'books'),tile(n(s.pages),s.pages_a_day?`pages · ${s.pages_a_day}/day`:'pages'),
-    s.hours?tile(n(s.hours),`hours listened · ${s.audiobooks} audiobook${s.audiobooks===1?'':'s'}`):null,
-    s.average!=null?tile('★'+s.average,`average of ${s.rated} rated`):null,s.median_days!=null?tile(n(s.median_days),'days a book (median)'):null),
-   chart(s),list('Most-read authors',s.authors,'authors'),list('Genres',s.genres,'browse/tags/genre'),
+  fill(body,h('div',{class:'row',style:'gap:10px;flex-wrap:wrap;align-items:stretch;margin-top:4px'},
+    tile(n(s.books),s.rereads?`books (${s.rereads} reread${s.rereads===1?'':'s'})`:'books','acc'),tile(n(s.pages),s.pages_a_day?`pages · ${s.pages_a_day}/day`:'pages','acc2'),
+    s.hours?tile(n(s.hours),`hours listened · ${s.audiobooks} audiobook${s.audiobooks===1?'':'s'}`,'cyan'):null,
+    s.average!=null?tile('★'+s.average,`average of ${s.rated} rated`,'sun'):null,s.median_days!=null?tile(n(s.median_days),'days a book (median)','ok'):null),
+   chart(s),list('Most-read authors',s.authors,'authors','acc'),list('Genres',s.genres,'browse/tags/genre','acc2'),
    h('div',{class:'small mut',style:'margin-top:10px'},`${s.label}${s.start?` (${s.start} to ${s.end})`:''}. From your finished reads on Hardcover, by finish date; a reread counts again.`))};
  fill(box,h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Reading stats')),
   h('div',{class:'row',style:'gap:6px;flex-wrap:wrap;margin:8px 0'},ranges.map(([k,l])=>btns[k]=h('button',{class:'btn small',onclick:()=>load({range:k},k)},l))),
@@ -1197,7 +1212,7 @@ function wrappedCard(){const list=h('div',{class:'row',style:'gap:8px;flex-wrap:
   monthRow())}
 function monthRow(){const t=new Date(),ago=n=>{const d=new Date(t.getFullYear(),t.getMonth()-n,1);return [`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,`${WR_MONTHS[d.getMonth()]} ${d.getFullYear()}`]};
  const pick=h('select',{'aria-label':'Month'},Array.from({length:24},(_,i)=>{const [v,l]=ago(i+1);return h('option',{value:v},l)}));
- return h('div',{style:'margin-top:14px;padding-top:14px;border-top:1px solid var(--line)'},h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'Your month in books'),
+ return h('div',{style:'margin-top:14px;padding-top:14px;border-top:1px solid var(--line)'},h('div',{class:'row'},h('h3',{class:'grow csect',style:'margin:0'},'Your month in books'),
    h('button',{class:'btn small pri',onclick:()=>openWrapped(ago(0)[0],false)},`${WR_MONTHS[t.getMonth()]} so far`)),
   h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'small mut grow'},'Any other:'),pick,h('button',{class:'btn small',onclick:()=>openWrapped(pick.value,false)},'Open')))}
 
