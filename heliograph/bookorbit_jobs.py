@@ -15,6 +15,9 @@ from . import bookorbit, covershape, smartmatch, wantlist
 from .hardcover import HardcoverDailyLimit
 from .providers.base import AuthError
 
+# a Goodreads book page: the host itself, not a link that merely mentions it
+GOODREADS_BOOK = re.compile(r"\s*(?:https?://)?(?:www\.|m\.)?goodreads\.com/(?:\w+/)?book/show/(\d+)")
+
 OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books added since are marked this often
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
@@ -660,7 +663,7 @@ class BookOrbitJobs:
         """A book Hardcover doesn't have: added to Hardcover from its Goodreads page (a link or its number), then
         linked here."""
         p = self._bo_item(key)
-        m = re.search(r"goodreads\.com/(?:\w+/)?book/show/(\d+)", ref or "") or re.fullmatch(r"\s*(\d+)\s*", ref or "")
+        m = GOODREADS_BOOK.match(ref or "") or re.fullmatch(r"\s*(\d+)\s*", ref or "")
         if not m:
             raise ValueError("Paste the book's Goodreads link, like https://www.goodreads.com/book/show/12345")
         hc = self.hc()
@@ -684,7 +687,7 @@ class BookOrbitJobs:
     def bookorbit_link(self, key, ref):
         """You picked a search result, or pasted a Hardcover book / edition: link it (the edition picked for your
         files unless you pasted one)."""
-        if "goodreads.com/" in str(ref):                # not on Hardcover: added from its Goodreads page
+        if GOODREADS_BOOK.match(str(ref)):              # not on Hardcover: added from its Goodreads page
             return self.bookorbit_add_to_hardcover(key, ref)
         p = self._bo_item(key)
         what, ident = bookorbit.parse_ref(str(ref))
