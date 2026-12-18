@@ -236,6 +236,17 @@ def test_find_on_hardcover_and_paste():
             # a pasted edition URL is used exactly, even an audiobook, and the language fix goes with it
             eng.bookorbit_link("1", "https://hardcover.app/books/dune/editions/13")
             assert client.updates[-1] == (1, {"hardcoverId": "dune", "hardcoverEditionId": "13", "language": "eng"})
+            # not on Hardcover: added from its Goodreads page, then linked (Hardcover's new book and its edition)
+            added = []
+            eng.hc = lambda: type("HC", (), {"add_to_catalog": lambda self, gid: added.append(gid) or (2, 21)})()
+            eng.bookorbit_add_to_hardcover("2", "https://www.goodreads.com/en/book/show/4321.Some_Unknown_Book")
+            assert added == ["4321"] and client.updates[-1] == (2, {"hardcoverId": "the-hobbit",
+                                                                    "hardcoverEditionId": "21"})
+            try:
+                eng.bookorbit_add_to_hardcover("2", "not a link")
+                assert False
+            except ValueError:
+                pass
             for bad in ("nope-not-a-book", "edition:999"):
                 try:
                     eng.bookorbit_link("1", bad)

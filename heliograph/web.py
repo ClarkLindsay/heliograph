@@ -325,11 +325,17 @@ def link_view(link, provider):
 def book_view(b, links, providers):
     pct = b.percent
     svcs = {p.key: link_view(links.get(p.key) or dict(p_default(p)), p) for p in providers}
+    on_goodreads = bool((links.get("goodreads") or {}).get("remote_id"))
+    for p in providers:                                  # not on that service: it can add it from Goodreads
+        if p.ADDS_FROM and on_goodreads and svcs[p.key]["state"] == "nomatch":
+            svcs[p.key]["can_add"] = p.ADDS_FROM
+        elif p.ADD_PAGE and svcs[p.key]["state"] == "nomatch":
+            svcs[p.key]["add_page"] = p.ADD_PAGE
     return {"id": b.ub_id, "title": b.title, "authors": b.authors, "status": b.status, "pages": b.pages,
             "total_pages": b.total_pages, "percent": pct, "rating": b.rating, "finished_on": b.finished_on,
             "listened": [b.seconds, b.total_seconds] if b.timed else None,
             "services": svcs, "back": next((v["held"] for v in svcs.values() if v["held"]), None),
-            "cover": b.cover or None}
+            "cover": b.cover or None, "isbn": b.isbn13 or b.isbn10}
 
 
 def p_default(_p):
@@ -562,6 +568,10 @@ class Api:
 
     def skip(self, ub_id, key, body):
         self._guard(self.e.set_skip, ub_id, key, bool(body.get("skip")))
+        return self.book(ub_id)
+
+    def add(self, ub_id, key):
+        self._guard(self.e.add_to_service, ub_id, key)
         return self.book(ub_id)
 
     def push(self, ub_id, key):
@@ -1313,6 +1323,9 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/bookorbit/aside":
                     return api._guard(api.e.bookorbit_set_aside, str(body.get("key") or ""),
                                       body.get("aside") is not False)
+                if path == "/api/bookorbit/add":
+                    return api._guard(api.e.bookorbit_add_to_hardcover, str(body.get("key") or ""),
+                                      str(body.get("ref") or ""))
                 if path == "/api/bookorbit/link":
                     return api._guard(api.e.bookorbit_link, str(body.get("key") or ""), str(body.get("ref") or ""))
                 if path == "/api/health/check":
@@ -1389,14 +1402,14 @@ def make_handler(hub, cfg, server_log):
                 m = re.fullmatch(r"/api/test/(\w+)", path)
                 if m:
                     return api.test(m.group(1))
-                m = re.fullmatch(r"/api/book/(\d+)/(\w+)/(search|link|unlink|skip|push)", path)
+                m = re.fullmatch(r"/api/book/(\d+)/(\w+)/(search|link|unlink|skip|push|add)", path)
                 if m:
                     ub, key, act = int(m.group(1)), m.group(2), m.group(3)
                     if api.e.provider(key) is None:
                         raise ApiError(404, "unknown service")
                     return {"search": lambda: api.search(ub, key, body), "link": lambda: api.link(ub, key, body),
                             "unlink": lambda: api.unlink(ub, key), "skip": lambda: api.skip(ub, key, body),
-                            "push": lambda: api.push(ub, key)}[act]()
+                            "push": lambda: api.push(ub, key), "add": lambda: api.add(ub, key)}[act]()
             raise ApiError(404, "not found")
 
         def do_GET(self):

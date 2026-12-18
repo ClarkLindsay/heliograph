@@ -563,6 +563,7 @@ class StoryGraph(Provider):
         return " ".join(x for x in (lang, kind) if x) or "usable"
 
     CAN_REMOVE = True
+    ADD_PAGE = BASE + "/books/new"
 
     def remove_book(self, remote_id):
         """StoryGraph's own "remove book" button (removes your status, dates and tags for this edition)."""

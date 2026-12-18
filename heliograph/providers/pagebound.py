@@ -125,6 +125,17 @@ class Pagebound(Provider):
             data = None
         return r.status_code, data
 
+    ADDS_FROM = "Goodreads"
+
+    def add_to_catalog(self, goodreads_id):
+        """Pagebound's own "Add a missing book": it reads the book's Goodreads page. The book shows up in its search
+        a little later, so it's looked for again then."""
+        code, d = self._req("/api/v1/goodreads/add_book", "POST",
+                            {"goodreads_url": f"https://www.goodreads.com/book/show/{goodreads_id}"})
+        if not 200 <= code < 300:
+            raise ProviderError(f"Pagebound didn't take the book (HTTP {code}): "
+                                f"{(d or {}).get('error') if isinstance(d, dict) else ''}".rstrip(": "))
+
     def check_auth(self):
         self._ensure(force=True)
         return "Pagebound login OK"

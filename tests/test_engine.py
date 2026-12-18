@@ -645,6 +645,42 @@ def test_an_edition_you_pick_is_linked_even_if_it_would_not_be_chosen():
         assert m.id == "R-fr" and eng.state.link(1, "goodreads")["remote_id"] == "R-fr"
 
 
+def test_a_service_adds_a_book_from_goodreads():
+    from heliograph import engine as en
+    from heliograph.web import book_view
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="push")
+        shop, asked = Fake(eng.config, eng.log), []
+        shop.key, shop.label, shop.ADDS_FROM = "pagebound", "Shop", "Goodreads"
+        shop.add_to_catalog = asked.append
+        shop.find = lambda *a, **k: asked and Match("S1", 300)
+        eng.providers.append(shop)
+        eng.config["pagebound"]["enabled"] = True
+        hc.lib[1] = Book(1, "Far Shore", status="want")
+        eng.state.upsert_book(hc.lib[1], time.time())
+        eng.state.save_link(1, "pagebound", error=en.NO_MATCH, link_failed_at=time.time())
+
+        def view():
+            links = {k: eng.state.link(1, k) for k in ("goodreads", "pagebound")}
+            return book_view(eng.state.get_book(1), links, [p, shop])["services"]["pagebound"]
+        assert "can_add" not in view()                          # it needs the book's Goodreads page
+        try:
+            eng.add_to_service(1, "pagebound")
+            assert False
+        except ValueError:
+            pass
+        eng.state.save_link(1, "goodreads", remote_id="G1")
+        assert view()["can_add"] == "Goodreads"
+        eng.add_to_service(1, "pagebound")
+        assert asked == ["G1"] and eng.state.link(1, "pagebound")["error"] == en.ASKED
+        hc.fetch_updated_since = lambda ts: []
+        eng.run_once()
+        assert not eng.state.link(1, "pagebound")["remote_id"]       # given a few minutes first
+        eng.state.save_link(1, "pagebound", link_failed_at=time.time() - en.RELINK_AFTER - 1)
+        eng.run_once()
+        assert eng.state.link(1, "pagebound")["remote_id"] == "S1"
+
+
 def test_unmatched_books_are_looked_for_again():
     from heliograph import engine as en
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -901,6 +937,7 @@ if __name__ == "__main__":
               test_date_edits_are_found_without_the_book_counting_as_updated,
               test_the_next_in_a_series_is_not_a_second_copy, test_unmatched_books_are_looked_for_again,
               test_an_edition_you_pick_is_linked_even_if_it_would_not_be_chosen,
+              test_a_service_adds_a_book_from_goodreads,
               test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews,
               test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow,
               test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed,

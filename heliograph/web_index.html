@@ -840,7 +840,7 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   const finder=()=>{if(panel.firstChild){panel.replaceChildren();return}
    const q=h('input',{type:'text',class:'grow',value:[i.title,...(i.authors||[]).slice(0,1)].join(' ')});
    const paste=h('input',{type:'text',class:'grow',placeholder:'…or paste a Hardcover book or edition URL, a slug or book id, or edition:<id>'});
-   const list=h('div'),msg=h('div');
+   const list=h('div'),msg=h('div'),gr=h('input',{type:'text',class:'grow',placeholder:'Goodreads link, to add it to Hardcover'});
    const use=async(ref,btn)=>{busy(btn,'Linking…');try{took(await api('/api/bookorbit/link',{key:i.key,ref}))}catch(x){unbusy(btn);note(msg,x.message,'bad')}};
    const row=c=>h('div',{class:'cand'},
      c.cover?h('img',{class:'thumb',src:c.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
@@ -856,7 +856,9 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
    panel.replaceChildren(h('div',{class:'msg',style:'margin-top:6px'},
      h('div',{class:'row'},q,h('button',{class:'btn small',onclick:run},'Search')),list,
      h('div',{class:'row',style:'margin-top:6px'},paste,h('button',{class:'btn small',onclick:e=>use(paste.value,e.target)},'Link')),
-     h('div',{class:'small mut'},'A book: Heliograph picks the edition for your files (ebook, else audiobook, else print, English). An edition URL: that exact edition.'),msg));
+     h('div',{class:'small mut'},'A book: Heliograph picks the edition for your files (ebook, else audiobook, else print, English). An edition URL: that exact edition.'),
+     h('div',{class:'row',style:'margin-top:6px'},gr,h('button',{class:'btn small',onclick:async e=>{const btn=e.target;busy(btn,'Adding…');try{took(await api('/api/bookorbit/add',{key:i.key,ref:gr.value}))}catch(x){unbusy(btn);note(msg,x.message,'bad')}}},'Add to Hardcover')),
+     h('div',{class:'small mut'},'Not on Hardcover? Paste its Goodreads link and Hardcover adds the book from there.'),msg));
    run()};
   const aside=i.fix==='aside';
   const setAside=on=>async e=>{const btn=e.target;busy(btn,on?'Setting aside…':'…');
@@ -1284,6 +1286,10 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
    h('div',{class:'row',style:'margin-top:6px'},
     h('button',{class:'btn small',onclick:()=>search()},'Find edition…'),
     h('button',{class:'btn small',disabled:!v.remote_id&&v.state!=='pending'&&v.state!=='recorded'&&v.state!=='nomatch'&&v.state!=='error',onclick:()=>act(`/api/book/${b.id}/${k}/push`,{},r=>{flash[k]={t:r.result.error?('Failed: '+r.result.error):(r.result.pushed?`Pushed ${r.result.pushed} update(s).`:(r.result.linked?'Nothing needed pushing.':'No match found yet.')),c:r.result.error?'bad':'good'};draw(r.book)})},'Push current status now'),
+    v.can_add?h('button',{class:'btn small',title:`${svcLabels[k]||k} doesn’t have this book: it adds it from its ${v.can_add} page, which takes a few minutes`,onclick:e=>{e.target.disabled=true;act(`/api/book/${b.id}/${k}/add`,{},r=>{flash[k]={t:`Asked ${svcLabels[k]||k} to add it. It’s looked for again in about 15 minutes.`,c:'good'};draw(r)})}},`Add to ${svcLabels[k]||k}`):null,
+    v.add_page?h('button',{class:'btn small',title:`${svcLabels[k]||k}’s own form for a missing book. Check the details against your copy: it asks for data from the book or its publisher only`,onclick:()=>{window.open(v.add_page,'_blank','noopener');fill(pick,h('div',{class:'msg small',style:'margin-top:6px'},h('div',{},'Your edition, to check against your copy:'),
+      h('div',{class:'mut'},[b.title,b.authors.join(', '),b.isbn?'ISBN '+b.isbn:null,b.total_pages?b.total_pages+' pages':null].filter(Boolean).join(' · ')),
+      h('div',{class:'mut'},`Once it’s added, use Find edition… or paste its ${svcLabels[k]||k} link.`)))}},`Add to ${svcLabels[k]||k}…`):null,
     v.remote_id?h('button',{class:'btn small danger',onclick:()=>act(`/api/book/${b.id}/${k}/unlink`,{})},'Unlink'):null,
     h('button',{class:'btn small',onclick:()=>act(`/api/book/${b.id}/${k}/skip`,{skip:v.state!=='skip'})},v.state==='skip'?'Stop skipping':'Skip this service for this book')),res,pick);
   function search(){

@@ -31,6 +31,8 @@ def review_norm(text):
 
 
 NO_MATCH = "no confident match found"
+ASKED = "asked to add it: looked for again shortly"
+ADD_WAIT = 15 * 60               # after asking a service to add a book, before it's looked for there
 RELINK_EACH = 5                  # unmatched books looked for again at one sync, longest ago first
 RELINK_AFTER = 6 * 3600          # retry an unmatched book every 6h
 LIST_RETRY_AFTER = 6 * 3600   # a book a list sync couldn't mark (owned, favorite) is tried again after this
@@ -351,11 +353,29 @@ class Engine(BookOrbitJobs):
                 continue
             for ub, link in self.state.links_for_service(p.key):
                 b = self.state.get_book(ub)
-                if (link["error"] == NO_MATCH and not link["remote_id"] and not link["skip"] and not link["status"]
+                if (link["error"] in (NO_MATCH, ASKED) and not link["remote_id"] and not link["skip"]
+                        and not link["status"]
                         and time.time() - link["link_failed_at"] >= RELINK_AFTER
                         and ub not in seen and b and self._allowed(p, b.status)):
                     due[ub] = min(due.get(ub, link["link_failed_at"]), link["link_failed_at"])
         return sorted(due, key=due.get)[:RELINK_EACH]
+
+    def add_to_service(self, ub_id, key):
+        """Ask a service to add a book it doesn't have, from the book's Goodreads page (linked here already)."""
+        p = self.provider(key)
+        if not p or not p.ADDS_FROM:
+            raise ValueError("That service can't add books from here")
+        b, gid = self.state.get_book(ub_id), self.state.link(ub_id, "goodreads")["remote_id"]
+        if not b:
+            raise KeyError("unknown book")
+        if not gid:
+            raise ValueError(f"Link this book on Goodreads first: {p.label} adds it from its Goodreads page")
+        with self.busy(key, why="adding a book"):
+            p.add_to_catalog(gid)
+        self.state.save_link(ub_id, key, error=ASKED, link_failed_at=time.time() - RELINK_AFTER + ADD_WAIT,
+                             suggest=None)
+        self._history(b, p, [("link", f"asked {p.label} to add it from Goodreads ({gid})")], time.time(), dry=False)
+        self.log.info("%s: asked to add '%s' from its Goodreads page (%s)", p.label, b.title, gid)
 
     def _allowed(self, p, status):
         c = self.common

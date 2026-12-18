@@ -6,6 +6,7 @@ Optional: nothing here runs unless BookOrbit is set up in Settings. The engine i
 state, config, log, Hardcover client and matcher. The only thing they send to your services is "owned".
 """
 import hashlib
+import re
 import json
 import threading
 import time
@@ -654,6 +655,31 @@ class BookOrbitJobs:
                         "match": {"ok": r["ok"], "blocked": r["blocked"], "confidence": round(r["confidence"], 2),
                                   "reasons": r["reasons"]}})
         return {"results": out}
+
+    def bookorbit_add_to_hardcover(self, key, ref):
+        """A book Hardcover doesn't have: added to Hardcover from its Goodreads page (a link or its number), then
+        linked here."""
+        p = self._bo_item(key)
+        m = re.search(r"goodreads\.com/(?:\w+/)?book/show/(\d+)", ref or "") or re.fullmatch(r"\s*(\d+)\s*", ref or "")
+        if not m:
+            raise ValueError("Paste the book's Goodreads link, like https://www.goodreads.com/book/show/12345")
+        hc = self.hc()
+        book_id, ed_id = hc.add_to_catalog(m.group(1))
+        book, ed = None, None
+        for wait in (0, 2, 4, 8):                        # a new book can take a moment to be readable
+            time.sleep(wait)
+            look = bookorbit.HardcoverLookup(hc)
+            book = look.book(book_id)
+            if book:
+                break
+        if not book:
+            raise ValueError(f"Hardcover added it (book {book_id}) but hasn't shown it yet: try Find on Hardcover in "
+                             "a minute")
+        if ed_id:
+            ed, _ = look.edition(ed_id)
+        self.log.info("BookOrbit: '%s' added to Hardcover from Goodreads (%s) as book %s", p["title"], m.group(1),
+                      book_id)
+        return self._bo_link(p, book, ed or self._bo_edition_for(p, look, book), "added to Hardcover from Goodreads")
 
     def bookorbit_link(self, key, ref):
         """You picked a search result, or pasted a Hardcover book / edition: link it (the edition picked for your

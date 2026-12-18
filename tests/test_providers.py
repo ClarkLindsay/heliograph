@@ -1327,6 +1327,33 @@ def test_fable_flow():
             assert p.read_state("B1")["rating"] is None                # not reviewed
 
 
+def test_adding_a_missing_book():
+    from heliograph.hardcover import HardcoverClient, HardcoverError
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["pagebound"].update(enabled=True, id_token="I", refresh_token="R", api_token="A",
+                              token_expires_at=time.time() + 3000)
+        p, sent = pb.Pagebound(c, LOG), []
+        with mock.patch("requests.request", side_effect=lambda m, u, **kw: sent.append((m, u, kw["json"]))
+                        or Resp(200, {})):
+            p.add_to_catalog("777")
+        assert sent == [("POST", pb.API + "/api/v1/goodreads/add_book",
+                         {"goodreads_url": "https://www.goodreads.com/book/show/777"})]
+    hc = HardcoverClient("t")
+    added = Resp(200, {"data": {"upsert_book": {"id": 5, "edition_id": 6}}})
+    with mock.patch("requests.post", return_value=added) as r:
+        assert hc.add_to_catalog("777") == (5, 6)
+        assert r.call_args.kwargs["json"]["variables"] == {"b": {"external_id": "777", "platform_id": 1}}
+    refused = Resp(403, {"error": "insufficient_scope"})
+    refused.text = '{"error":"insufficient_scope","scope":"write:catalog:append"}'
+    with mock.patch("requests.post", return_value=refused):
+        try:
+            hc.add_to_catalog("777")
+            assert False
+        except HardcoverError as e:
+            assert "Sign in to Hardcover again" in str(e)
+
+
 def test_pagebound_flow():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp)
@@ -1620,7 +1647,7 @@ def test_start_date_of_a_book_in_progress():
     assert pb.status_payload("reading", was_finished)["started_reading_at"] == pb.pb_date()
 
 
-ALL = [test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
+ALL = [test_adding_a_missing_book, test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
        test_goodreads_keeps_its_form_token, test_goodreads_reads_a_books_shelves_from_its_editor,
        test_goodreads_blocked_my_books_stops_nothing_else,
        test_goodreads_blocked_search_stops_only_books_that_need_it,

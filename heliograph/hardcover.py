@@ -29,6 +29,9 @@ EDITION = """id pages isbn_10 isbn_13 title contributions { contribution author 
   book { contributions { contribution author { name } } }"""
 
 
+GOODREADS_PLATFORM = 1           # Hardcover's id for Goodreads, for books added from there
+
+
 class HardcoverError(Exception):
     pass
 
@@ -189,6 +192,16 @@ class HardcoverClient:
             raise HardcoverError(f"Hardcover didn't add it: {(res or {}).get('error') or 'no response'}")
         return res["id"]
 
+    def add_to_catalog(self, goodreads_id):
+        """Add a book Hardcover doesn't have, from its Goodreads page (Hardcover's own import). -> (book id, edition id
+        or None). The same page twice gives the same book."""
+        res = self._q("""mutation($b: CreateBookFromPlatformInput!) {
+            upsert_book(book: $b) { id edition_id errors } }""",
+                      {"b": {"external_id": str(goodreads_id), "platform_id": GOODREADS_PLATFORM}})["upsert_book"]
+        if not res or res.get("errors") or not res.get("id"):
+            raise HardcoverError(f"Hardcover didn't add it: {(res or {}).get('errors') or 'no response'}")
+        return res["id"], res.get("edition_id")
+
     def _q(self, query, variables=None):
         renewed = False
         for attempt in range(4):
@@ -213,6 +226,9 @@ class HardcoverClient:
                     continue
             if r.status_code == 401:
                 raise HardcoverError("Hardcover rejected the token (expired or wrong)")
+            if r.status_code == 403 and "insufficient_scope" in r.text:
+                raise HardcoverError("Heliograph's Hardcover sign-in isn't allowed to do that yet. Sign in to "
+                                     "Hardcover again (Settings → Hardcover) to allow it")
             if r.status_code == 403:
                 raise HardcoverError("Hardcover refused the request (HTTP 403): the token is wrong or expired, "
                                      "or the query isn't allowed")

@@ -17,7 +17,7 @@ BASE = "https://api.hardcover.app/oauth2"
 CLIENT_ID = os.environ.get("HELIOGRAPH_HARDCOVER_CLIENT_ID", "adc6f602-4b92-4df3-92ab-5c94a4cc1aa1")
 # read: your library, lists, goal and notes. write: only used by the buttons that change something on Hardcover.
 SCOPES = ("read:catalog read:library read:journal read:lists read:goals read:me:content "
-          "write:library write:reviews write:lists")
+          "write:library write:reviews write:lists write:catalog:append")
 NEW_TOKEN_URL = "https://hardcover.app/account/api/keys/new"
 EARLY = 2 * 86400                # renew this long before the access token runs out
 RETRY = 3600                     # after a renewal that got no answer
