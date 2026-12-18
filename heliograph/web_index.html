@@ -1221,11 +1221,11 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
  async function draw(b){md.replaceChildren(h('div',{class:'modal',onclick:e=>{if(e.target.className==='modal'){closeModal()}}},h('div',{class:'sheet'},
   h('div',{class:'row',style:'flex-wrap:nowrap'},h('img',{id:'hccover',class:'cover',alt:'',referrerpolicy:'no-referrer',src:cover||'data:image/gif;base64,R0lGODlhAQABAAAAACw='}),h('div',{class:'grow'},h('h2',{style:'margin:0'},b.title),(byline.firstChild||byline.append(b.authors.join(', ')),byline)),h('button',{class:'btn',onclick:()=>{closeModal()}},'Close')),
   h('p',{class:'small'},h('a',{id:'hclink',href:hcUrl||`/api/book/${b.id}/hardcover`,target:'_blank',rel:'noopener noreferrer'},'Hardcover ↗'),': ',h('b',{},b.status||'—'),b.listened?` · ${hm(b.listened[0])} of ${hm(b.listened[1])} listened (${b.percent}%)`:b.pages!=null?` · page ${b.pages}${b.total_pages?' of '+b.total_pages:''}`:'',b.rating?` · rated ${b.rating}`:'',b.finished_on&&(b.reads||[]).length<2?` · finished ${b.finished_on}`:''),
-  readsBox(b),editionBox(b),
+  readsBox(b),
   h('div',{class:'row',style:'margin:6px 0'},h('button',{class:'btn pri',onclick:async e=>{e.target.disabled=true;try{const r=await api(`/api/book/${b.id}/push-all`,{});pushAll=r.results;draw(r.book)}catch(x){pushAll=[{label:'Error',ok:false,error:x.message}];draw(b)}}},'Push to all services'),h('button',{class:'btn',title:'A picture to share with friends: the cover, your stars and your review',onclick:e=>shareCard(b,e.target)},'Share card'),h('span',{class:'small mut'},'sends this book’s current status, progress and rating everywhere')),
   b.back?backBox(b):null,
   pushAll?h('div',{class:'msg small'},pushAll.map(r=>h('div',{},(r.ok?'✓ ':'✗ ')+r.label+': '+(r.ok?(r.pushed?`pushed ${r.pushed} update(s)`:(r.linked?'nothing needed pushing':'no match found yet')):r.error)))):null,
-  Object.entries(b.services).map(([k,v])=>svc(b,k,v)),about,sim,historyBox(b))))}
+  editionBox(b),Object.entries(b.services).map(([k,v])=>svc(b,k,v)),about,sim,historyBox(b))))}
  /* The book's series, every book in order with your status, and its authors (about.py). */
  function aboutBox(id,byline){const box=h('div'),msg=h('div');
   const ext=(href,attrs,...kids)=>h('a',{href,target:'_blank',rel:'noopener noreferrer',...attrs},...kids);
@@ -1268,24 +1268,32 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
      onclick:async e=>{e.target.disabled=true;try{draw(await api(`/api/book/${id}/similar/want`,{book_id:x.book_id}));note(msg,`“${x.title}” is on your Hardcover Want to Read now.`,'good')}catch(err){e.target.disabled=false;note(msg,err.message,'bad')}}},'Want to read'))))),
     h('p',{class:'small mut'},'From Hardcover’s similar books for this one, leaving out what’s on your shelves and this series. ',h('a',{href:'#',onclick:e=>{e.preventDefault();load(true)}},'Check again')))};
   load(false);return box}
- /* Your Hardcover edition: folded away until you open it, then the most-read editions of each format to pick from.
-    Picking one moves your status, rating, dates and reading sessions with it (hardcover.set_edition). */
- function editionBox(b){const list=h('div'),msg=h('div');let eds=null,fmt='';
+ /* Your Hardcover edition, laid out like the services below it: Find edition… lists the most-read editions of each
+    format with their covers, yours marked; Use this moves your status, rating, dates and reading sessions to it
+    (hardcover.set_edition). */
+ function editionBox(b){const box=h('div',{class:'svc'}),list=h('div'),msg=h('div');let eds=null,fmt='';
   const FMT={print:'Print',audio:'Audiobook',ebook:'Ebook'};
-  const desc=e=>[FMT[e.format]||e.format,e.edition_format,e.pages?`${e.pages} pages`:null,e.language,e.isbn13||e.isbn10,e.users?`${e.users.toLocaleString()} reader${e.users===1?'':'s'}`:null].filter(Boolean).join(' · ');
+  const desc=e=>[FMT[e.format]||e.format,e.edition_format,e.year,e.pages?`${e.pages} pages`:null,e.language,e.isbn13||e.isbn10,e.users?`${e.users.toLocaleString()} reader${e.users===1?'':'s'}`:null].filter(Boolean).join(' · ');
+  const row=e=>h('div',{class:'cand'},
+    e.cover?h('img',{class:'thumb',src:e.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
+    h('div',{class:'grow',style:'min-width:0'},h('b',{},e.title||b.title),h('div',{class:'small mut'},desc(e))),
+    e.url?h('a',{href:e.url,target:'_blank',rel:'noopener noreferrer',class:'small'},'open ↗'):null,
+    e.yours?h('span',{class:'chip linked'},'Yours'):h('button',{class:'btn small pri',onclick:async ev=>{const btn=ev.target;btn.disabled=true;btn.textContent='…';msg.replaceChildren();
+     try{const r=await api(`/api/book/${b.id}/edition`,{edition_id:e.id});eds.forEach(x=>x.yours=x.id===e.id);show();
+      note(msg,'Your Hardcover edition is changed'+(r.reads_moved?`, and ${r.reads_moved} reading session${r.reads_moved===1?'':'s'} moved with it`:'')+'.','good')}
+     catch(x){btn.disabled=false;btn.textContent='Use this';note(msg,x.message,'bad')}}},'Use this'));
   const show=()=>{const fs=[...new Set(eds.map(e=>e.format).filter(Boolean))];
    fill(list,fs.length>1?h('div',{class:'row small',style:'gap:4px;margin:6px 0'},[['','All'],...fs.map(f=>[f,FMT[f]||f])].map(([k,l])=>
-     h('a',{href:'#',class:'chip'+(fmt===k?' recorded':''),onclick:e=>{e.preventDefault();fmt=k;show()}},l))):null,
-    h('div',{style:'max-height:320px;overflow:auto'},eds.filter(e=>!fmt||e.format===fmt).map(e=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line);flex-wrap:nowrap'},
-     h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},e.title||b.title),h('div',{class:'small mut'},desc(e))),
-     e.yours?h('span',{class:'chip linked'},'Yours'):h('button',{class:'btn small',onclick:async ev=>{const btn=ev.target;btn.disabled=true;btn.textContent='…';msg.replaceChildren();
-      try{const r=await api(`/api/book/${b.id}/edition`,{edition_id:e.id});eds.forEach(x=>x.yours=x.id===e.id);show();
-       note(msg,'Your Hardcover edition is changed'+(r.reads_moved?`, and ${r.reads_moved} reading session${r.reads_moved===1?'':'s'} moved with it`:'')+'.','good')}
-      catch(x){btn.disabled=false;btn.textContent='Use this';note(msg,x.message,'bad')}}},'Use this')))))};
-  return h('details',{class:'more',style:'margin:6px 0',ontoggle:async e=>{if(!e.target.open||eds)return;fill(list,h('span',{class:'small mut'},'Loading editions…'));
-    try{eds=(await api(`/api/book/${b.id}/editions`)).editions;eds.length?show():fill(list,h('span',{class:'small mut'},'Hardcover lists no editions for it.'))}catch(x){eds=null;fill(list,h('div',{class:'msg bad small'},x.message))}}},
-   h('summary',{class:'small',style:'cursor:pointer;display:block;text-align:left'},'Change Hardcover edition'),
-   h('p',{class:'small mut',style:'margin:6px 0 0'},'Your status, rating, dates and reading sessions move to the edition you pick.'),list,msg)}
+     h('a',{href:'#',class:'chip'+(fmt===k?' recorded':''),onclick:ev=>{ev.preventDefault();fmt=k;show()}},l))):null,
+    h('div',{style:'max-height:420px;overflow:auto'},eds.filter(e=>!fmt||e.format===fmt).map(row)))};
+  const find=async btn=>{if(eds){eds=null;list.replaceChildren();btn.textContent='Find edition…';return}
+   btn.textContent='Hide editions';note(list,'Loading editions…');
+   try{eds=(await api(`/api/book/${b.id}/editions`)).editions;eds.length?show():fill(list,h('p',{class:'mut'},'Hardcover lists no editions for it.'))}
+   catch(x){eds=null;btn.textContent='Find edition…';fill(list,h('div',{class:'msg bad small'},x.message))}};
+  put(box,h('div',{class:'row'},homeIcon({key:'hardcover',label:'Hardcover'},20),h('b',{},'Hardcover'),h('span',{class:'chip linked'},'Your library'),h('span',{class:'grow'})),
+   h('div',{class:'small mut'},'Your status, rating, dates and reading sessions move to the edition you pick.'),
+   h('div',{class:'row',style:'margin-top:6px'},h('button',{class:'btn small',onclick:e=>find(e.target)},'Find edition…')),msg,list);
+  return box}
  function readsBox(b){const rs=b.reads||[],n=rs.length+(b.status==='reading'?1:0);if(n<2||!rs.length)return null;
   const years=[...new Set(rs.map(r=>r.finished.slice(0,4)).reverse())],day=d=>new Date(d+'T12:00').toLocaleDateString([],{year:'numeric',month:'short',day:'numeric'});
   const and=x=>x.length>1?x.slice(0,-1).join(', ')+' and '+x[x.length-1]:x[0];

@@ -14,6 +14,7 @@ import re
 import requests
 
 from . import matching, smartmatch
+from .hardcover import image_url
 
 EBOOK = {"epub", "kepub", "mobi", "azw3", "azw", "pdf", "fb2", "djvu", "cbz", "cbr", "cb7"}
 AUDIO = {"m4b", "mp3", "m4a", "opus", "ogg", "flac", "aac", "wav"}
@@ -258,7 +259,8 @@ class HardcoverLookup:
         """The most-used editions of each reading format (a popular book has hundreds; the top 25 per format is
         plenty)."""
         if book_id not in self._eds:
-            fields = "id title isbn_13 isbn_10 reading_format_id edition_format users_count pages language { language }"
+            fields = ("id title isbn_13 isbn_10 reading_format_id edition_format users_count pages release_date "
+                      "cached_image language { language }")
             def part(name, fmt):
                 return (f"{name}: editions(where: {{book_id: {{_eq: $b}}, reading_format_id: {{_eq: {fmt}}}}}, "
                         f"order_by: {{users_count: desc_nulls_last}}, limit: 25) {{ {fields} }}")
@@ -269,7 +271,9 @@ class HardcoverLookup:
                                    "isbn10": e.get("isbn_10"),
                                    "reading_format_id": _format_id(e), "edition_format": e.get("edition_format"),
                                    "users": e.get("users_count") or 0, "pages": e.get("pages"),
-                                   "language": (e.get("language") or {}).get("language")} for e in rows]
+                                   "language": (e.get("language") or {}).get("language"),
+                                   "year": (e.get("release_date") or "")[:4] or None,
+                                   "cover": image_url(e.get("cached_image"))} for e in rows]
             for e in self._eds[book_id]:
                 e["format"] = FORMAT.get(e["reading_format_id"])
         return self._eds[book_id]

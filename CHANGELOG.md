@@ -5,7 +5,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
-- **Change Hardcover edition** in a book's window on the Books tab: the most-read editions of each format, yours marked, to switch to. Status, rating, dates and reading sessions move with it.
+- **Hardcover → Find edition…** in a book's window on the Books tab: the most-read editions of each format, with covers and yours marked, to switch to. Status, rating, dates and reading sessions move with it.
 - BookOrbit books to fix are listed in one place, Tools → BookOrbit, each book once; Settings shows how many.
 - **Books → ⊘ Skipping a service**: a filter for the books you've chosen to skip a service for.
 - **Add a book a service doesn't have.** When Pagebound has no match, **Add to Pagebound** adds the book from its

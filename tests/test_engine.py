@@ -942,8 +942,10 @@ def test_pick_another_hardcover_edition():
         eds = [{"id": 8, "users": 900, "language": "German", "format": "print"},
                {"id": 9, "users": 40, "language": "English", "format": "audio"},
                {"id": 7, "users": 10, "language": "English", "format": "print"}]
-        with mock.patch("heliograph.bookorbit.HardcoverLookup.editions", return_value=eds):
+        with (mock.patch("heliograph.bookorbit.HardcoverLookup.editions", return_value=eds),
+              mock.patch("heliograph.bookorbit.HardcoverLookup.book", return_value={"slug": "dune"})):
             got = eng.hardcover_editions(1)
+        assert got["editions"][0]["url"] == "https://hardcover.app/books/dune/editions/7"
         assert [e["id"] for e in got["editions"]] == [7, 9, 8] and got["editions"][0]["yours"]   # yours, then English
         hc.set_edition, hc.fetch_one = mock.Mock(return_value={"old": 7, "new": 8, "reads_moved": 1}), lambda i: None
         eng.hardcover_set_edition(1, 8, any_language=True)          # your own pick: any language

@@ -2077,14 +2077,17 @@ class Engine(BookOrbitJobs):
         b = self.state.get_book(int(ub_id)) or self.hc().fetch_one(int(ub_id))
         if not b:
             raise ValueError("That book isn't in your Hardcover library")
-        eds = [dict(e) for e in HardcoverLookup(self.hc()).editions(b.book_id)]
+        look = HardcoverLookup(self.hc())
+        eds = [dict(e) for e in look.editions(b.book_id)]
+        slug = (look.book(b.book_id) or {}).get("slug")
         lang = (self.common.get("preferred_language") or "").strip().lower()
         for e in eds:
             e["yours"] = e["id"] == b.edition_id
         eds.sort(key=lambda e: (not e["yours"], bool(lang) and (e.get("language") or "").lower() != lang,
                                 -(e.get("users") or 0)))
-        return {"current": b.edition_id, "editions": eds,
-                "hardcover": f"https://hardcover.app/books/{b.slug}/editions" if getattr(b, "slug", None) else None}
+        for e in eds:
+            e["url"] = f"https://hardcover.app/books/{slug}/editions/{e['id']}" if slug else None
+        return {"current": b.edition_id, "editions": eds}
 
     def hardcover_set_edition(self, ub_id, edition_id, any_language=False):
         lang = None if any_language else (self.common.get("preferred_language") or "").strip() or None
