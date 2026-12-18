@@ -676,6 +676,7 @@ def test_a_service_adds_a_book_from_goodreads():
         hc.fetch_one = lambda ub: hc.lib.get(ub)
         assert eng.add_to_service(1, "pagebound") is False             # not there at 2 s or 10 s
         assert asked == ["G1"] and eng.state.link(1, "pagebound")["error"] == en.ASKED
+        assert "can_add" not in view()                          # waiting for it: not asked twice
         eng._add_later.join(5)
         assert eng.state.link(1, "pagebound")["remote_id"] == "S1"     # there at a minute
         # never shows up: looked for 15 minutes after asking, at a sync

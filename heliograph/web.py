@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse, unquote
 from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push, restore, wantlist
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
-from .engine import Busy
+from .engine import ASKED, Busy
 from .providers.goodreads import REFRESHER_ACCOUNT
 
 INDEX = Path(__file__).with_name("web_index.html")
@@ -331,7 +331,8 @@ def book_view(b, links, providers):
     svcs = {p.key: link_view(links.get(p.key) or dict(p_default(p)), p) for p in providers}
     on_goodreads = bool((links.get("goodreads") or {}).get("remote_id"))
     for p in providers:                                  # not on that service: it can add it from Goodreads
-        if p.ADDS_FROM and on_goodreads and svcs[p.key]["state"] == "nomatch":
+        asked = (links.get(p.key) or {}).get("error") == ASKED          # already asked: waiting for it
+        if p.ADDS_FROM and on_goodreads and svcs[p.key]["state"] == "nomatch" and not asked:
             svcs[p.key]["can_add"] = p.ADDS_FROM
         elif p.ADD_PAGE and svcs[p.key]["state"] == "nomatch":
             svcs[p.key]["add_page"] = p.ADD_PAGE
