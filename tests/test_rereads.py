@@ -178,7 +178,9 @@ def test_pagebound_never_overwrites_another_read():
     sent = []
     there = {"id": 1, "finished_reading_at_date": "5/6/2021", "started_reading_at_date": None}
     p._user_book = lambda rid: ({"reads": [there]}, None)
-    p._req = lambda path, method, body: sent.append((path, body["finished_reading_at"])) or (200, {})
+    goal = []
+    p._req = lambda path, method, body: (goal.append(body) if "yearly_goal" in path
+                                         else sent.append((path, body["finished_reading_at"]))) or (200, {})
     try:
         p._set_read_dates("1", book(read(9, "2026-02-03"), read(4, "2021-05-06")))
         raise AssertionError("should say there's no read for it")
@@ -189,6 +191,7 @@ def test_pagebound_never_overwrites_another_read():
     b.finished_was = "2021-05-06"
     p._set_read_dates("1", b)
     assert len(sent) == 1 and sent[0][0].endswith("/1"), sent
+    assert goal == [{"book_id": 1, "year": 2021}]                    # and counted toward 2021's goal
 
 
 if __name__ == "__main__":

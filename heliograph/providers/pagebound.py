@@ -365,6 +365,14 @@ class Pagebound(Provider):
                      or {}).get("started_reading_at_date")) != since:
             raise ProviderError("Pagebound didn't keep the start date")
 
+    def _add_to_goal(self, remote_id, year):
+        """Pagebound counts a finished read toward a year's reading goal only once it's added to it (its app does that
+        when you finish a book there; the year on the read itself can't be set)."""
+        code, _d = self._req("/api/v1/yearly_goal/add_book", "POST", {"book_id": int(remote_id.split(":")[0]),
+                                                                       "year": year})
+        if not (code and 200 <= code < 300):
+            self.log.warning("Pagebound: couldn't count a read toward its %s reading goal (HTTP %s)", year, code)
+
     def _set_read_dates(self, remote_id, book):
         """Put Hardcover's start and finish dates on the finished read (Pagebound keeps them there, not on the book)."""
         reads = (self._user_book(remote_id)[0] or {}).get("reads") or []
@@ -382,12 +390,14 @@ class Pagebound(Provider):
                 "finished_reading_at": form_date(fin)}
         have = {"started_reading_at": form_date(iso_date(r.get("started_reading_at_date"))),
                 "finished_reading_at": form_date(iso_date(r.get("finished_reading_at_date")))}
-        year = r.get("challenge_year") or int(fin[:4])  # counts toward that year's goal (one you chose stays)
-        if want == have and r.get("challenge_year"):
+        if not r.get("challenge_year"):                  # counts toward the finish year's reading goal there
+            self._add_to_goal(remote_id, int(fin[:4]))
+        if want == have:
             return
         body = {k: v for k, v in want.items() if v}       # every field: a PUT here clears what it isn't sent
         body.update({"format": r.get("format") or "print", "tracking_mode": r.get("tracking_mode") or "pages",
-                     "challenge_year": year, "total_page_count": r.get("total_page_count"),
+                     "challenge_year": r.get("challenge_year") or int(fin[:4]),
+                     "total_page_count": r.get("total_page_count"),
                      "total_minutes": r.get("total_minutes")})
         code, _d = self._req(f"/api/v1/reading_instances/{r['id']}", "PUT", body)
         if not (code and 200 <= code < 300):
