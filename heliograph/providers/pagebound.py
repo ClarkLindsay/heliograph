@@ -53,7 +53,9 @@ def status_payload(status, existing, finished_on=None, started_on=None):
         "status": "tbr" if status == "want" and e.get("status") == "tbr" else SYSTEM[status],   # TBR stays TBR
         "date": e.get("date_added") or today,
         "started_reading_at": started or "", "finished_reading_at": finished or "",
-        "challenge_year": e.get("challenge_year"), "format": e.get("format") or "print",
+        # the year a read counts toward on Pagebound's reading goal: its finish year, as its app sets it
+        "challenge_year": e.get("challenge_year") or (int(finished_on[:4]) if status == "read" and finished_on
+                                                      else None), "format": e.get("format") or "print",
         "tracking_mode": e.get("tracking_mode") or "pages", "total_page_count": "",
         "total_minutes": (e.get("total_minutes") or 0) if existing else None,
     }
@@ -380,11 +382,12 @@ class Pagebound(Provider):
                 "finished_reading_at": form_date(fin)}
         have = {"started_reading_at": form_date(iso_date(r.get("started_reading_at_date"))),
                 "finished_reading_at": form_date(iso_date(r.get("finished_reading_at_date")))}
-        if want == have:
+        year = r.get("challenge_year") or int(fin[:4])  # counts toward that year's goal (one you chose stays)
+        if want == have and r.get("challenge_year"):
             return
         body = {k: v for k, v in want.items() if v}       # every field: a PUT here clears what it isn't sent
         body.update({"format": r.get("format") or "print", "tracking_mode": r.get("tracking_mode") or "pages",
-                     "challenge_year": r.get("challenge_year"), "total_page_count": r.get("total_page_count"),
+                     "challenge_year": year, "total_page_count": r.get("total_page_count"),
                      "total_minutes": r.get("total_minutes")})
         code, _d = self._req(f"/api/v1/reading_instances/{r['id']}", "PUT", body)
         if not (code and 200 <= code < 300):

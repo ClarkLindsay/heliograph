@@ -1388,6 +1388,10 @@ def test_pagebound_flow():
         assert post["/api/v1/reviews"]["review"]["overall_rating"] == 4.5          # half stars, floored
         put = [x for x in calls if x[0] == "PUT"][-1]
         assert put[2]["status"] == "finished" and put[2]["finished_reading_at"] == "2/3/2026"
+        assert put[2]["challenge_year"] == 2026                  # counts toward that year's goal on Pagebound
+        # a year you chose stays
+        assert pb.status_payload("read", {"challenge_year": 2025}, "2026-01-02")["challenge_year"] == 2025
+        assert pb.status_payload("want", None)["challenge_year"] is None
         assert pb.status_payload("reading", None)["total_minutes"] is None
         undated = pb.status_payload("read", None)                          # no dates in Hardcover: none sent
         assert "finished_reading_at" not in undated and "started_reading_at" not in undated
@@ -1512,7 +1516,8 @@ def test_pagebound_read_dates_go_on_the_read():
                     "reading_instances": [read]}}})
             if method == "PUT" and path == "/api/v1/reading_instances/41":
                 read.update(started_reading_at_date=kw["json"].get("started_reading_at"),
-                            finished_reading_at_date=kw["json"].get("finished_reading_at"))
+                            finished_reading_at_date=kw["json"].get("finished_reading_at"),
+                            challenge_year=kw["json"].get("challenge_year"))
             return Resp(200, {})
         b = Book(1, "Nemesis Games", status="read", started_on="2025-11-10", finished_on="2025-11-20")
         with mock.patch("requests.request", side_effect=fake):
@@ -1524,7 +1529,8 @@ def test_pagebound_read_dates_go_on_the_read():
             assert p.read_state("5:UU")["started_dates"] == {"2025-11-10"}
             sent = [j for m, u, j in calls if u == "/api/v1/reading_instances/41"]
             assert (len(sent) == 1 and sent[0]["started_reading_at"] == "11/10/2025"
-                    and sent[0]["finished_reading_at"] == "11/20/2025" and sent[0]["format"] == "print")
+                    and sent[0]["finished_reading_at"] == "11/20/2025" and sent[0]["format"] == "print"
+                    and sent[0]["challenge_year"] == 2025)                   # counts toward 2025's reading goal
             calls.clear()
             p.set_status("5:UU", "read", b)                                      # dates already right: left alone
             assert not [u for m, u, j in calls if u.startswith("/api/v1/reading_instances")]

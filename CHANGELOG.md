@@ -47,6 +47,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed
+- Pagebound: finished books now count toward Pagebound's reading goal for the year you finished them.
 - When Hardcover or another service refused something, a reverse proxy in front of Heliograph could show only
   "HTTP 502". Now the reason is shown.
 - **A read added after a newer one** no longer counts as the latest. Adding an older read to a book you're reading
