@@ -178,9 +178,14 @@ def test_left_out_books_are_issues_in_the_bookorbit_tool():
         wl.look(eng)
         assert items()["Harbour"]["fix"] == "want" and items()["Harbour"]["result"] == ""
         assert items()["Not Matched"]["problem"] == "scan says"
+        # Settings shows the tool's own list: each book once, under the tool's group, with the Want to Read note
+        issues = {x["title"]: x for x in wl.view(eng)["issues"]}
+        assert set(issues) == {"Harbour", "Not Matched"} and issues["Not Matched"]["label"] == "Not linked yet"
+        assert issues["Not Matched"]["want_left"] and issues["Harbour"]["same"] == 90
         # set aside: gone from the left-out list too, and not put back
         eng.bookorbit_set_aside("2")
         assert "Not Matched" not in {x[0] for x in wl.look(eng)["left"]} and items()["Not Matched"]["fix"] == "aside"
+        assert "Not Matched" not in {x["title"] for x in wl.view(eng)["issues"]}    # gone from both
         # you match it yourself: that's settled, whatever the title says, and it goes on
         client = mock.Mock()
         eng._bo_link(items()["Harbour"], {"id": 91, "slug": "right", "title": "The Harbour Book"}, {"id": 910},

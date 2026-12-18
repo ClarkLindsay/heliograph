@@ -15,6 +15,10 @@ from . import bookorbit, covershape, smartmatch, wantlist
 from .hardcover import HardcoverDailyLimit
 from .providers.base import AuthError
 
+# the tool's groups, as both Tools and Settings name them
+ISSUE_LABELS = {"want": "Left off Want to Read", "relink": "Wrong Hardcover book", "link": "Not linked yet",
+                "edition": "Edition", "language": "Language", "ok": "Needs a look", "error": "Error"}
+
 # a Goodreads book page: the host itself, not a link that merely mentions it
 GOODREADS_BOOK = re.compile(r"\s*(?:https?://)?(?:www\.|m\.)?goodreads\.com/(?:\w+/)?book/show/(\d+)")
 
@@ -446,8 +450,11 @@ class BookOrbitJobs:
             if b["id"] not in left:
                 if old and old["fix"] == "want":         # settled since
                     old.update(fix="right", problem=None, same=None, result=old["result"] or "✓ settled")
+                if old:
+                    old.pop("want_left", None)
                 continue
             if old and old["fix"] not in ("right", "want") and not old["result"]:
+                old["want_left"] = True                  # listed once, under its own problem
                 continue
             why, same = left[b["id"]]
             p = {"id": b["id"], "key": str(b["id"]), "title": b.get("title") or "", "authors": b.get("authors") or [],
@@ -462,6 +469,17 @@ class BookOrbitJobs:
                 items.append(p)
         self.bo_job["items"] = items
         self._bo_save()
+
+    def bookorbit_open_issues(self):
+        """The tool's books still to fix, as Settings shows them: the same list, so fixing one clears it from both."""
+        out = []
+        for p in self.bo_job.get("items") or []:
+            if (p.get("result") or "").startswith("✓") or p.get("fix") in ("right", "aside"):
+                continue
+            out.append({"key": p["key"], "id": p["id"], "title": p["title"], "fix": p["fix"],
+                        "label": ISSUE_LABELS.get(p["fix"], p["fix"]), "problem": p.get("problem"),
+                        "same": p.get("same"), "want_left": p["fix"] == "want" or bool(p.get("want_left"))})
+        return out
 
     def bookorbit_left_settled(self, book_id):
         """You said a left-out book's match is right."""

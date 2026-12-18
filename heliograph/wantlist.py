@@ -270,11 +270,27 @@ def its_right(engine, title, book_id):
     return view(engine)
 
 
+def _issues(engine, st):
+    """The BookOrbit tool's books to fix, the one list Settings and Tools both show; a left-out book the tool hasn't
+    listed yet (it's mid-scan) is added."""
+    try:
+        out = engine.bookorbit_open_issues()
+    except Exception:
+        out = []
+    have = {x["id"] for x in out}
+    for t, w, i, bo in st["left"]:
+        if w != PAST and bo not in have:
+            out.append({"key": str(bo), "id": bo, "title": t, "fix": "want", "label": "Left off Want to Read",
+                        "problem": w, "same": i, "want_left": True})
+    return out
+
+
 def view(engine):
     """For Settings: what's been put on, what's still to go, and what's left out and why."""
     st = _load(engine)
     return {"on": bool(engine.config["bookorbit"].get("want_to_read")), "at": st["at"] or None, "added": st["added"],
             "to_go": [q[2] for q in st["queue"]],
             "left": [{"title": t, "why": w, "id": i} for t, w, i, _bo in st["left"] if w != PAST],
+            "issues": _issues(engine, st),
             "past": [x[0] for x in st["left"] if x[1] == PAST],
             "per_sync": PER_SYNC, "waiting": st["waiting"], "error": st["error"]}

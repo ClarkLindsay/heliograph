@@ -5,6 +5,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
+- **Settings → BookOrbit** lists the same books to fix as Tools → BookOrbit, with the same wording, and each book once.
 - **Books → ⊘ Skipping a service**: a filter for the books you've chosen to skip a service for.
 - **Add a book a service doesn't have.** When Pagebound has no match, **Add to Pagebound** adds the book from its
   Goodreads page. **Add to Fable** makes the book from your edition's ISBN, as Fable's browser extension does.

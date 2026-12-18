@@ -870,11 +870,12 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   const el=h('div',{class:'cand',style:'align-items:flex-start'},cb||h('span',{style:'width:13px;flex:none'}),boCover,h('div',{class:'grow'},
     h('div',{},h('b',{},i.title),h('span',{class:'small mut'},' · '+(i.authors||[]).slice(0,2).join(', ')+(i.kind?` · ${i.kind}`:'')),links),
     i.why&&i.why.length?h('div',{class:'small'},i.why.join(' · ')):null,
-    i.problem&&!done?h('div',{class:'small',style:'color:var(--warn)'},(i.fix==='want'?'Left off Want to Read: ':'')+i.problem):null,sug,
+    i.problem&&!done?h('div',{class:'small',style:'color:var(--warn)'},(i.fix==='want'?'Left off Want to Read: ':'')+i.problem):null,
+    i.want_left&&i.fix!=='want'&&!done?h('div',{class:'small mut'},'Also left off Want to Read until this is fixed.'):null,sug,
     i.result?h('div',{class:'small',style:`color:var(--${done?'ok':'bad'})`},i.result):null,res,
     findBtn?h('div',{class:'row',style:'margin-top:4px'},findBtn):null,panel));
   return {el,cb}}
- const rowSig=i=>sigOf([i.fix,i.result,i.changes,i.suggestion&&i.suggestion.id,i.same,i.problem,i.book&&i.book.id,i.edition&&i.edition.id,d.running,!!d.base]);
+ const rowSig=i=>sigOf([i.fix,i.want_left,i.result,i.changes,i.suggestion&&i.suggestion.id,i.same,i.problem,i.book&&i.book.id,i.edition&&i.edition.id,d.running,!!d.base]);
  boFilter='';
  function render(){
   if(d.items.length&&!d.items.some(i=>group(i)===d.filter))d.filter='';        // its last one is done: show the rest
@@ -1606,17 +1607,18 @@ function shelvesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h(
 function wantBox(){const box=h('div',{class:'small mut'}),out=h('div');let open={};
  const post=async(p,b,btn)=>{btn.disabled=true;out.replaceChildren();try{draw(await api(p,b))}catch(e){btn.disabled=false;note(out,e.message,'bad')}};
  const list=(k,t,rows)=>rows.length?h('details',{class:'more',style:'margin-top:8px',open:!!open[k],ontoggle:e=>{open[k]=e.target.open}},h('summary',{class:'small',style:'cursor:pointer;display:block;text-align:left'},`${t} (${rows.length})`),h('div',{style:'max-height:340px;overflow:auto'},rows)):null;
- const draw=r=>{const n=r.to_go.length;
+ const draw=r=>{const n=r.to_go.length,iss=r.issues||[],left=iss.filter(x=>x.want_left).length;
   fill(box,h('div',{class:'row',style:'margin-top:6px'},h('span',{class:'grow'},!r.at?(r.on?'Starts at the next sync.':'See what would go on before you turn it on. Looking changes nothing.')
     :r.on?(n?`${r.added} put on so far, ${n} to go: ${r.per_sync} at each sync. Untick it and save to stop.`:`${r.added} put on so far. Nothing waiting.`)
     :`${n} would go on, ${r.per_sync} at each sync.`),
     h('button',{class:'btn small',onclick:e=>post('/api/bookorbit/want',{},e.target)},r.at?'Look again':'See which books')),
    r.error?h('div',{class:'msg warn small'},r.error):r.on&&n&&r.waiting?h('div',{class:'msg warn small'},`On hold until ${r.waiting} lets Heliograph in again. It goes on by itself.`):null,
-   r.on&&r.left.length?h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'grow'},`${r.left.length} book${r.left.length===1?' is':'s are'} left out until you check ${r.left.length===1?'its':'their'} match.`),
-    h('button',{class:'btn small pri',onclick:()=>{boFilter='want';setTab('bookorbit');scrollTo(0,0)}},'Fix in Tools')):null,
+   iss.length?h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'grow'},`${iss.length} book${iss.length===1?'':'s'} to fix in BookOrbit`+(r.on&&left?`, ${left} of them left off Want to Read until then.`:'.')),
+    h('button',{class:'btn small pri',onclick:()=>{boFilter=new Set(iss.map(x=>x.fix)).size===1?iss[0].fix:'';setTab('bookorbit');scrollTo(0,0)}},'Fix in Tools')):null,
    list('go','To go',r.to_go.map(t=>h('div',{style:'padding:4px 0'},t))),
-   list('left','Left out',r.left.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),h('div',{class:'small mut'},x.why)),
-     x.id?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.id},e.target)},'Same book'):null))),
+   list('left','To fix',iss.map(x=>h('div',{class:'row',style:'padding:6px 0;border-top:1px solid var(--line)'},h('div',{class:'grow',style:'min-width:0'},h('div',{style:'color:var(--fg)'},x.title),
+      h('div',{class:'small mut'},x.label+(x.problem?': '+x.problem:'')+(x.want_left&&x.fix!=='want'&&r.on?' · left off Want to Read until then':''))),
+     x.same?h('button',{class:'btn small',title:'Put it on Want to Read too',onclick:e=>post('/api/bookorbit/want/same',{title:x.title,id:x.same},e.target)},'Same book'):null))),
    list('past','Already started, finished or rated',r.past.map(t=>h('div',{style:'padding:4px 0'},t))),out)};
  api('/api/bookorbit/want').then(draw).catch(e=>setText(box,e.message));return box}
 /* Your other Hardcover lists: tick the ones to send on, or all of them (and any you make later). A list named like a
