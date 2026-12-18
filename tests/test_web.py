@@ -426,12 +426,12 @@ def test_link_flow():
             assert code == 200 and r["result"]["pushed"] >= 2                                    # status + progress
             assert ("status", "99", "reading") in p.calls and ("progress", "99", 120) in p.calls
             assert r["book"]["services"]["goodreads"]["state"] == "linked"
-            # paste a URL, audio edition refused, bad ref refused
+            # paste a URL; an audio edition you pick is linked as you picked it; a bad ref is refused
+            picked = call(srv, "POST", "/api/book/1/goodreads/link", {"candidate": {"id": "audio", "title": "x"}})[1]
+            assert picked["services"]["goodreads"]["remote_id"] == "audio"
             linked = call(srv, "POST", "/api/book/1/goodreads/link",
                           {"ref": "https://www.goodreads.com/book/show/555"})[1]
             assert linked["services"]["goodreads"]["remote_id"] == "555"
-            assert call(srv, "POST", "/api/book/1/goodreads/link",
-                        {"candidate": {"id": "audio", "title": "x"}})[0] == 400
             assert call(srv, "POST", "/api/book/1/goodreads/link", {"ref": ""})[0] == 400
             # skip blocks pushes, unlink clears the link
             assert call(srv, "POST", "/api/book/1/goodreads/skip",

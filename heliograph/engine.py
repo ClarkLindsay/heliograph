@@ -17,7 +17,7 @@ from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
 from .hardcover import HardcoverClient, HardcoverDailyLimit, web_image
-from .providers.base import AuthError, Provider, ReadMissing, TryLater, is_audio
+from .providers.base import AuthError, Match, Provider, ReadMissing, TryLater, is_audio
 
 
 def review_norm(text):
@@ -821,6 +821,12 @@ class Engine(BookOrbitJobs):
                     raise ValueError(f"That doesn't look like a {p.label} book link or id")
                 cand = {"id": rid, "title": b.title, "authors": b.authors, "pages": None}
             m = p.finalize(dict(cand, want_isbns=[i for i in (b.isbn13, b.isbn10) if i], want_audio=b.audio))
+            if not m and ":" not in str(cand["id"])[:1]:
+                # you picked it, though its edition is in another language or an audiobook (say the service
+                # labels it wrongly): it's linked as it is
+                m = Match(cand["id"], cand.get("pages"))
+                self.log.info("%s: '%s' linked to the edition you picked, though it isn't one Heliograph would "
+                              "choose (language or format)", p.label, b.title)
             if not m:
                 raise ValueError(f"{p.label} has no usable edition of that book (e.g. only audiobook or "
                                  f"other-language editions; see Settings)")

@@ -635,6 +635,16 @@ def test_a_second_copy_is_not_added_when_you_already_have_the_book():
         assert ("status", "R-other", "reading") in p.calls, p.calls
 
 
+def test_an_edition_you_pick_is_linked_even_if_it_would_not_be_chosen():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="push")
+        p.finalize = lambda cand: None                          # "only another language" by the service's label
+        hc.lib[1] = Book(1, "Far Shore", status="want")
+        eng.state.upsert_book(hc.lib[1], time.time())
+        m = eng.link_candidate(1, "goodreads", {"id": "R-fr", "title": "Far Shore", "pages": 300})
+        assert m.id == "R-fr" and eng.state.link(1, "goodreads")["remote_id"] == "R-fr"
+
+
 def test_unmatched_books_are_looked_for_again():
     from heliograph import engine as en
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -890,6 +900,7 @@ if __name__ == "__main__":
               test_dates_changed_later_and_a_rating_taken_off,
               test_date_edits_are_found_without_the_book_counting_as_updated,
               test_the_next_in_a_series_is_not_a_second_copy, test_unmatched_books_are_looked_for_again,
+              test_an_edition_you_pick_is_linked_even_if_it_would_not_be_chosen,
               test_a_second_copy_is_not_added_when_you_already_have_the_book, test_reviews,
               test_audiobook_progress_is_sent_as_percent, test_parse_audiobook, test_flow,
               test_failed_update_is_retried_even_outside_the_window, test_failure_warning_only_when_something_failed,

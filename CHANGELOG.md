@@ -38,6 +38,8 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
   suggested for "King Richard II".
 - **A book without a match is really looked for again.** The retry after six hours only happened if the book had also
   changed on Hardcover. Now a few are looked for again at each sync.
+- **An edition you pick is linked.** **Use this** or **Find edition…** no longer refuses an edition the service labels
+  as another language or an audiobook. You chose it, so it's linked as it is.
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed
