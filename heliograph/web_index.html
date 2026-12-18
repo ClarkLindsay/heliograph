@@ -85,10 +85,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--acc2);cursor:pointer}
 .card:hover{border-color:#5a6cff77;box-shadow:0 0 0 1px #5a6cff2a,0 8px 30px -8px #6c5cff55}
 .cards>.card:hover{transform:translateY(-2px)}
 .card h3{margin:0 0 4px;font-size:15px}
-.card>h3:first-child:not(:has(svg,img)),.card>.row:first-child>h3,.card h3.csect,.subsect{display:flex;align-items:center;gap:9px;font-size:16.5px;font-weight:650;letter-spacing:-.02em}
-.card>h3:first-child:not(:has(svg,img))::before,.card>.row:first-child>h3::before,.card h3.csect::before,.subsect::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:var(--sun);
+.card>h3:first-child:not(:has(svg,img)),.card>.row:first-child>h3,.card .csect,.subsect{display:flex;align-items:center;gap:9px;font-size:16.5px;font-weight:650;letter-spacing:-.02em}
+.card>h3:first-child:not(:has(svg,img))::before,.card>.row:first-child>h3::before,.card .csect::before,.subsect::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:var(--sun);
  box-shadow:0 0 0 3px color-mix(in srgb,var(--sun) 20%,transparent),0 0 10px var(--sun)}
-.card>h3:first-child:not(:has(svg,img))::after,.card>.row:first-child>h3::after,.card h3.csect::after,.subsect::after{content:"";flex:1;min-width:12px;height:2px;margin-left:4px;border-radius:2px;opacity:.55;
+.card>h3:first-child:not(:has(svg,img))::after,.card>.row:first-child>h3::after,.card .csect::after,.subsect::after{content:"";flex:1;min-width:12px;height:2px;margin-left:4px;border-radius:2px;opacity:.55;
  background:repeating-linear-gradient(90deg,var(--sun) 0 3px,transparent 3px 9px,var(--acc2) 9px 21px,transparent 21px 27px);
  -webkit-mask-image:linear-gradient(90deg,#000 20%,transparent);mask-image:linear-gradient(90deg,#000 20%,transparent)}
 .subsect{font:600 11.5px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:16px 0 8px;gap:8px}
@@ -1403,7 +1403,7 @@ function appearanceCard(){const seg=h('div',{class:'seg',role:'group','aria-labe
  const draw=()=>{const cur=getTheme();seg.replaceChildren(...[['system','System'],['light','Light'],['dark','Dark']].map(([k,l])=>h('button',{type:'button',class:cur===k?'on':'','aria-pressed':String(cur===k),onclick:()=>{setTheme(k);draw()}},l)))};draw();
  const cov=h('div',{class:'seg',role:'group','aria-label':'Book covers'});
  const drawC=()=>{const on=coversOn();cov.replaceChildren(...[[true,'On'],[false,'Off']].map(([v,l])=>h('button',{type:'button',class:on===v?'on':'','aria-pressed':String(on===v),onclick:()=>{setCovers(v);drawC()}},l)))};drawC();
- return h('div',{class:'card',style:'margin-bottom:12px'},h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},'Appearance'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg),
+ return h('div',{class:'card',style:'margin-bottom:12px'},h('h3',{},'Appearance'),h('div',{class:'row'},h('div',{class:'grow'},h('b',{},'Theme'),h('div',{class:'small mut'},'System follows your device’s light or dark setting. Saved in this browser.')),seg),
   h('div',{class:'row',style:'margin-top:12px'},h('div',{class:'grow'},h('b',{},'Book covers'),h('div',{class:'small mut'},'On the Books tab and in Tools → BookOrbit.')),cov),
   h('div',{style:'margin-top:14px'},h('b',{},'App icon'),h('div',{class:'small mut'},'The logo in the header and the browser tab, saved with your account so all your devices match. A phone keeps the home-screen icon it had when you added Heliograph there: to change that, remove it and add it again.'),pick,logoOut))}
 /* Settings, in sections you pick (the buttons along the top), so nobody has to scroll past what they don't use.
@@ -1486,7 +1486,7 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
   {const svc=SERVICES.filter(k=>bySec[k]).map(k=>{const S=bySec[k],en=S.fields.find(f=>f.key==='enabled');
     const pill=h('span',{class:'small',style:'padding:2px 9px;border-radius:999px;border:1px solid var(--line)'},en&&en.value?'On':'Off');
     const d=h('details',{class:'card',style:'margin-bottom:10px',open:!!(en&&en.value)},
-     h('summary',{class:'row',style:'cursor:pointer;list-style:none'},h('b',{class:'grow'},S.label),pill,...tester(k,'Test login')),
+     h('summary',{class:'row',style:'cursor:pointer;list-style:none'},h('b',{class:'grow csect'},S.label),pill,...tester(k,'Test login')),
      h('div',{style:'margin-top:8px'},plain(S),more(S,MORE[k])));
     const box=inputs.find(x=>x.S===k&&x.f.key==='enabled');if(box)box.inp.addEventListener('change',()=>{pill.textContent=box.inp.checked?'On':'Off'});
     return d});
@@ -1514,7 +1514,7 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
    const fold=(title,state,test,...body)=>{const pill=h('span',{class:'small',style:'padding:2px 9px;border-radius:999px;border:1px solid var(--line)'});
     const draw=()=>setText(pill,state());draw();
     const d=h('details',{class:'card way',style:'margin-bottom:10px',open:state().startsWith('On')},
-     h('summary',{class:'row',style:'cursor:pointer;list-style:none'},h('b',{class:'grow'},title),pill,...test),h('div',{style:'margin-top:8px'},...body));
+     h('summary',{class:'row',style:'cursor:pointer;list-style:none'},h('b',{class:'grow csect'},title),pill,...test),h('div',{style:'margin-top:8px'},...body));
     ['input','change','click'].forEach(e=>d.addEventListener(e,draw));d.redraw=draw;return d};
    const way=(key,title,ready,...body)=>fold(title,()=>!ready()?'Not set up':({off:'Off',alerts:'On · alerts',digest:'On · digest'})[val(key+'_for')]||'On',
      tester('alerts','Send a test alert','alerts_'+key),pick(S,[key+'_for']).map(f=>field(S,f)),...body);
