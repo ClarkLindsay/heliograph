@@ -840,7 +840,7 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
   const finder=()=>{if(panel.firstChild){panel.replaceChildren();return}
    const q=h('input',{type:'text',class:'grow',value:[i.title,...(i.authors||[]).slice(0,1)].join(' ')});
    const paste=h('input',{type:'text',class:'grow',placeholder:'…or paste a Hardcover book or edition URL, a slug or book id, or edition:<id>'});
-   const list=h('div'),msg=h('div'),gr=h('input',{type:'text',class:'grow',placeholder:'Goodreads link, to add it to Hardcover'});
+   const list=h('div'),msg=h('div');
    const use=async(ref,btn)=>{busy(btn,'Linking…');try{took(await api('/api/bookorbit/link',{key:i.key,ref}))}catch(x){unbusy(btn);note(msg,x.message,'bad')}};
    const row=c=>h('div',{class:'cand'},
      c.cover?h('img',{class:'thumb',src:c.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
@@ -856,9 +856,7 @@ function bookorbitTab(){const m=toolMount||$('#main'),tok=tabToken;
    panel.replaceChildren(h('div',{class:'msg',style:'margin-top:6px'},
      h('div',{class:'row'},q,h('button',{class:'btn small',onclick:run},'Search')),list,
      h('div',{class:'row',style:'margin-top:6px'},paste,h('button',{class:'btn small',onclick:e=>use(paste.value,e.target)},'Link')),
-     h('div',{class:'small mut'},'A book: Heliograph picks the edition for your files (ebook, else audiobook, else print, English). An edition URL: that exact edition.'),
-     h('div',{class:'row',style:'margin-top:6px'},gr,h('button',{class:'btn small',onclick:async e=>{const btn=e.target;busy(btn,'Adding…');try{took(await api('/api/bookorbit/add',{key:i.key,ref:gr.value}))}catch(x){unbusy(btn);note(msg,x.message,'bad')}}},'Add to Hardcover')),
-     h('div',{class:'small mut'},'Not on Hardcover? Paste its Goodreads link and Hardcover adds the book from there.'),msg));
+     h('div',{class:'small mut'},'A Hardcover book: Heliograph picks the edition for your files (ebook, else audiobook, else print, English). An edition URL: that exact edition. Not on Hardcover? Paste its Goodreads link: Hardcover adds the book from there.'),msg));
    run()};
   const aside=i.fix==='aside';
   const setAside=on=>async e=>{const btn=e.target;busy(btn,on?'Setting aside…':'…');

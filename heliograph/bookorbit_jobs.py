@@ -684,6 +684,8 @@ class BookOrbitJobs:
     def bookorbit_link(self, key, ref):
         """You picked a search result, or pasted a Hardcover book / edition: link it (the edition picked for your
         files unless you pasted one)."""
+        if "goodreads.com/" in str(ref):                # not on Hardcover: added from its Goodreads page
+            return self.bookorbit_add_to_hardcover(key, ref)
         p = self._bo_item(key)
         what, ident = bookorbit.parse_ref(str(ref))
         look = bookorbit.HardcoverLookup(self.hc())

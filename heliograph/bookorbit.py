@@ -328,7 +328,7 @@ def parse_ref(ref):
         return "edition", m.group(1)
     if re.fullmatch(r"[a-z0-9][a-z0-9-]*", ref, re.I):
         return "book", ref.lower() if not ref.isdigit() else ref
-    raise ValueError("Paste a Hardcover book or edition URL, a book slug or id, or edition:<id>")
+    raise ValueError("Paste a Hardcover book or edition URL, a book slug or id, edition:<id>, or a Goodreads link")
 
 
 def _format_id(e):

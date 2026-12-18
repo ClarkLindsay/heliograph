@@ -239,7 +239,7 @@ def test_find_on_hardcover_and_paste():
             # not on Hardcover: added from its Goodreads page, then linked (Hardcover's new book and its edition)
             added = []
             eng.hc = lambda: type("HC", (), {"add_to_catalog": lambda self, gid: added.append(gid) or (2, 21)})()
-            eng.bookorbit_add_to_hardcover("2", "https://www.goodreads.com/en/book/show/4321.Some_Unknown_Book")
+            eng.bookorbit_link("2", "https://www.goodreads.com/en/book/show/4321.Some_Unknown_Book")
             assert added == ["4321"] and client.updates[-1] == (2, {"hardcoverId": "the-hobbit",
                                                                     "hardcoverEditionId": "21"})
             try:
