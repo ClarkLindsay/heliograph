@@ -102,6 +102,18 @@ pre{font-family:var(--mono);line-height:1.6;background:var(--pre);border:1px sol
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 7px;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--mut);font:500 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.09em}
 tr{transition:background .12s,box-shadow .12s}
+.stab-wrap{margin-top:8px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--acc) 4%,transparent);max-width:520px}
+table.stab thead{display:table-header-group}table.stab tfoot{display:table-footer-group}
+table.stab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.stab-wrap table.stab th{font:600 10.5px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mut);text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
+.stab-wrap table.stab td{padding:7px 14px;vertical-align:middle;background:none;border-top:0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+table.stab tbody tr:hover td{background:color-mix(in srgb,var(--acc) 9%,transparent);box-shadow:none}
+.stab-wrap table.stab .num{text-align:right;font-family:var(--mono)}
+.stab-wrap table.stab .bar-c{width:45%;padding-left:4px}
+table.stab .bar-c i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+table.stab tr.best td{color:var(--sun)}table.stab tr.best .bar-c i{background:linear-gradient(90deg,var(--acc2),var(--sun));box-shadow:0 0 10px var(--sunglow)}
+table.stab tr.none td{color:var(--mut)}
+table.stab tfoot td{font-weight:650;border-bottom:0;border-top:1px solid var(--line)}
 tr.book{cursor:pointer}
 /* row highlights only with a real pointer: a phone's tap "hovers" whatever ends up under your finger (after closing a book, the row above) */
 @media(hover:hover){tr.book:hover,tr:has(td):hover{background:linear-gradient(90deg,var(--rowh1),var(--rowh2) 60%,transparent);box-shadow:inset 3px 0 0 var(--acc2)}}
@@ -1187,8 +1199,12 @@ function statsCard(){const box=h('div',{class:'card',style:'margin-bottom:12px'}
       p===top&&p.books?h('div',{style:'position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font:600 11px var(--mono);color:var(--sun)'},String(p.books)):null)))),
    h('div',{style:'display:flex;gap:2px;margin-top:3px'},ps.map((p,i)=>h('div',{class:'mut',style:'flex:1;min-width:0;max-width:28px;font-size:10px;text-align:center;overflow:visible;white-space:nowrap'},i%every?'':p.label))),
    read,
-   h('details',{class:'small'},h('summary',{},'As a table'),h('table',{class:'small grid'},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{},'Books'),h('th',{},'Pages')),
-    ps.map(p=>h('tr',{},h('td',{},p.label),h('td',{},String(p.books)),h('td',{},p.pages.toLocaleString()))))))};
+   h('details',{class:'small'},h('summary',{},'As a table'),h('div',{class:'stab-wrap'},h('table',{class:'small grid stab'},
+    h('thead',{},h('tr',{},h('th',{},s.by==='year'?'Year':'Month'),h('th',{class:'num'},'Books'),h('th',{class:'bar-c'},''),h('th',{class:'num'},'Pages'))),
+    h('tbody',{},ps.map(p=>h('tr',{class:(p.books===max&&p.books?'best':'')+(p.books?'':' none')},h('td',{},p.label),h('td',{class:'num'},String(p.books)),
+     h('td',{class:'bar-c'},h('i',{style:`width:${p.books/max*100}%`})),h('td',{class:'num'},p.pages?p.pages.toLocaleString():'—')))),
+    h('tfoot',{},h('tr',{},h('td',{},'Total'),h('td',{class:'num'},ps.reduce((a,p)=>a+p.books,0).toLocaleString()),h('td',{class:'bar-c'}),
+     h('td',{class:'num'},ps.reduce((a,p)=>a+(p.pages||0),0).toLocaleString())))))))};
  const list=(t,xs,path,c)=>xs&&xs.length?h('div',{style:'margin-top:4px'},h('div',{class:'subsect'},t),h('div',{},xs.map((x,i)=>{const lab=[x.name,h('b',{},String(x.books))];
    return x.slug?h('a',{class:'chip tint'+(i?'':' top'),style:`--c:var(--${c})`,href:`https://hardcover.app/${path}/${encodeURIComponent(x.slug)}`,target:'_blank',rel:'noopener noreferrer',title:`${x.name} on Hardcover`},lab)
     :h('span',{class:'chip tint'+(i?'':' top'),style:`--c:var(--${c})`},lab)}))):null;
