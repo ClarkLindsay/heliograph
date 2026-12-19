@@ -1277,7 +1277,10 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.wrapped, *m.groups())
                 m = re.fullmatch(r"/api/wrapped/(\d{4})(?:-(\d\d))?/card", path)
                 if m:
-                    card = api._guard(api.e.wrapped_card, *m.groups())
+                    page, colour = (q.get("page") or [""])[0], (q.get("colour") or ["0"])[0]
+                    if not re.fullmatch(r"[a-z]{0,20}", page) or not re.fullmatch(r"\d{1,2}", colour):
+                        raise ApiError(400, "Unknown page")
+                    card = api._guard(api.e.wrapped_card, *m.groups(), page=page or None, colour=int(colour))
                     return self._send(200, card[0], "image/png", extra={
                         "Content-Disposition": f'attachment; filename="{card[1]}"'})
                 m = re.fullmatch(r"/api/book/(\d+)/share-card", path)

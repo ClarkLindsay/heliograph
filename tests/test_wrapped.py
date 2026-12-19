@@ -37,6 +37,22 @@ ROWS = [read("Dune", "2026-03-02", "2026-02-20", 5, 600, "Frank Herbert", year=1
         read("Old", "2025-12-31", "2025-12-01", 3)]
 
 
+def test_each_page_is_a_picture():
+    from heliograph import storycard
+    from PIL import Image
+    import io
+    s = wrapped.summarize(2026, [wrapped.entry(r) for r in ROWS])
+    s.update(so_far=True, through="2026-12-19", last_year={"year": 2025, "books": 3, "pages": 900, "same_date": True})
+    pages = storycard.pages(s)
+    assert [k for k, _ in pages] == list(storycard.KINDS)                  # the story's pages, in its order
+    author = dict(pages)["author"]
+    assert ("sub", "3 books, out of 3 authors you read") in author
+    for i, (k, blocks) in enumerate(pages):
+        im = Image.open(io.BytesIO(storycard.render(blocks, i, {})))
+        assert im.size == (1080, 1920), k
+    assert [k for k, _ in storycard.pages(dict(s, books=0))] == ["intro"]  # nothing finished: nothing else to share
+
+
 def test_summary_of_a_year():
     rows = ROWS[:]
     rows[4]["user_book"]["book"]["id"] = rows[0]["user_book"]["book"]["id"]
@@ -194,7 +210,8 @@ def test_reading_goal_and_pace():
 
 
 if __name__ == "__main__":
-    for t in (test_this_year_so_far_and_last_year, test_reading_goal_and_pace, test_summary_of_a_year, test_one_month,
+    for t in (test_each_page_is_a_picture,
+              test_this_year_so_far_and_last_year, test_reading_goal_and_pace, test_summary_of_a_year, test_one_month,
               test_offered_once_then_kept):
         try:
             t()

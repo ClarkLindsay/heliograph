@@ -1452,9 +1452,10 @@ class Engine(BookOrbitJobs):
         self.state.set("wrapped_seen", json.dumps(sorted(set(self.wrapped_seen()) | {year})))
         return {"saved": self.wrapped_seen()}
 
-    def wrapped_card(self, year, month=None):
-        """(PNG bytes, file name): the year or month as one picture for a Story."""
-        from . import sharecard
+    def wrapped_card(self, year, month=None, page=None, colour=0):
+        """(PNG bytes, file name): the year or month as one picture for a Story, or one page of it (storycard.KINDS)
+        in that page's colours."""
+        from . import sharecard, storycard
         from concurrent.futures import ThreadPoolExecutor
         s = self.wrapped(year, month)
         def get(url):
@@ -1464,11 +1465,20 @@ class Engine(BookOrbitJobs):
                 return data if data and len(data) <= 4_000_000 else None
             except Exception:                             # a cover that won't come is left out, never the picture
                 return None
+        name = s.get("name") or str(s["year"])
+        slug = name.lower().replace(" ", "-")
+        if page and page != "summary":
+            blocks = dict(storycard.pages(s)).get(page)
+            if blocks is None:
+                raise ValueError(f"No page called {page!r} in {name} in books")
+            urls = list(dict.fromkeys(u for u in storycard.urls(blocks) if web_image(u)))[:150]
+            with ThreadPoolExecutor(8) as pool:
+                images = dict(zip(urls, pool.map(get, urls)))
+            return storycard.render(blocks, int(colour or 0), images), f"{slug}-in-books-{page}.png"
         urls = [u for u in (s.get("covers") or []) if web_image(u)][:150]     # every book's cover
         with ThreadPoolExecutor(8) as pool:
             covers = [c for c in pool.map(get, urls) if c]
-        name = s.get("name") or str(s["year"])
-        return sharecard.render_year(s, covers), f"{name.lower().replace(' ', '-')}-in-books.png"
+        return sharecard.render_year(s, covers), f"{slug}-in-books.png"
 
     def share_card(self, ub_id):
         """(PNG bytes, file name) of a share card for one book, from Hardcover's current data and cover."""

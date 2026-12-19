@@ -1119,13 +1119,16 @@ async function openWrapped(year,offered){const month=/^\d{4}-\d\d$/.test(year); 
  const box=h('div',{role:'dialog','aria-label':`Your ${year} in books`,style:'position:fixed;inset:0;z-index:60;background:#05070f;color:#fff;display:flex;justify-content:center;user-select:none;-webkit-user-select:none'});
  const stage=h('div',{style:'position:relative;width:100%;max-width:480px;height:100%;overflow:hidden'});box.append(stage);document.body.append(box);
  const bars=h('div',{style:'position:absolute;top:max(10px,env(safe-area-inset-top));left:12px;right:52px;display:flex;gap:4px;z-index:2'});
- const page=h('div',{style:'position:absolute;inset:0;padding:calc(64px + env(safe-area-inset-top)) 28px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;overflow:auto'});
+ const page=h('div',{style:'position:absolute;inset:0;padding:calc(64px + env(safe-area-inset-top)) 28px calc(84px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;overflow:auto'});
  let s,slides,at=0;
  const close=async()=>{document.removeEventListener('keydown',key);box.remove();
   if(offered){try{await api(`/api/wrapped/${year}/seen`,{});const t=h('div',{class:'msg good',style:'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:60;max-width:90vw'},`Kept on your Account page, under Your year in books.`);document.body.append(t);setTimeout(()=>t.remove(),5000)}catch(e){}}};
  const x=h('button',{'aria-label':'Close',onclick:e=>{e.stopPropagation();close()},style:'position:absolute;top:max(2px,env(safe-area-inset-top));right:6px;z-index:3;background:none;border:0;color:#fff;font-size:30px;line-height:1;padding:8px 12px;cursor:pointer'},'×');
- stage.append(page,bars,x);
- const show=i=>{at=Math.max(0,Math.min(slides.length-1,i));stage.style.background=WR_BG[at%WR_BG.length];page.replaceChildren(...slides[at].flat().filter(Boolean));page.scrollTop=0;
+ // every page can be shared as its own picture, drawn by the server in the page's colours
+ const share=h('button',{class:'btn small',style:'position:absolute;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;background:#ffffff22;color:#fff;border-color:#ffffff55;backdrop-filter:blur(6px)',
+  onclick:e=>{e.stopPropagation();const k=slides[at].kind;sharePicture(`/api/wrapped/${year}/card`+(k==='summary'?'':`?page=${k}&colour=${at%WR_BG.length}`),e.target,`My ${s.name||year} in books`)}},'Share this page');
+ stage.append(page,bars,x,share);
+ const show=i=>{at=Math.max(0,Math.min(slides.length-1,i));share.hidden=!slides[at].kind;stage.style.background=WR_BG[at%WR_BG.length];page.replaceChildren(...slides[at].flat().filter(Boolean));page.scrollTop=0;
   bars.replaceChildren(...slides.map((_,j)=>h('div',{style:`flex:1;height:3px;border-radius:2px;background:${j<=at?'#fff':'#ffffff44'}`})))};
  const key=e=>{if(e.key==='Escape')close();else if(e.key==='ArrowRight'||e.key===' ')show(at+1);else if(e.key==='ArrowLeft')show(at-1)};
  document.addEventListener('keydown',key);
@@ -1140,10 +1143,19 @@ async function openWrapped(year,offered){const month=/^\d{4}-\d\d$/.test(year); 
  const finale=[wrK(`${name} in books`),h('div',{style:`display:grid;grid-template-columns:repeat(${Math.min(cols,Math.max(1,cv.length))},minmax(0,1fr));gap:${cols>6?4:8}px;margin:6px 0 20px;max-width:${cols<3?'60%':'100%'}`},cv.map(u=>h('img',{src:u,alt:'',referrerpolicy:'no-referrer',loading:'lazy',style:`width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:${cols>6?3:6}px`}))),
   s.books?h('div',{style:'display:flex;gap:26px;flex-wrap:wrap;margin-bottom:22px'},
    [[s.books,s.books===1?'book':'books'],[s.pages&&s.pages.toLocaleString(),'pages'],[s.hours,'hours'],[s.average,'avg rating']].filter(v=>v[0]).map(([n,l])=>h('div',{},h('div',{style:`font-weight:700;font-size:34px;color:${WR_GOLD}`},String(n)),h('div',{style:'opacity:.8'},l)))):null,
-  h('div',{class:'row',style:'gap:10px'},s.books?h('button',{class:'btn pri',onclick:e=>{e.stopPropagation();sharePicture(`/api/wrapped/${year}/card`,e.target,`My ${name} in books`)}},'Share picture'):null,
-   h('button',{class:'btn',onclick:e=>{e.stopPropagation();close()}},'Done')),
-  offered?h('div',{class:'small',style:'margin-top:14px;opacity:.7'},'You can open this again from your Account page.'):null];
- slides.push(finale);show(0)}
+  s.books?null:h('button',{class:'btn',onclick:e=>{e.stopPropagation();close()}},'Done')];
+ const KIND={'You finished':'total','Month by month':'months','Your top genre':'genre','Your most-read author':'author','Your favorites':'favorites','Records':'records','Bookends':'bookends'};
+ slides.forEach((sl,i)=>{sl.kind=s.books?(i?KIND[sl[0].textContent]:'intro'):null});
+ finale.kind=s.books?'wall':null;slides.push(finale);
+ if(s.books){const fav=(s.favorites||[])[0],line=(k,v)=>v?h('div',{style:'margin-top:18px'},h('div',{style:'font:600 13px var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.7'},k),h('div',{style:'font-weight:700;font-size:clamp(22px,6vw,30px);line-height:1.2'},v)):null;
+  const sum=[wrK('Your summary'),
+   h('div',{style:'display:flex;gap:26px;flex-wrap:wrap;margin-bottom:8px'},[[s.books,s.books===1?'book':'books'],[s.pages&&s.pages.toLocaleString(),'pages'],[s.hours,'hours listened']].filter(v=>v[0]).map(([n,l])=>h('div',{},h('div',{style:`font-weight:700;font-size:clamp(36px,11vw,52px);color:${WR_GOLD}`},String(n)),h('div',{style:'opacity:.8'},l)))),
+   line('Top genre',s.genres&&s.genres[0]&&s.genres[0].name),line('Most read',s.top_author&&`${s.top_author.name} (${s.top_author.books})`),
+   line('Average rating',s.average&&`${s.average} out of 5`),line('Favorite',fav&&fav.title),
+   h('div',{class:'row',style:'gap:10px;margin-top:28px'},h('button',{class:'btn',onclick:e=>{e.stopPropagation();close()}},'Done')),
+   offered?h('div',{class:'small',style:'margin-top:14px;opacity:.7'},'You can open this again from your Account page.'):null];
+  sum.kind='summary';slides.push(sum)}
+ show(0)}
 
 function goalCard(){const box=h('div',{class:'card',style:'margin-bottom:12px;display:none'});
  api('/api/goal').then(r=>{const g=r.goal;if(!g||!g.goal)return;box.style.display='';
