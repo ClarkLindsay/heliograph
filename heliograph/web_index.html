@@ -1381,7 +1381,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
     api(`/api/book/${b.id}/${k}/editions`).then(r=>fill(eds,r.editions.length?[h('div',{class:'small mut',style:'margin-top:8px'},`Editions of this book on ${svcLabels[k]||k}`),
       editionList(r.editions,b.title,async e=>{try{const x=await api(`/api/book/${b.id}/${k}/edition`,{edition_id:e.id});flash[k]={t:`Edition changed on ${svcLabels[k]||k}; the book is sent to it now.`,c:'good'};draw(x.book);return true}
        catch(x){note(res,x.message,'bad');return false}})]:null)).catch(x=>fill(eds,h('div',{class:'msg bad small'},x.message)))}
-   pick.replaceChildren(eds,
+   fill(pick,eds,
      v.picks_edition?h('div',{class:'small mut',style:'margin-top:10px'},'Or link another book:'):null,
      h('div',{class:'row',style:'margin-top:8px'},q,h('button',{class:'btn',onclick:run},'Search')),list,
      h('div',{class:'row',style:'margin-top:6px'},paste,h('button',{class:'btn',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{ref:paste.value})},'Link')),
