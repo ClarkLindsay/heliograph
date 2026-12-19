@@ -930,6 +930,8 @@ class Engine(BookOrbitJobs):
         url = p.book_url(rid)                            # the service shows editions on the book's own page
         for e in eds:
             e["format"], e["url"] = edition_format(e.get("format")), e.get("url") or url
+        lang = (self.common.get("preferred_language") or "").strip().lower()
+        eds.sort(key=lambda e: (not e.get("yours"), bool(lang) and (e.get("language") or "").lower() != lang))
         return eds
 
     def service_set_edition(self, ub_id, key, edition_id):

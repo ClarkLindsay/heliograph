@@ -1332,7 +1332,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
      v.suggest.authors.length?' · '+v.suggest.authors.join(', '):'',h('span',{class:'mut'},` · ${pct(v.suggest.confidence)} sure: ${v.suggest.reasons.join('; ')}`)),
      h('button',{class:'btn small pri',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{candidate:v.suggest.candidate})},'Use this'))):null,
    h('div',{class:'row',style:'margin-top:6px'},
-    h('button',{class:'btn small',onclick:()=>search()},'Find edition…'),
+    h('button',{class:'btn small',onclick:e=>{if(pick.childNodes.length){pick.replaceChildren();e.target.textContent='Find edition…'}else{e.target.textContent='Hide editions';search()}}},'Find edition…'),
     h('button',{class:'btn small',disabled:!v.remote_id&&v.state!=='pending'&&v.state!=='recorded'&&v.state!=='nomatch'&&v.state!=='error',onclick:()=>act(`/api/book/${b.id}/${k}/push`,{},r=>{flash[k]={t:r.result.error?('Failed: '+r.result.error):(r.result.pushed?`Pushed ${r.result.pushed} update(s).`:(r.result.linked?'Nothing needed pushing.':'No match found yet.')),c:r.result.error?'bad':'good'};draw(r.book)})},'Push current status now'),
     v.can_add?h('button',{class:'btn small',title:`${svcLabels[k]||k} doesn’t have this book: it adds it from ${v.can_add==='ISBN'?'its ISBN':v.can_add==='Hardcover'?'your Hardcover edition’s details':'its '+v.can_add+' page'}`,onclick:e=>addIt(e.target)},`Add to ${svcLabels[k]||k}`):null,
     v.add_page?h('button',{class:'btn small',title:`${svcLabels[k]||k}’s own form for a missing book`,onclick:()=>addForm(k,v.add_page)},`Add to ${svcLabels[k]||k}…`):null,
@@ -1380,14 +1380,14 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
      catch(e){note(list,e.message,'bad')}};
    const eds=h('div');
    if(v.picks_edition){note(eds,'Loading editions…');
-    api(`/api/book/${b.id}/${k}/editions`).then(r=>fill(eds,r.editions.length?[h('div',{class:'small mut',style:'margin-top:8px'},`Editions of this book on ${svcLabels[k]||k}`),
+    api(`/api/book/${b.id}/${k}/editions`).then(r=>fill(eds,r.editions.length?[h('div',{class:'subsect',style:'margin-top:12px'},`Your edition of it on ${svcLabels[k]||k}`),
+      r.editions.some(e=>e.yours)?null:h('div',{class:'small mut'},'You haven’t picked one there yet.'),
       editionList(r.editions,b.title,async e=>{try{const x=await api(`/api/book/${b.id}/${k}/edition`,{edition_id:e.id});flash[k]={t:`Edition changed on ${svcLabels[k]||k}; the book is sent to it now.`,c:'good'};draw(x.book);return true}
        catch(x){note(res,x.message,'bad');return false}})]:null)).catch(x=>fill(eds,h('div',{class:'msg bad small'},x.message)))}
-   fill(pick,eds,
-     v.picks_edition?h('div',{class:'small mut',style:'margin-top:10px'},'Or link another book:'):null,
+   fill(pick,
      h('div',{class:'row',style:'margin-top:8px'},q,h('button',{class:'btn',onclick:run},'Search')),list,
      h('div',{class:'row',style:'margin-top:6px'},paste,h('button',{class:'btn',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{ref:paste.value})},'Link')),
-     h('p',{class:'small mut'},'Linking another edition sends it this book’s status, progress, dates and rating straight away.'));
+     h('p',{class:'small mut'},'Linking another edition sends it this book’s status, progress, dates and rating straight away.'),eds);
    run()}
   return box}
  try{draw(await api('/api/book/'+id))}catch(e){md.replaceChildren(h('div',{class:'modal',onclick:()=>md.replaceChildren()},h('div',{class:'sheet'},h('div',{class:'msg bad'},e.message))))}}

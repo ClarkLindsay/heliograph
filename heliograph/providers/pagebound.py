@@ -228,13 +228,19 @@ class Pagebound(Provider):
         code, d = self._req(f"/api/v1/editions?book_uuid={uuid}")
         if code != 200:
             raise ProviderError(f"Pagebound: couldn't list the editions (HTTP {code})")
+        eds = list((d or {}).get("editions") or [])
+        for page in range(2, min(int((d or {}).get("total_pages") or 1), 10) + 1):    # 20 a page
+            code, more = self._req(f"/api/v1/editions?book_uuid={uuid}&page={page}")
+            if code != 200 or not (more or {}).get("editions"):
+                break
+            eds += more["editions"]
         existing, _ = self._user_book(remote_id)
         mine = (existing or {}).get("edition_id")
         return [{"id": e["id"], "title": e.get("title") or "", "format": e.get("format"), "pages": e.get("pages"),
                  "minutes": e.get("minutes"), "language": e.get("language"), "year": (e.get("pub_date") or "")[-4:],
                  "isbn": e.get("isbn13") or e.get("isbn10"), "publisher": e.get("publisher_name"),
                  "cover": clean_cover(e.get("image_url")), "yours": e["id"] == mine}
-                for e in (d or {}).get("editions") or []]
+                for e in eds]
 
     def set_edition(self, remote_id, edition_id):
         """Make another of the book's editions yours, as the app's edition picker does. Checked afterwards."""
