@@ -1218,10 +1218,12 @@ function monthRow(){const t=new Date(),ago=n=>{const d=new Date(t.getFullYear(),
   h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'small mut grow'},'Any other:'),pick,h('button',{class:'btn small',onclick:()=>openWrapped(pick.value,false)},'Open')))}
 
 const EDFMT={print:'Print',audio:'Audiobook',ebook:'Ebook'};
+// one line of details for an edition, in the same order in every picker
+const edDesc=e=>[EDFMT[e.format]||e.format,e.edition_format,e.publisher,e.year,e.pages?`${e.pages} pages`:null,e.minutes?`${Math.round(e.minutes/60)} h`:null,e.language,e.isbn13||e.isbn10||e.isbn,e.users?`${e.users.toLocaleString()} reader${e.users===1?'':'s'}`:null].filter(Boolean).join(' · ');
 /* A list of editions to pick from, as Hardcover's and the services' pickers show them: cover, title, details, format
    chips when there are two formats or more, yours marked and first. pick(e, btn) does the switching and returns true. */
 function editionList(eds,fallback,pick){const box=h('div');let fmt='';
- const desc=e=>[EDFMT[e.format]||e.format,e.edition_format,e.publisher,e.year,e.pages?`${e.pages} pages`:null,e.minutes?`${Math.round(e.minutes/60)} h`:null,e.language,e.isbn13||e.isbn10||e.isbn,e.users?`${e.users.toLocaleString()} reader${e.users===1?'':'s'}`:null].filter(Boolean).join(' · ');
+ const desc=edDesc;
  const row=e=>h('div',{class:'cand'},
    e.cover?h('img',{class:'thumb',src:e.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
    h('div',{class:'grow',style:'min-width:0'},h('b',{},e.title||fallback),h('div',{class:'small mut'},desc(e))),
@@ -1359,7 +1361,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
    const list=h('div');
    const candRow=c=>h('div',{class:'cand'},
      c.cover?h('img',{class:'thumb',src:c.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
-     h('div',{class:'grow'},h('b',{},c.title),h('div',{class:'small mut'},c.authors.join(', ')+(c.pages?' · '+c.pages+' pages':'')+(k==='pagebound'?' · '+c.id:'')+(c.format?' · '+(EDFMT[c.format]||c.format):'')),
+     h('div',{class:'grow',style:'min-width:0'},h('b',{},c.title),h('div',{class:'small mut'},[c.authors.join(', '),edDesc(c)].filter(Boolean).join(' · ')),
        c.match?h('div',{class:'small',style:`color:var(--${c.match.blocked?'bad':c.match.ok?'ok':'mut'})`},
          c.match.blocked?'Not this book: '+c.match.blocked:`${c.match.ok?'Match':'Possible match'} · ${pct(c.match.confidence)} · ${c.match.reasons.join('; ')}`):null),
      c.url?h('a',{href:c.url,target:'_blank',rel:'noopener noreferrer',class:'small'},'open ↗'):null,
@@ -1371,7 +1373,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
      const rows=[...found].sort((x,y)=>mine(y)-mine(x)).filter(c=>!fmt||c.format===fmt);
      list.replaceChildren(fs.length>1?h('div',{class:'row small',style:'gap:4px;margin:6px 0'},[['','All'],...fs.map(f=>[f,EDFMT[f]||f])].map(([x,l])=>
        h('a',{href:'#',class:'chip'+(fmt===x?' recorded':''),onclick:e=>{e.preventDefault();fmt=x;show()}},l))):'',
-      ...(rows.length?rows.map(candRow):[h('p',{class:'mut'},found.length?'None in that format.':'No results.')]))};
+      rows.length?h('div',{style:'max-height:420px;overflow:auto'},rows.map(candRow)):h('p',{class:'mut'},found.length?'None in that format.':'No results.'))};
    const run=async()=>{
      note(list,'Searching…');
      try{const r=await api(`/api/book/${b.id}/${k}/search`,{query:q.value});found=r.results;fmt='';show()}

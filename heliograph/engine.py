@@ -31,10 +31,18 @@ def review_norm(text):
     return " ".join(t.split())
 
 
-def edition_format(said):
+def said(value):
+    """A detail a service gave, or None when it gave a placeholder ("None", "Not specified", "")."""
+    s = str(value if value is not None else "").strip()
+    return None if s.lower() in ("", "none", "null", "not specified", "unknown") else value
+
+
+def edition_format(word):
     """A service's word for an edition's format, as print, audio or ebook; None when it doesn't say."""
-    s = str(said or "").strip().lower()
+    s = str(word or "").strip().lower()
     if not s:
+        return None
+    if s in ("none", "null", "not specified", "unknown"):
         return None
     if "audio" in s or s in ("listened", "mp3", "cd"):
         return "audio"
@@ -900,8 +908,12 @@ class Engine(BookOrbitJobs):
             for r in self.matcher.evaluate(b.title, b.authors, found, hints, b.total_pages):
                 c = r["cand"]
                 out.append({"id": c["id"], "title": c.get("title") or "", "authors": c.get("authors") or [],
-                            "pages": c.get("pages"), "cover": c.get("cover"), "url": p.book_url(c["id"]), "raw": c,
+                            "pages": said(c.get("pages")), "cover": c.get("cover"), "url": p.book_url(c["id"]),
+                            "raw": c,
                             "format": edition_format(c.get("format")),
+                            "isbn": said(c.get("isbn")),
+                            "language": said(c.get("language")),
+                            "year": str(c.get("year") or c.get("published_date") or "")[:4] or None,
                             "match": {"ok": r["ok"], "blocked": r["blocked"], "confidence": round(r["confidence"], 2),
                                       "reasons": r["reasons"]}})
             return out
@@ -915,8 +927,9 @@ class Engine(BookOrbitJobs):
             raise ValueError(f"Link the book on {p.label} first")
         with self.busy(key, why="listing editions"):
             eds = p.editions(rid)
+        url = p.book_url(rid)                            # the service shows editions on the book's own page
         for e in eds:
-            e["format"] = edition_format(e.get("format"))
+            e["format"], e["url"] = edition_format(e.get("format")), e.get("url") or url
         return eds
 
     def service_set_edition(self, ub_id, key, edition_id):
