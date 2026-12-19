@@ -5,6 +5,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 ## Unreleased
 
 ### Added
+- Each service's **Find edition…** marks the edition you're linked to as **Yours**, at the top, shows each result's format where the service says it, and can filter by Print, Audiobook or Ebook.
 - **Books → Sort**: by status, title, author, recently read, recently finished, recently added, rating or progress.
 - **Hardcover → Find edition…** in a book's window on the Books tab: the most-read editions of each format, with covers and yours marked, to switch to. Status, rating, dates and reading sessions move with it.
 - BookOrbit books to fix are listed in one place, Tools → BookOrbit, each book once; Settings shows how many.

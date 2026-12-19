@@ -172,6 +172,7 @@ class Fable(Provider):
         return {"id": str(b["id"]), "title": b.get("title") or "", "isbn": b.get("isbn") or b.get("display_isbn"),
                 "url": cls._page(b),
                 "cover": clean_cover(b.get("cover_image")),
+                "format": "audio" if b.get("audiobook") or b.get("audio_playlist") else None,
                 "authors": [a.get("name") for a in (b.get("authors") or []) if a.get("name")] or ["Unknown Author"]}
 
     def search(self, query):

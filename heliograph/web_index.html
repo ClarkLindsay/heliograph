@@ -1217,6 +1217,7 @@ function monthRow(){const t=new Date(),ago=n=>{const d=new Date(t.getFullYear(),
    h('button',{class:'btn small pri',onclick:()=>openWrapped(ago(0)[0],false)},`${WR_MONTHS[t.getMonth()]} so far`)),
   h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'small mut grow'},'Any other:'),pick,h('button',{class:'btn small',onclick:()=>openWrapped(pick.value,false)},'Open')))}
 
+const EDFMT={print:'Print',audio:'Audiobook',ebook:'Ebook'};
 async function openBook(id){const md=$('#modal');const flash={};let cover=null,pushAll=null,hcUrl=null;const sim=similarBox(id),byline=h('div',{class:'mut'}),about=aboutBox(id,byline);
  if(ON_PHONE)api(`/api/book/${id}/hardcover?json=1`).then(r=>{if(safeUrl(r.url)){hcUrl=r.url;const el=document.querySelector('#hclink');if(el)el.href=r.url}}).catch(()=>{});api(`/api/book/${id}/cover`).then(r=>{if(r.url){cover=r.url;const el=document.querySelector('#hccover');if(el)el.setAttribute('src',r.url)}}).catch(()=>{});
  async function draw(b){md.replaceChildren(h('div',{class:'modal',onclick:e=>{if(e.target.className==='modal'){closeModal()}}},h('div',{class:'sheet'},
@@ -1273,7 +1274,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
     format with their covers, yours marked; Use this moves your status, rating, dates and reading sessions to it
     (hardcover.set_edition). */
  function editionBox(b){const box=h('div',{class:'svc'}),list=h('div'),msg=h('div');let eds=null,fmt='';
-  const FMT={print:'Print',audio:'Audiobook',ebook:'Ebook'};
+  const FMT=EDFMT;
   const desc=e=>[FMT[e.format]||e.format,e.edition_format,e.year,e.pages?`${e.pages} pages`:null,e.language,e.isbn13||e.isbn10,e.users?`${e.users.toLocaleString()} reader${e.users===1?'':'s'}`:null].filter(Boolean).join(' · ');
   const row=e=>h('div',{class:'cand'},
     e.cover?h('img',{class:'thumb',src:e.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
@@ -1354,20 +1355,27 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
    const list=h('div');
    const candRow=c=>h('div',{class:'cand'},
      c.cover?h('img',{class:'thumb',src:c.cover,alt:'',loading:'lazy',referrerpolicy:'no-referrer'}):h('div',{class:'thumb'}),
-     h('div',{class:'grow'},h('b',{},c.title),h('div',{class:'small mut'},c.authors.join(', ')+(c.pages?' · '+c.pages+' pages':'')+(k==='pagebound'?' · '+c.id:'')),
+     h('div',{class:'grow'},h('b',{},c.title),h('div',{class:'small mut'},c.authors.join(', ')+(c.pages?' · '+c.pages+' pages':'')+(k==='pagebound'?' · '+c.id:'')+(c.format?' · '+(EDFMT[c.format]||c.format):'')),
        c.match?h('div',{class:'small',style:`color:var(--${c.match.blocked?'bad':c.match.ok?'ok':'mut'})`},
          c.match.blocked?'Not this book: '+c.match.blocked:`${c.match.ok?'Match':'Possible match'} · ${pct(c.match.confidence)} · ${c.match.reasons.join('; ')}`):null),
      c.url?h('a',{href:c.url,target:'_blank',rel:'noopener noreferrer',class:'small'},'open ↗'):null,
-     h('button',{class:'btn small pri',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{candidate:c.raw})},'Use this'));
+     mine(c)?h('span',{class:'chip linked'},'Yours'):h('button',{class:'btn small pri',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{candidate:c.raw})},'Use this'));
+   // the edition you're linked to: the same id (Pagebound's carry a second part after a colon)
+   const mine=c=>!!v.remote_id&&(String(c.id)===String(v.remote_id)||String(c.id).split(':')[0]===String(v.remote_id).split(':')[0]);
+   let found=[],fmt='';
+   const show=()=>{const fs=[...new Set(found.map(c=>c.format).filter(Boolean))];
+     const rows=[...found].sort((x,y)=>mine(y)-mine(x)).filter(c=>!fmt||c.format===fmt);
+     list.replaceChildren(fs.length>1?h('div',{class:'row small',style:'gap:4px;margin:6px 0'},[['','All'],...fs.map(f=>[f,EDFMT[f]||f])].map(([x,l])=>
+       h('a',{href:'#',class:'chip'+(fmt===x?' recorded':''),onclick:e=>{e.preventDefault();fmt=x;show()}},l))):'',
+      ...(rows.length?rows.map(candRow):[h('p',{class:'mut'},found.length?'None in that format.':'No results.')]))};
    const run=async()=>{
      note(list,'Searching…');
-     try{const r=await api(`/api/book/${b.id}/${k}/search`,{query:q.value});
-       list.replaceChildren(...(r.results.length?r.results.map(candRow):[h('p',{class:'mut'},'No results.')]))}
+     try{const r=await api(`/api/book/${b.id}/${k}/search`,{query:q.value});found=r.results;fmt='';show()}
      catch(e){note(list,e.message,'bad')}};
    pick.replaceChildren(
      h('div',{class:'row',style:'margin-top:8px'},q,h('button',{class:'btn',onclick:run},'Search')),list,
      h('div',{class:'row',style:'margin-top:6px'},paste,h('button',{class:'btn',onclick:()=>act(`/api/book/${b.id}/${k}/link`,{ref:paste.value})},'Link')),
-     h('p',{class:'small mut'},'After linking, use “Push current status now” to send this book’s current status, progress and rating.'));
+     h('p',{class:'small mut'},'Linking another edition sends it this book’s status, progress, dates and rating straight away.'));
    run()}
   return box}
  try{draw(await api('/api/book/'+id))}catch(e){md.replaceChildren(h('div',{class:'modal',onclick:()=>md.replaceChildren()},h('div',{class:'sheet'},h('div',{class:'msg bad'},e.message))))}}

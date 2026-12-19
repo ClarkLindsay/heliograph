@@ -952,6 +952,10 @@ def test_pick_another_hardcover_edition():
         assert hc.set_edition.call_args[0] == (1, 8, None)
         eng.hardcover_set_edition(1, 9)                             # the cleanup tool keeps to your language
         assert hc.set_edition.call_args[0] == (1, 9, "English")
+        # the services' own words for a format, for the pickers' filter
+        from heliograph.engine import edition_format
+        assert [edition_format(x) for x in ("Digital", "Audio", "Paperback", "Hardcover", "Kindle Edition", None)] == [
+            "ebook", "audio", "print", "print", "ebook", None]
 
 
 def test_a_new_edition_is_sent_everything_and_bookorbit_follows():

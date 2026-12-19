@@ -16,6 +16,7 @@ from .matching import isbn_forms
 from .smartmatch import shelf_match
 from .bookorbit_jobs import BookOrbitJobs
 from .config import APP_DIR
+
 from .hardcover import HardcoverClient, HardcoverDailyLimit, web_image
 from .providers.base import AuthError, Match, NeedsAuthor, Provider, ReadMissing, TryLater, is_audio
 
@@ -28,6 +29,18 @@ def review_norm(text):
           .replace("&quot;", '"').replace("&#39;", "'"))
     t = t.translate(str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2026": "..."}))
     return " ".join(t.split())
+
+
+def edition_format(said):
+    """A service's word for an edition's format, as print, audio or ebook; None when it doesn't say."""
+    s = str(said or "").strip().lower()
+    if not s:
+        return None
+    if "audio" in s or s in ("listened", "mp3", "cd"):
+        return "audio"
+    if s in ("digital", "ebook", "e-book", "kindle", "epub") or "kindle" in s or "ebook" in s:
+        return "ebook"
+    return "print"
 
 
 NO_MATCH = "no confident match found"
@@ -887,6 +900,7 @@ class Engine(BookOrbitJobs):
                 c = r["cand"]
                 out.append({"id": c["id"], "title": c.get("title") or "", "authors": c.get("authors") or [],
                             "pages": c.get("pages"), "cover": c.get("cover"), "url": p.book_url(c["id"]), "raw": c,
+                            "format": edition_format(c.get("format")),
                             "match": {"ok": r["ok"], "blocked": r["blocked"], "confidence": round(r["confidence"], 2),
                                       "reasons": r["reasons"]}})
             return out
