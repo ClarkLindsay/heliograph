@@ -158,9 +158,16 @@ def parse_editions(html):
         m = re.match(r"/books/([^/?#]+)", a["href"]) if a else None
         if not m or any(e["id"] == m.group(1) for e in eds):
             continue
-        meta = _meta(pane)
+        meta, img = _meta(pane), pane.select_one(".book-cover img")
+        t = pane.select_one(".book-title-author-and-series h3 a[href^='/books/']")
+        year = re.search(r"\b(\d{4})\b", meta.get("edition pub date", "") or meta.get("original pub year", ""))
         eds.append({"id": m.group(1), "language": meta.get("language", ""), "format": meta.get("format", ""),
-                    "isbn": meta.get("isbn/uid", ""), "pages": _pages_of(pane)})
+                    "isbn": meta.get("isbn/uid", ""), "pages": _pages_of(pane),
+                    "title": " ".join(htmllib.unescape(t.get_text()).split()) if t else "",
+                    "authors": list(dict.fromkeys(" ".join(x.get_text().split()) for x in pane.select(
+                        ".book-title-author-and-series a[href^='/authors/']")))[:3],
+                    "publisher": meta.get("publisher") or None, "year": year.group(1) if year else None,
+                    "cover": clean_cover(img.get("src") if img else None, BASE)})
         if pane.select("[class*=read-status-label]"):
             mine = mine or m.group(1)
         for x in pane.select("a[href^='/books/']"):
@@ -573,6 +580,29 @@ class StoryGraph(Provider):
         if r.status_code != 200:
             raise ProviderError(f"StoryGraph: editions page HTTP {r.status_code}")
         return parse_editions(r.text)
+
+    EDITIONS_PAGES = 5               # ten editions a page
+
+    def edition_list(self, remote_id):
+        """For Find edition…: the linked edition and the other editions of its work, the linked one marked yours.
+        "entry" marks the edition your status is on, which a pick moves (StoryGraph's own "switch edition")."""
+        eds, entry = [], None
+        for page in range(1, self.EDITIONS_PAGES + 1):
+            r = self._req("GET", f"/books/{remote_id}/editions", params={"page": page} if page > 1 else None)
+            if r.status_code != 200:
+                if page == 1:
+                    raise ProviderError(f"StoryGraph: editions page HTTP {r.status_code}")
+                break
+            got, mine = parse_editions(r.text)
+            entry = entry or mine
+            new = [e for e in got if all(e["id"] != x["id"] for x in eds)]
+            eds += new
+            if not new or f"/books/{remote_id}/editions?page={page + 1}" not in r.text:
+                break
+        for e in eds:
+            e["yours"], e["entry"] = e["id"] == str(remote_id), e["id"] == entry
+        book = next((e for e in eds if e["yours"]), None)
+        return {"book": dict(book) if book else {"id": str(remote_id)}, "editions": eds}
 
     def _best_edition(self, eds, isbns=(), want_audio=False):
         """The edition to link among a work's editions: Hardcover's own ISBN if it's acceptable, else your language

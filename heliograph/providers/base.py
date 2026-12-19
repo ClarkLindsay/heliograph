@@ -93,6 +93,7 @@ class Provider:
     tracks_progress = True      # False for services that only store status/rating
     ADD_PAGE = None             # the service's own page for adding a book by hand, when it can't add one from here
     PICKS_EDITION = False       # the linked book holds several editions, and you pick yours among them (Pagebound)
+    EDITIONS_ON_HARDCOVER = None    # the service's editions are read from Hardcover's links to it (its platform id)
     ADDS_FROM = None            # the service adds a missing book to its catalogue from its "Goodreads" page or "ISBN"
     state = None                # set by the engine: a tiny kv store for providers that need to remember things
     # set while blocked on something slow (e.g. the Goodreads cookie refresher), for UI messages
@@ -162,6 +163,12 @@ class Provider:
 
     def book_url(self, remote_id):
         """Link to the book's page on the service, for the web UI (None if unknown)."""
+        return None
+
+    def edition_list(self, remote_id):
+        """For Find edition…: the linked book and its editions, {"book": {...}, "editions": [{id, title, format, pages,
+        language, year, isbn, publisher, cover, url, yours}]}. "editions" is None on a service that keeps no
+        editions."""
         return None
 
     def parse_ref(self, text):

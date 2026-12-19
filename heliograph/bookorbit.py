@@ -278,6 +278,23 @@ class HardcoverLookup:
                 e["format"] = FORMAT.get(e["reading_format_id"])
         return self._eds[book_id]
 
+    def mapped_editions(self, book_id, platform_id):
+        """The book's editions Hardcover links to another site (platform 1: Goodreads), most read first, each with
+        that site's ids for it: [{"ids": [...], "title", "format", ...}]."""
+        d = self.hc._q("""query($b: Int!, $p: Int!) { editions(where: {book_id: {_eq: $b},
+            book_mappings: {platform_id: {_eq: $p}}}, order_by: {users_count: desc_nulls_last}, limit: 100) {
+              id title isbn_13 isbn_10 reading_format_id edition_format pages release_date cached_image
+              language { language } publisher { name }
+              book_mappings(where: {platform_id: {_eq: $p}}) { external_id } } }""",
+                       {"b": int(book_id), "p": int(platform_id)})
+        return [{"ids": [str(m["external_id"]) for m in e.get("book_mappings") or [] if m.get("external_id")],
+                 "title": e.get("title") or "", "format": FORMAT.get(_format_id(e)),
+                 "edition_format": e.get("edition_format"), "pages": e.get("pages"),
+                 "language": (e.get("language") or {}).get("language"),
+                 "publisher": (e.get("publisher") or {}).get("name"), "year": (e.get("release_date") or "")[:4] or None,
+                 "isbn": e.get("isbn_13") or e.get("isbn_10"), "cover": image_url(e.get("cached_image"))}
+                for e in d.get("editions") or []]
+
     def by_isbn(self, isbn):
         rows = self.hc._q("""query($i: String!) { editions(where: {_or: [{isbn_13: {_eq: $i}}, {isbn_10: {_eq: $i}}]},
             limit: 1)

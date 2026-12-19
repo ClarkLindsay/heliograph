@@ -1428,6 +1428,60 @@ def test_adding_a_missing_book():
             assert "Sign in to Hardcover again" in str(e)
 
 
+SG_PANE = """<div class="book-pane" data-book-id="{id}"><div class="book-cover"><a href="/books/{id}">
+<img alt="" src="https://cdn.thestorygraph.com/{id}"/></a></div><div class="book-title-author-and-series">
+<p><a href="/series/2">Mistborn</a></p><h3><a href="/books/{id}">The Well of Ascension</a><p>
+<a href="/authors/a1">Brandon Sanderson</a><a href="/authors/a1">Brandon Sanderson</a></p></h3></div>
+<p class="text-xs">590 pages \u2022 hardcover \u2022 2007</p><div class="hidden edition-info" data-book-id="{id}">
+<p><span>ISBN/UID:</span> 9780765316882</p><p><span>Format:</span> {fmt}</p><p><span>Language:</span> English</p>
+<p><span>Edition Pub Date:</span> 21 Aug 2007</p><p><span>Publisher:</span> Tor Books</p></div>{status}</div>"""
+
+
+def test_storygraph_and_fable_list_a_books_editions():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["storygraph"].update(enabled=True, session_cookie="S", remember_user_token="R")
+        p = sg.StoryGraph(c, LOG)
+        def page(*rows, more=False):
+            return "".join(SG_PANE.format(id=i, fmt=f, status='<button class="read-status-label">read</button>'
+                                          if mine else "") for i, f, mine in rows) + (
+                '<a href="/books/one/editions?page=2">Next</a>' if more else "")
+        pages = {1: page(("one", "Hardcover", False), ("two", "Audio", True), more=True),
+                 2: page(("two", "Audio", True), ("three", "Paperback", False))}
+        def fake(method, url, **kw):
+            assert url == sg.BASE + "/books/one/editions"
+            return Resp(200, pages[(kw.get("params") or {}).get("page", 1)], url=url)
+        with mock.patch("requests.request", side_effect=fake):
+            got = p.edition_list("one")
+        assert [(e["id"], e["format"], e["yours"], e["entry"]) for e in got["editions"]] == [
+            ("one", "Hardcover", True, False), ("two", "Audio", False, True), ("three", "Paperback", False, False)]
+        e = got["editions"][0]
+        assert (e["title"], e["authors"], e["publisher"], e["year"], e["pages"], e["isbn"], e["cover"]) == (
+            "The Well of Ascension", ["Brandon Sanderson"], "Tor Books", "2007", 590, "9780765316882",
+            "https://cdn.thestorygraph.com/one")
+        assert got["book"]["id"] == "one" and got["book"]["title"] == "The Well of Ascension"
+        # Fable: its editions, a page at a time
+        c["fable"].update(enabled=True, id_token="J", refresh_token="R", token_expires_at=time.time() + 3000,
+                          user_id="U1")
+        f = fb.Fable(c, LOG)
+        def ffake(method, url, **kw):
+            path = url.replace(fb.API, "")
+            if path == "/api/books/B1/editions/?limit=20&offset=0":
+                return Resp(200, {"next": fb.API + "/api/books/B1/editions/?limit=20&offset=20", "results": [
+                    {"id": "B1", "title": "T", "format": {"name": "eBook"}, "page_count": 592,
+                     "language": {"name": "English"}, "published_date": "2010-04-01", "display_isbn": "978",
+                     "cover_image": "https://cdn.fable.co/covers/978.jpg", "is_current_book": True}]})
+            if path == "/api/books/B1/editions/?limit=20&offset=20":
+                return Resp(200, {"next": None, "results": [{"id": "B2", "format": {"name": "Audiobook"},
+                                                             "audio_duration": 3600}]})
+            return Resp(404, {})
+        with mock.patch("requests.request", side_effect=ffake):
+            got = f.edition_list("B1")
+        assert [(e["id"], e["format"], e["yours"], e["year"]) for e in got["editions"]] == [
+            ("B1", "eBook", True, "2010"), ("B2", "audio", False, None)]
+        assert got["book"]["title"] == "T" and got["book"]["cover"].endswith("978.jpg")
+
+
 def test_pagebound_editions_are_listed_and_picked():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp)
@@ -1440,17 +1494,29 @@ def test_pagebound_editions_are_listed_and_picked():
                 sent.append((path, kw.get("json")))
                 held["ed"] = kw["json"]["user_book"]["edition_id"] if held.get("takes", True) else held["ed"]
                 return Resp(200, {})
-            if path.startswith("/api/v1/editions?book_uuid=UU"):
-                return Resp(200, {"editions": [{"id": 1, "format": "Kindle", "pages": 861, "pub_date": "10/27/2009"},
-                                               {"id": 2, "format": "Paperback", "isbn13": "978"}]})
+            if path == "/api/v1/editions?book_uuid=UU":
+                return Resp(200, {"total_pages": 2, "editions": [{"id": 1, "format": "Kindle", "pages": 861,
+                                                                  "pub_date": "10/27/2009"}],
+                                  "book": {"title": "Book", "author_name": "A. Writer", "pub_year": 2009,
+                                           "image_url": "https://x/c.jpg", "user_book": {"edition_id": held["ed"]}}})
+            if path == "/api/v1/editions?book_uuid=UU&page=2":
+                return Resp(200, {"editions": [{"id": 2, "format": "Paperback", "isbn13": "978"}]})
+            if path == "/api/v1/editions/7":                         # yours, past the pages read
+                return Resp(200, {"id": 7, "format": "Audiobook"})
             if path == "/api/v1/books/UU":
                 return Resp(200, {"book": {"id": 5, "user_book": {"id": 9, "uuid": "ubu", "status": "current",
                                                                    "edition_id": held["ed"]}}})
             return Resp(404, {})
         with mock.patch("requests.request", side_effect=fake):
-            eds = p.editions("5:UU")
-            assert [(e["id"], e["format"], e["yours"], e["year"]) for e in eds] == [(1, "Kindle", True, "2009"),
-                                                                                  (2, "Paperback", False, "")]
+            got = p.edition_list("5:UU")
+            assert got["book"] == {"id": "5:UU", "title": "Book", "authors": ["A. Writer"], "cover": "https://x/c.jpg",
+                                   "year": "2009", "url": "https://pagebound.co/books/UU"}
+            assert [(e["id"], e["format"], e["yours"], e["year"]) for e in got["editions"]] == [
+                (1, "Kindle", True, "2009"), (2, "Paperback", False, None)]
+            held["ed"] = 7
+            assert [(e["id"], e["yours"]) for e in p.edition_list("5:UU")["editions"]] == [(7, True), (1, False),
+                                                                                       (2, False)]
+            held["ed"] = 1
             assert p.set_edition("5:UU", 2) and sent == [("/api/v1/user_books/ubu", {"user_book": {"edition_id": 2}})]
             held["takes"] = False                                     # it answers but keeps the old one: said so
             try:
@@ -1761,7 +1827,8 @@ def test_start_date_of_a_book_in_progress():
     assert pb.status_payload("reading", was_finished)["started_reading_at"] == pb.pb_date()
 
 
-ALL = [test_pagebound_editions_are_listed_and_picked, test_storygraph_adds_a_book_from_your_hardcover_edition,
+ALL = [test_storygraph_and_fable_list_a_books_editions, test_pagebound_editions_are_listed_and_picked,
+       test_storygraph_adds_a_book_from_your_hardcover_edition,
        test_fable_adds_a_book_from_its_isbn,
        test_adding_a_missing_book, test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
        test_goodreads_keeps_its_form_token, test_goodreads_reads_a_books_shelves_from_its_editor,

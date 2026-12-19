@@ -222,25 +222,52 @@ class Pagebound(Provider):
 
     PICKS_EDITION = True
 
-    def editions(self, remote_id):
-        """The editions Pagebound keeps under the linked book, yours marked: [{id, title, format, pages, ...}]."""
-        _, uuid = self._split(str(remote_id))
-        code, d = self._req(f"/api/v1/editions?book_uuid={uuid}")
+    EDITIONS_PAGES = 5               # 20 editions a page: the first 100 are plenty to pick from
+
+    def _editions_page(self, uuid, page=1):
+        code, d = self._req(f"/api/v1/editions?book_uuid={uuid}" + (f"&page={page}" if page > 1 else ""))
         if code != 200:
             raise ProviderError(f"Pagebound: couldn't list the editions (HTTP {code})")
-        eds = list((d or {}).get("editions") or [])
-        for page in range(2, min(int((d or {}).get("total_pages") or 1), 10) + 1):    # 20 a page
-            code, more = self._req(f"/api/v1/editions?book_uuid={uuid}&page={page}")
-            if code != 200 or not (more or {}).get("editions"):
+        return d or {}
+
+    def _my_edition(self, remote_id, first=None):
+        """Your edition of the book (the editions list says it; the book page doesn't always), or None."""
+        _, uuid = self._split(str(remote_id))
+        d = first if first is not None else self._editions_page(uuid)
+        mine = ((d.get("book") or {}).get("user_book") or {}).get("edition_id")
+        if mine is None:
+            existing, _ = self._user_book(str(remote_id))
+            mine = (existing or {}).get("edition_id")
+        return mine
+
+    def edition_list(self, remote_id):
+        """The book on Pagebound and the editions it keeps under it, yours marked (and listed even when it's past the
+        pages read)."""
+        _, uuid = self._split(str(remote_id))
+        first = self._editions_page(uuid)
+        eds = list(first.get("editions") or [])
+        for page in range(2, min(int(first.get("total_pages") or 1), self.EDITIONS_PAGES) + 1):
+            more = self._editions_page(uuid, page).get("editions") or []
+            if not more:
                 break
-            eds += more["editions"]
-        existing, _ = self._user_book(remote_id)
-        mine = (existing or {}).get("edition_id")
-        return [{"id": e["id"], "title": e.get("title") or "", "format": e.get("format"), "pages": e.get("pages"),
-                 "minutes": e.get("minutes"), "language": e.get("language"), "year": (e.get("pub_date") or "")[-4:],
-                 "isbn": e.get("isbn13") or e.get("isbn10"), "publisher": e.get("publisher_name"),
-                 "cover": clean_cover(e.get("image_url")), "yours": e["id"] == mine}
-                for e in eds]
+            eds += more
+        mine = self._my_edition(remote_id, first)
+        if mine and not any(e.get("id") == mine for e in eds):
+            code, one = self._req(f"/api/v1/editions/{int(mine)}")
+            one = (one or {}).get("edition") or one if code == 200 else None
+            if one and one.get("id"):
+                eds.insert(0, one)
+        bk, url = first.get("book") or {}, self.book_url(remote_id)
+        return {"book": {"id": str(remote_id), "title": bk.get("title") or "",
+                         "authors": [bk["author_name"]] if bk.get("author_name") else [],
+                         "cover": clean_cover(bk.get("image_url_medium") or bk.get("image_url")),
+                         "year": str(bk.get("pub_year") or "") or None, "url": url},
+                "editions": [{"id": e["id"], "title": e.get("title") or "", "format": e.get("format"),
+                              "pages": e.get("pages"), "minutes": e.get("minutes"), "language": e.get("language"),
+                              "year": (e.get("pub_date") or "")[-4:] or None,
+                              "isbn": e.get("isbn13") or e.get("isbn10"),
+                              "publisher": e.get("publisher_name"), "cover": clean_cover(e.get("image_url")),
+                              "url": url, "yours": e["id"] == mine} for e in eds if e.get("id")]}
 
     def set_edition(self, remote_id, edition_id):
         """Make another of the book's editions yours, as the app's edition picker does. Checked afterwards."""
@@ -251,8 +278,7 @@ class Pagebound(Provider):
                              {"user_book": {"edition_id": int(edition_id)}})
         if not (code and 200 <= code < 300):
             raise ProviderError(f"Pagebound didn't change the edition (HTTP {code})")
-        after, _ = self._user_book(remote_id)
-        if (after or {}).get("edition_id") != int(edition_id):
+        if self._my_edition(remote_id) != int(edition_id):
             raise ProviderError("Pagebound answered, but kept the edition it had")
         return True
 

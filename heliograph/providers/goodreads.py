@@ -786,6 +786,8 @@ class Goodreads(Provider):
     XHR = {"X-Requested-With": "XMLHttpRequest", "Origin": BASE, "Sec-Fetch-Site": "same-origin",
            "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
 
+    EDITIONS_ON_HARDCOVER = 1        # its own editions page sets off its bot check; Hardcover links to each edition
+
     def book_url(self, remote_id):
         return f"{BASE}/book/show/{remote_id}"
 

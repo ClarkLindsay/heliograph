@@ -963,6 +963,59 @@ def test_pick_another_hardcover_edition():
             "ebook", "audio", "print", "print", "ebook", None]
 
 
+def test_every_service_lists_its_editions_and_you_pick_one():
+    from unittest import mock
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp, initial="import_all")
+        hc.lib[1] = Book(1, "Dune", ["Frank Herbert"], status="reading", pages=40, total_pages=400, book_id=50,
+                         edition_id=7)
+        eng.run_once()
+        assert eng.state.link(1, p.key)["remote_id"] == "R1"
+        # Goodreads: the editions Hardcover links there; the linked one is the book, and yours, first
+        p.EDITIONS_ON_HARDCOVER = 1
+        rows = [{"ids": ["G2"], "title": "Dune (Audio)", "format": "audio", "language": "English", "pages": None},
+                {"ids": ["R1", "R1b"], "title": "Dune", "format": "print", "language": "English", "pages": 412,
+                 "publisher": "Not specified"}]
+        with mock.patch("heliograph.bookorbit.HardcoverLookup.mapped_editions", return_value=rows):
+            got = eng.service_editions(1, p.key)
+        assert (got["book"]["id"], got["book"]["title"], got["book"]["authors"]) == ("R1", "Dune", ["Frank Herbert"])
+        assert [(e["id"], e["yours"]) for e in got["editions"]] == [("R1", True), ("G2", False)]
+        assert got["editions"][0]["publisher"] is None                 # placeholders left out
+        # picking another links it, and it's sent everything
+        p.calls.clear()
+        assert eng.service_set_edition(1, p.key, "G2") == {"edition_id": "G2"}
+        assert eng.state.link(1, p.key)["remote_id"] == "G2" and eng.state.link(1, p.key)["manual"]
+        eng.run_once()
+        assert ("status", "G2", "reading") in p.calls
+        with mock.patch("heliograph.bookorbit.HardcoverLookup.mapped_editions", return_value=rows):
+            try:
+                eng.service_set_edition(1, p.key, "X9")                # only an edition that was listed
+                raise AssertionError("expected an error")
+            except ValueError:
+                pass
+        # a service with its own editions list, which moves your entry (StoryGraph's switch edition)
+        p.EDITIONS_ON_HARDCOVER = None
+        p.edition_list = lambda rid: {"book": {"id": rid, "title": "Dune"},
+                                      "editions": [{"id": "S3", "pages": 500, "format": "Paperback"},
+                                                   {"id": "G2", "yours": True, "entry": True, "format": "Audio"}]}
+        p.switch_edition = mock.Mock()
+        got = eng.service_editions(1, p.key)
+        assert [(e["id"], e["format"]) for e in got["editions"]] == [("G2", "audio"), ("S3", "print")]
+        eng.service_set_edition(1, p.key, "S3")
+        assert p.switch_edition.call_args[0] == ("G2", "S3")
+        assert (eng.state.link(1, p.key)["remote_id"], eng.state.link(1, p.key)["remote_pages"]) == ("S3", 500)
+        # the linked edition is listed even when the service's list stops before it
+        p.edition_list = lambda rid: {"book": {"id": rid, "title": "Dune"}, "editions": [{"id": "S9"}]}
+        assert [(e["id"], bool(e.get("yours"))) for e in eng.service_editions(1, p.key)["editions"]] == [
+            ("S3", True), ("S9", False)]
+        # a service that keeps no editions, and a book not linked yet
+        p.edition_list = lambda rid: {"book": {"id": rid}, "editions": None, "note": "One entry per book."}
+        got = eng.service_editions(1, p.key)
+        assert got["editions"] is None and got["note"] == "One entry per book." and got["book"]["title"] == "Dune"
+        eng.unlink(1, p.key)
+        assert eng.service_editions(1, p.key)["book"] is None
+
+
 def test_a_new_edition_is_sent_everything_and_bookorbit_follows():
     from unittest import mock
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -1024,7 +1077,8 @@ def test_start_date_of_a_read_in_progress_follows_hardcover():
 
 
 if __name__ == "__main__":
-    for t in (test_a_new_edition_is_sent_everything_and_bookorbit_follows, test_pick_another_hardcover_edition,
+    for t in (test_every_service_lists_its_editions_and_you_pick_one,
+              test_a_new_edition_is_sent_everything_and_bookorbit_follows, test_pick_another_hardcover_edition,
               test_start_date_of_a_read_in_progress_follows_hardcover,
               test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
               test_dates_changed_later_and_a_rating_taken_off,

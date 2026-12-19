@@ -252,6 +252,13 @@ class LibraryThing(Provider):
     def book_url(self, remote_id):
         return f"{BASE}/work/{remote_id}"
 
+    def edition_list(self, remote_id):
+        """A LibraryThing entry is a work: there are no editions to pick."""
+        w = self._work(remote_id)
+        return {"book": {"id": str(remote_id), "title": w.get("title") or "",
+                         "authors": [w["author"]] if w.get("author") else []}, "editions": None,
+                "note": "LibraryThing keeps one entry per book, with no editions to pick."}
+
     def parse_ref(self, text):
         m = re.search(r"/work/(\d+)", text or "") or re.fullmatch(r"\s*(\d+)\s*", text or "")
         return m.group(1) if m else None

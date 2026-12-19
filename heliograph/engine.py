@@ -90,6 +90,7 @@ class Engine(BookOrbitJobs):
         self._problems = 0
         self._use_matcher(smartmatch.Matcher(self._learned_weights()))   # learns from the editions you pick by hand
         self._searches = {}                   # (ub_id, service) -> last "Find edition" results, to learn from your pick
+        self._edition_lists = {}              # (ub_id, service) -> the editions last listed, to pick from
         self.wake = threading.Event()
         self.status = {"running": False, "last_start": 0, "last_end": 0, "examined": 0, "pushed": 0,
                        "result": "not run yet", "next_run": 0}
@@ -919,35 +920,74 @@ class Engine(BookOrbitJobs):
             return out
 
     def service_editions(self, ub_id, key):
-        """The editions under the book a service is linked to (services that keep them: PICKS_EDITION)."""
-        p, rid = self.provider(key), self.state.link(ub_id, key).get("remote_id")
-        if not p or not p.PICKS_EDITION:
-            raise KeyError("unknown service")
+        """Find edition… on a service: the book it's linked to and that book's editions, yours marked and first, then
+        ones in your preferred language. {"book", "editions", "note"}: "editions" is None on a service that keeps no
+        editions; "book" is None while the book isn't linked there."""
+        b, p = self.state.get_book(ub_id), self.provider(key)
+        if not b or not p:
+            raise KeyError("unknown book or service")
+        rid = self.state.link(ub_id, key).get("remote_id")
         if not rid:
-            raise ValueError(f"Link the book on {p.label} first")
+            return {"book": None, "editions": [], "note": None}
         with self.busy(key, why="listing editions"):
-            eds = p.editions(rid)
-        url = p.book_url(rid)                            # the service shows editions on the book's own page
-        for e in eds:
-            e["format"], e["url"] = edition_format(e.get("format")), e.get("url") or url
-        lang = (self.common.get("preferred_language") or "").strip().lower()
-        eds.sort(key=lambda e: (not e.get("yours"), bool(lang) and (e.get("language") or "").lower() != lang))
-        return eds
+            got = (self._mapped_editions(b, p, rid) if p.EDITIONS_ON_HARDCOVER else p.edition_list(rid)) or {
+                "book": {"id": rid}, "editions": None, "note": f"{p.label} has no editions to pick from here."}
+        book = dict(got.get("book") or {}, id=str(rid))
+        book.update(title=book.get("title") or b.title, authors=book.get("authors") or b.authors,
+                    url=book.get("url") or p.book_url(rid), format=edition_format(book.get("format")))
+        eds = got.get("editions")
+        if eds is not None:
+            for e in eds:
+                e.update(format=edition_format(e.get("format")), url=e.get("url") or p.book_url(e["id"]))
+                for k in ("pages", "language", "isbn", "publisher", "year"):
+                    e[k] = said(e.get(k))
+            if not p.PICKS_EDITION and not any(e.get("yours") for e in eds):
+                eds.insert(0, dict(book, yours=True))          # the linked edition, past the pages listed
+            lang = (self.common.get("preferred_language") or "").strip().lower()
+            eds.sort(key=lambda e: (not e.get("yours"), bool(lang) and (e.get("language") or "").lower() != lang))
+            self._edition_lists[(ub_id, key)] = eds
+        return {"book": book, "editions": eds, "note": got.get("note")}
+
+    def _mapped_editions(self, b, p, rid):
+        """A service whose editions are read from Hardcover's links to it (Goodreads): the editions of your
+        Hardcover book that Hardcover links there."""
+        from .bookorbit import HardcoverLookup
+        eds, seen = [], set()
+        for e in HardcoverLookup(self.hc()).mapped_editions(b.book_id, p.EDITIONS_ON_HARDCOVER):
+            e = dict(e)
+            ids = [x for x in e.pop("ids") if x not in seen]
+            if ids:                                  # one row an edition: Hardcover can join several of theirs in one
+                seen.update(ids)
+                x = str(rid) if str(rid) in ids else ids[0]
+                eds.append(dict(e, id=x, yours=x == str(rid)))
+        book = next((e for e in eds if e["yours"]), None)
+        return {"book": dict(book) if book else {"id": str(rid)}, "editions": eds}
 
     def service_set_edition(self, ub_id, key, edition_id):
-        """You picked another of the linked book's editions on a service: make it yours there, then send it
-        everything."""
-        p, rid = self.provider(key), self.state.link(ub_id, key).get("remote_id")
-        if not p or not p.PICKS_EDITION or not rid:
+        """You picked another edition on a service. Pagebound: your entry's edition is changed. Elsewhere that edition
+        is linked (StoryGraph moves your entry onto it with its own "switch edition"). Then it's sent everything."""
+        b, p = self.state.get_book(ub_id), self.provider(key)
+        rid = self.state.link(ub_id, key).get("remote_id") if p else None
+        if not b or not p or not rid:
             raise KeyError("unknown service or book not linked")
-        b = self.state.get_book(ub_id)
-        with self.busy(key, why="changing the edition"):
-            p.set_edition(rid, edition_id)
-        self.log.info("%s: '%s' is on edition %s now (your pick)", p.label, b.title if b else ub_id, edition_id)
-        if b:
+        if p.PICKS_EDITION:
+            with self.busy(key, why="changing the edition"):
+                p.set_edition(rid, edition_id)
+            self.log.info("%s: '%s' is on edition %s now (your pick)", p.label, b.title, edition_id)
             self._history(b, p, [("edition", f"edition {edition_id} picked by you")], time.time(), dry=False)
-        self._send_again(ub_id, {key})
-        return {"edition_id": edition_id}
+            self._send_again(ub_id, {key})
+            return {"edition_id": edition_id}
+        eds = self._edition_lists.get((ub_id, key)) or self.service_editions(ub_id, key)["editions"] or []
+        e = next((x for x in eds if str(x["id"]) == str(edition_id)), None)
+        if not e:
+            raise ValueError(f"That isn't one of this book's editions on {p.label}; press Find edition… again")
+        entry = next((str(x["id"]) for x in eds if x.get("entry")), None)
+        moves = entry and entry != str(e["id"]) and callable(getattr(p, "switch_edition", None))
+        m = Match(e["id"], e.get("pages"), switch_from=entry if moves else None)
+        with self.busy(key, why="changing the edition"):
+            self._save_pick(b, p, m, "edition", f"edition {m.id} picked by you")
+        self._edition_lists.pop((ub_id, key), None)
+        return {"edition_id": m.id}
 
     HC_FORMATS = {1: "print", 2: "audio", 3: "print", 4: "ebook"}     # Hardcover reading_format_id
 
@@ -990,20 +1030,26 @@ class Engine(BookOrbitJobs):
             if not m:
                 raise ValueError(f"{p.label} has no usable edition of that book (e.g. only audiobook or "
                                  f"other-language editions; see Settings)")
-            self._move_entry(p, b, m, dry=False)
-            answered = None
-            was = self.state.link(ub_id, key).get("remote_id")
-            if self._twin_shown(ub_id, key):             # asked which entry is this book, you picked this one
-                answered = json.dumps({"twin": True, "answered": True})
-            self.state.save_link(ub_id, key, remote_id=m.id, remote_pages=m.pages, manual=1, skip=0,
-                                 link_failed_at=0, error=None, error_at=0, suggest=answered)
-            self.log.info("%s: '%s' manually linked -> %s", p.label, b.title, m.id)
-            if str(m.id) != str(was or ""):              # another edition: send it everything, now
-                self._send_again(ub_id, {key})
-            self._history(b, p, [("link", f"linked by you to {m.id}")], time.time(), dry=False)
+            self._save_pick(b, p, m, "link", f"linked by you to {m.id}")
             if cand is not None and ref is None:
                 self._learn_from_pick(b, key, cand)
             return m
+
+    def _save_pick(self, b, p, m, kind, what):
+        """Link the book or edition you picked (moving your entry first when the service can), and send it
+        everything if it's another one."""
+        ub_id, key = b.ub_id, p.key
+        self._move_entry(p, b, m, dry=False)
+        answered = None
+        was = self.state.link(ub_id, key).get("remote_id")
+        if self._twin_shown(ub_id, key):             # asked which entry is this book, you picked this one
+            answered = json.dumps({"twin": True, "answered": True})
+        self.state.save_link(ub_id, key, remote_id=m.id, remote_pages=m.pages, manual=1, skip=0,
+                             link_failed_at=0, error=None, error_at=0, suggest=answered)
+        self.log.info("%s: '%s' manually linked -> %s", p.label, b.title, m.id)
+        if str(m.id) != str(was or ""):              # another edition: send it everything, now
+            self._send_again(ub_id, {key})
+        self._history(b, p, [(kind, what)], time.time(), dry=False)
 
     def unlink(self, ub_id, key):
         self.state.save_link(ub_id, key, remote_id=None, remote_pages=None, manual=0, link_failed_at=0,
@@ -2174,7 +2220,10 @@ class Engine(BookOrbitJobs):
                                 -(e.get("users") or 0)))
         for e in eds:
             e["url"] = f"https://hardcover.app/books/{slug}/editions/{e['id']}" if slug else None
-        return {"current": b.edition_id, "editions": eds}
+        mine = next((e for e in eds if e["yours"]), {})
+        book = {"id": str(b.book_id), "title": b.title, "authors": b.authors, "cover": b.cover or mine.get("cover"),
+                "url": f"https://hardcover.app/books/{slug}" if slug else None}
+        return {"current": b.edition_id, "book": book, "editions": eds}
 
     def hardcover_set_edition(self, ub_id, edition_id, any_language=False):
         lang = None if any_language else (self.common.get("preferred_language") or "").strip() or None

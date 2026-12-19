@@ -233,6 +233,32 @@ class Fable(Provider):
         code, d = self._req(f"/api/books/{rid}/editions/")
         return ((d or {}).get("results") if code == 200 else None) or []
 
+    EDITIONS_PAGES = 5               # 20 editions a page
+
+    def edition_list(self, remote_id):
+        """For Find edition…: the linked book and the other editions Fable keeps of it, the linked one marked
+        yours."""
+        rows, path = [], f"/api/books/{remote_id}/editions/?limit=20&offset=0"
+        for _ in range(self.EDITIONS_PAGES):
+            code, d = self._req(path)
+            if code != 200:
+                if not rows:
+                    raise ProviderError(f"Fable: couldn't list the editions (HTTP {code})")
+                break
+            rows += (d or {}).get("results") or []
+            nxt = (d or {}).get("next") or ""
+            if not nxt.startswith(API + "/api/"):
+                break
+            path = nxt[len(API):]
+        eds = [{"id": str(e["id"]), "title": e.get("title") or "",
+                "format": "audio" if e.get("audio_duration") else ((e.get("format") or {}).get("name") or ""),
+                "pages": e.get("page_count"), "language": (e.get("language") or {}).get("name"),
+                "year": (e.get("published_date") or "")[:4] or None, "isbn": e.get("display_isbn"),
+                "cover": clean_cover(e.get("cover_image_small") or e.get("cover_image")),
+                "yours": str(e["id"]) == str(remote_id)} for e in rows if e.get("id")]
+        book = next((e for e in eds if e["yours"]), None)
+        return {"book": dict(book) if book else {"id": str(remote_id)}, "editions": eds}
+
     def check_edition(self, remote_id):
         cur = next((e for e in self._editions(remote_id) if e.get("is_current_book")), None)
         return self._meta(cur) if cur else None
