@@ -115,8 +115,11 @@ def summarize(year, reads, month=None):
     top_author = None
     if authors:
         name, n = authors.most_common(1)[0]
-        top_author = {"name": name, "books": n,
-                      "covers": [r["cover"] for r in reads if r["authors"][:1] == [name] and r["cover"]][:4]}
+        theirs = {}                        # a tile a book (not twice for a reread), blank without a cover
+        for r in reads:
+            if r["authors"][:1] == [name]:
+                theirs.setdefault(r["title"], r["cover"])
+        top_author = {"name": name, "books": n, "covers": list(theirs.values())[:12]}
     genres = Counter(g for r in reads for g in r["genres"])
     moods = Counter(m for r in reads for m in r["moods"])
     rated = [r for r in reads if r["rating"]]

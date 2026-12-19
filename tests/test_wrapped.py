@@ -47,6 +47,7 @@ def test_summary_of_a_year():
             and s["busiest"] == {"month": "March", "books": 2, "tied": ["March"]})
     # narrators aren't authors
     assert s["top_author"]["name"] == "Frank Herbert" and s["top_author"]["books"] == 3 and s["authors"] == 3
+    assert len(s["top_author"]["covers"]) == 2                  # a tile for each of their books: Dune read twice
     assert s["genres"][0] == {"name": "Science fiction", "books": 3} and s["genres"][1]["name"] == "Classics"
     assert s["moods"][0] == "Adventurous"
     mine = dict(ROWS[0],

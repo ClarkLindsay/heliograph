@@ -261,12 +261,12 @@ def render_year(s, covers=()):
         lines.append(("Favorite", fav["title"]))
     lf, vf = font(30, "Regular", mono=True), font(46, "Bold")
     for label, value in lines:
-        if y > H - 150:
+        if y > H - 260:                                   # room for the sign at the bottom
             break
         d.text((W / 2, y), label.upper(), font=lf, fill=(190, 185, 210), anchor="ma")
         d.text((W / 2, y + 42), wrap(d, value, vf, W - 160, 1)[0], font=vf, fill=WHITE, anchor="ma")
         y += 122
-    d.text((W / 2, H - 80), "heliograph", font=font(28, "Regular", mono=True), fill=(150, 145, 170), anchor="ma")
+    sign(img)
     out = io.BytesIO()
     img.convert("RGB").save(out, "PNG", optimize=True)
     return out.getvalue()
