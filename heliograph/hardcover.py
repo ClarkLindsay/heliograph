@@ -211,6 +211,28 @@ class HardcoverClient:
                 "binding": ed.get("edition_format"), "language": (ed.get("language") or {}).get("language"),
                 "publisher": (ed.get("publisher") or {}).get("name"), "cover": image_url(ed.get("cached_image"))}
 
+    def formats(self, goodreads_ids=(), isbns=()):
+        """The format Hardcover gives other sites' editions, for the edition pickers: {Goodreads id or ISBN:
+        reading_format_id}. One request; whatever Hardcover doesn't know is left out."""
+        gids, isbns = sorted({str(x) for x in goodreads_ids if x}), sorted({str(x) for x in isbns if x})
+        if not gids and not isbns:
+            return {}
+        d = self._q("""query($g: [String!], $i: [String!]) {
+            book_mappings(where: {platform_id: {_eq: 1}, external_id: {_in: $g}}) { external_id
+              edition { reading_format_id } }
+            editions(where: {_or: [{isbn_13: {_in: $i}}, {isbn_10: {_in: $i}}]}, limit: 200) {
+              isbn_13 isbn_10 reading_format_id } }""", {"g": gids, "i": isbns})
+        out = {}
+        for m in d.get("book_mappings") or []:
+            f = (m.get("edition") or {}).get("reading_format_id")
+            if f:
+                out[m["external_id"]] = f
+        for e in d.get("editions") or []:
+            for k in (e.get("isbn_13"), e.get("isbn_10")):
+                if k and e.get("reading_format_id"):
+                    out[k] = e["reading_format_id"]
+        return out
+
     def credits(self, ub_id):
         """Everyone credited on your copy of the book, authors or not (a "Brand", an illustrator...), as Hardcover
         lists them."""

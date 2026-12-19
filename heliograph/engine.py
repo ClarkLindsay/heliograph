@@ -896,6 +896,7 @@ class Engine(BookOrbitJobs):
             found = (p.search(typed) if typed and typed != default else p.search_book(b.title, b.authors))[:15]
             self._searches[(ub_id, key)] = found
             hints = [i for i in (b.isbn13, b.isbn10) if i]
+            self._fill_formats(p, found)
             for r in self.matcher.evaluate(b.title, b.authors, found, hints, b.total_pages):
                 c = r["cand"]
                 out.append({"id": c["id"], "title": c.get("title") or "", "authors": c.get("authors") or [],
@@ -904,6 +905,55 @@ class Engine(BookOrbitJobs):
                             "match": {"ok": r["ok"], "blocked": r["blocked"], "confidence": round(r["confidence"], 2),
                                       "reasons": r["reasons"]}})
             return out
+
+    def service_editions(self, ub_id, key):
+        """The editions under the book a service is linked to (services that keep them: PICKS_EDITION)."""
+        p, rid = self.provider(key), self.state.link(ub_id, key).get("remote_id")
+        if not p or not p.PICKS_EDITION:
+            raise KeyError("unknown service")
+        if not rid:
+            raise ValueError(f"Link the book on {p.label} first")
+        with self.busy(key, why="listing editions"):
+            eds = p.editions(rid)
+        for e in eds:
+            e["format"] = edition_format(e.get("format"))
+        return eds
+
+    def service_set_edition(self, ub_id, key, edition_id):
+        """You picked another of the linked book's editions on a service: make it yours there, then send it
+        everything."""
+        p, rid = self.provider(key), self.state.link(ub_id, key).get("remote_id")
+        if not p or not p.PICKS_EDITION or not rid:
+            raise KeyError("unknown service or book not linked")
+        b = self.state.get_book(ub_id)
+        with self.busy(key, why="changing the edition"):
+            p.set_edition(rid, edition_id)
+        self.log.info("%s: '%s' is on edition %s now (your pick)", p.label, b.title if b else ub_id, edition_id)
+        if b:
+            self._history(b, p, [("edition", f"edition {edition_id} picked by you")], time.time(), dry=False)
+        self._send_again(ub_id, {key})
+        return {"edition_id": edition_id}
+
+    HC_FORMATS = {1: "print", 2: "audio", 3: "print", 4: "ebook"}     # Hardcover reading_format_id
+
+    def _fill_formats(self, p, found):
+        """Results whose service doesn't say their format: Hardcover's, by Goodreads id or ISBN, so every picker
+        can show and filter it."""
+        need = [c for c in found if not c.get("format")]
+        if not need:
+            return
+        gids = [c["id"] for c in need] if p.key == "goodreads" else []
+        isbns = [c.get("isbn") for c in need if c.get("isbn")]
+        try:
+            known = self.hc().formats(gids, isbns)
+        except Exception as e:
+            self.log.debug("couldn't ask Hardcover for formats: %s", e)
+            return
+        for c in need:
+            f = known.get(str(c["id"])) if gids else None
+            f = f or known.get(str(c.get("isbn") or ""))
+            if f in self.HC_FORMATS:
+                c["format"] = self.HC_FORMATS[f]
 
     def link_candidate(self, ub_id, key, cand=None, ref=None):
         b, p = self.state.get_book(ub_id), self.provider(key)

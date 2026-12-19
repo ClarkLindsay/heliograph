@@ -220,6 +220,36 @@ class Pagebound(Provider):
         pc = b.get("page_count")
         return Match(f"{b['id']}:{b.get('uuid') or uuid}", int(pc) if pc else None)
 
+    PICKS_EDITION = True
+
+    def editions(self, remote_id):
+        """The editions Pagebound keeps under the linked book, yours marked: [{id, title, format, pages, ...}]."""
+        _, uuid = self._split(str(remote_id))
+        code, d = self._req(f"/api/v1/editions?book_uuid={uuid}")
+        if code != 200:
+            raise ProviderError(f"Pagebound: couldn't list the editions (HTTP {code})")
+        existing, _ = self._user_book(remote_id)
+        mine = (existing or {}).get("edition_id")
+        return [{"id": e["id"], "title": e.get("title") or "", "format": e.get("format"), "pages": e.get("pages"),
+                 "minutes": e.get("minutes"), "language": e.get("language"), "year": (e.get("pub_date") or "")[-4:],
+                 "isbn": e.get("isbn13") or e.get("isbn10"), "publisher": e.get("publisher_name"),
+                 "cover": clean_cover(e.get("image_url")), "yours": e["id"] == mine}
+                for e in (d or {}).get("editions") or []]
+
+    def set_edition(self, remote_id, edition_id):
+        """Make another of the book's editions yours, as the app's edition picker does. Checked afterwards."""
+        existing, _ = self._user_book(remote_id)
+        if not existing:
+            raise ProviderError("Pagebound: this book isn't on your shelves yet, so it has no edition to change")
+        code, _d = self._req(f"/api/v1/user_books/{existing['id']}", "PUT",
+                             {"user_book": {"edition_id": int(edition_id)}})
+        if not (code and 200 <= code < 300):
+            raise ProviderError(f"Pagebound didn't change the edition (HTTP {code})")
+        after, _ = self._user_book(remote_id)
+        if (after or {}).get("edition_id") != int(edition_id):
+            raise ProviderError("Pagebound answered, but kept the edition it had")
+        return True
+
     def book_url(self, remote_id):
         _, uuid = self._split(str(remote_id or ""))
         return f"https://pagebound.co/books/{uuid}" if uuid else None
@@ -248,6 +278,7 @@ class Pagebound(Provider):
             "progress": ub.get("progress") or 0, "current_page": ub.get("current_page"),
             "total_page_count": ub.get("total_page_count") or (cur or {}).get("total_page_count") or page_count,
             "owned": ub.get("owned"), "muted": ub.get("muted"), "date_added": ub.get("date_added"),
+            "edition_id": ub.get("edition_id"),
             "started_reading_at": form_date((cur or {}).get("started_reading_at_date")
                                             or (cur or {}).get("started_reading_at") or ub.get("started_reading_at")),
             "finished_reading_at": form_date((cur or {}).get("finished_reading_at_date")

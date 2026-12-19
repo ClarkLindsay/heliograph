@@ -1428,6 +1428,38 @@ def test_adding_a_missing_book():
             assert "Sign in to Hardcover again" in str(e)
 
 
+def test_pagebound_editions_are_listed_and_picked():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        c = cfg(tmp)
+        c["pagebound"].update(enabled=True, id_token="I", refresh_token="R", api_token="A",
+                              token_expires_at=time.time() + 3000)
+        p, held, sent = pb.Pagebound(c, LOG), {"ed": 1}, []
+        def fake(method, url, **kw):
+            path = url.replace(pb.API, "")
+            if method == "PUT":
+                sent.append((path, kw.get("json")))
+                held["ed"] = kw["json"]["user_book"]["edition_id"] if held.get("takes", True) else held["ed"]
+                return Resp(200, {})
+            if path.startswith("/api/v1/editions?book_uuid=UU"):
+                return Resp(200, {"editions": [{"id": 1, "format": "Kindle", "pages": 861, "pub_date": "10/27/2009"},
+                                               {"id": 2, "format": "Paperback", "isbn13": "978"}]})
+            if path == "/api/v1/books/UU":
+                return Resp(200, {"book": {"id": 5, "user_book": {"id": 9, "uuid": "ubu", "status": "current",
+                                                                   "edition_id": held["ed"]}}})
+            return Resp(404, {})
+        with mock.patch("requests.request", side_effect=fake):
+            eds = p.editions("5:UU")
+            assert [(e["id"], e["format"], e["yours"], e["year"]) for e in eds] == [(1, "Kindle", True, "2009"),
+                                                                                  (2, "Paperback", False, "")]
+            assert p.set_edition("5:UU", 2) and sent == [("/api/v1/user_books/ubu", {"user_book": {"edition_id": 2}})]
+            held["takes"] = False                                     # it answers but keeps the old one: said so
+            try:
+                p.set_edition("5:UU", 1)
+                raise AssertionError("expected an error")
+            except pb.ProviderError as e:
+                assert "kept" in str(e)
+
+
 def test_pagebound_flow():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         c = cfg(tmp)
@@ -1729,7 +1761,7 @@ def test_start_date_of_a_book_in_progress():
     assert pb.status_payload("reading", was_finished)["started_reading_at"] == pb.pb_date()
 
 
-ALL = [test_storygraph_adds_a_book_from_your_hardcover_edition,
+ALL = [test_pagebound_editions_are_listed_and_picked, test_storygraph_adds_a_book_from_your_hardcover_edition,
        test_fable_adds_a_book_from_its_isbn,
        test_adding_a_missing_book, test_start_date_of_a_book_in_progress, test_pagebound_rating_taken_off,
        test_goodreads_keeps_its_form_token, test_goodreads_reads_a_books_shelves_from_its_editor,

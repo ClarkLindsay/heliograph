@@ -344,6 +344,8 @@ def book_view(b, links, providers):
             svcs[p.key]["can_add"] = p.ADDS_FROM
         elif p.ADD_PAGE and svcs[p.key]["state"] == "nomatch":
             svcs[p.key]["add_page"] = p.ADD_PAGE
+        if p.PICKS_EDITION and svcs[p.key].get("remote_id"):
+            svcs[p.key]["picks_edition"] = True
     return {"id": b.ub_id, "title": b.title, "authors": b.authors, "status": b.status, "pages": b.pages,
             "total_pages": b.total_pages, "percent": pct, "rating": b.rating, "finished_on": b.finished_on,
             "listened": [b.seconds, b.total_seconds] if b.timed else None,
@@ -1236,6 +1238,9 @@ def make_handler(hub, cfg, server_log):
                 m = re.fullmatch(r"/api/book/(\d+)/editions", path)
                 if m:
                     return api._guard(api.e.hardcover_editions, int(m.group(1)))
+                m = re.fullmatch(r"/api/book/(\d+)/(\w+)/editions", path)
+                if m:
+                    return {"editions": api._guard(api.e.service_editions, int(m.group(1)), m.group(2))}
                 m = re.fullmatch(r"/api/book/(\d+)/similar", path)
                 if m:
                     return api._guard(api.e.similar_books, int(m.group(1)),
@@ -1433,6 +1438,14 @@ def make_handler(hub, cfg, server_log):
                 m = re.fullmatch(r"/api/book/(\d+)/rate/hide", path)
                 if m:
                     return api._guard(api.e.unrated_hide, int(m.group(1)))
+                m = re.fullmatch(r"/api/book/(\d+)/(\w+)/edition", path)  # another edition of a service's book
+                if m:
+                    try:
+                        ed = int(body["edition_id"])
+                    except (KeyError, TypeError, ValueError):
+                        raise ApiError(400, "Send edition_id")
+                    api._guard(api.e.service_set_edition, int(m.group(1)), m.group(2), ed)
+                    return {"book": api.book(int(m.group(1)))}
                 m = re.fullmatch(r"/api/book/(\d+)/edition", path)          # you picked another edition
                 if m:
                     try:

@@ -952,6 +952,11 @@ def test_pick_another_hardcover_edition():
         assert hc.set_edition.call_args[0] == (1, 8, None)
         eng.hardcover_set_edition(1, 9)                             # the cleanup tool keeps to your language
         assert hc.set_edition.call_args[0] == (1, 9, "English")
+        # a service that doesn't say a result's format: Hardcover's, by Goodreads id or ISBN
+        hc.formats = lambda g, i: {"11": 2, "978": 4}
+        found = [{"id": "11"}, {"id": "12", "isbn": "978"}, {"id": "13"}, {"id": "14", "format": "Paperback"}]
+        eng._fill_formats(p, found)              # the fake service is Goodreads
+        assert [c.get("format") for c in found] == ["audio", "ebook", None, "Paperback"]
         # the services' own words for a format, for the pickers' filter
         from heliograph.engine import edition_format
         assert [edition_format(x) for x in ("Digital", "Audio", "Paperback", "Hardcover", "Kindle Edition", None)] == [
