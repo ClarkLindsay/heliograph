@@ -980,7 +980,7 @@ function importTab(){const m=toolMount||$('#main'),tok=tabToken;let ui=null;fill
 
 let bq={q:'',status:'',flag:'',sort:'',offset:0};
 async function books(){const m=$('#main'),tok=tabToken;
- const q=h('input',{type:'text',placeholder:'Search title or author',value:bq.q,class:'grow',onkeydown:e=>{if(e.key==='Enter')go()}});
+ const q=h('input',{type:'text',placeholder:'Search title or author',value:bq.q,class:'grow',style:'flex:1 1 200px;min-width:180px',onkeydown:e=>{if(e.key==='Enter')go()}});
  const st=h('select',{onchange:()=>go()},...[['','All statuses'],['reading','Reading'],['want','Want to read'],['read','Read'],['paused','Paused'],['dnf','Did not finish']].map(([v,l])=>h('option',{value:v,selected:bq.status===v},l)));
  const fl=h('select',{onchange:()=>go()},...[['','All books'],['any','Needs attention (no match / errors / progress back)'],['nomatch','⚑ Flagged: no match'],['back','↩ Progress went back'],['skip','⊘ Skipping a service']].map(([v,l])=>h('option',{value:v,selected:bq.flag===v},l)));
  const so=h('select',{'aria-label':'Sort by',onchange:()=>go()},...[['','Sort: status'],['title','Sort: title'],['author','Sort: author'],['recent','Sort: recently read'],['finished','Sort: recently finished'],['added','Sort: recently added'],['rating','Sort: rating'],['progress','Sort: progress']].map(([v,l])=>h('option',{value:v,selected:(bq.sort||'')===v},l)));
@@ -1004,6 +1004,7 @@ async function books(){const m=$('#main'),tok=tabToken;
   else{tbody=h('tbody',{},rows);out.replaceChildren(h('div',{class:'small mut',style:'margin:6px 0'},`${r.total} book(s)`),h('table',{},h('thead',{},h('tr',{},h('th',{},'Book'),h('th',{},'Status'),h('th',{},'Progress / rating'),h('th',{},'Services'))),tbody))}
   const cnt=out.firstChild;if(cnt&&cnt.className&&cnt.className.includes('small'))setText(cnt,`${r.total} book(s)`);more(r.total)
  }catch(e){if(mode!=='refresh')out.replaceChildren(h('div',{class:'msg bad'},e.message))}}
+ for(const x of [st,fl,so])x.style.maxWidth='230px';        // the long filter names mustn't squeeze the search box
  fill(m,h('div',{class:'row'},q,st,fl,so,h('button',{class:'btn pri',onclick:go},'Search'),h('button',{class:'btn',onclick:()=>addBook()},'+ Add a book')),out);
  if(!Object.keys(svcLabels).length){try{(await api('/api/status')).services.forEach(x=>{svcLabels[x.key]=x.label;svcHome[x.key]=x.home})}catch(e){}}
  await load('reset');
