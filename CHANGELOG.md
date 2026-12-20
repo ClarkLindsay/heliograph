@@ -6,6 +6,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 
 ### Added
 - **Your year in books**: every page has **Share this page**, which makes a picture of that page in its own colours. The summary is now a page of its own, after the cover wall, and is still shared as one picture. Shared pictures carry Heliograph's icon, and the most-read author page shows each of their books.
+- **Your year in books → favorites**: each book appears once. Books with the same stars are ranked by whether you read them more than once that year, then by whether they're on your Hardcover Favorites list, then by the one you finished last.
 - **Find edition…** is the same for Hardcover and every service. First comes the book it's linked to, marked **Yours**, with search and a box to paste a link. Below it are that book's editions, with yours marked and first, and chips that filter by Print, Audiobook or Ebook. Editions now come from StoryGraph and Fable themselves, and from Hardcover for Goodreads. On Pagebound all of a book's editions are listed. Every row shows its cover, format and other details and an **open ↗** link. **Hide editions** closes it.
 - **Books → Sort**: by status, title, author, recently read, recently finished, recently added, rating or progress.
 - **Hardcover → Find edition…** in a book's window on the Books tab: the most-read editions of each format, with covers and yours marked, to switch to. Status, rating, dates and reading sessions move with it.

@@ -1106,7 +1106,11 @@ class Engine(BookOrbitJobs):
             rows = hc._q(wrapped.READS_QUERY,                  # this one and the one before, to compare
                          {"u": hc.user_id, "a": first.isoformat(), "b": last.isoformat()})["user_book_reads"]
             reads = [wrapped.entry(r) for r in rows]
-            s = wrapped.summarize(year, reads, month)
+            try:                                       # your Hardcover Favorites settle a tie between top ratings
+                loved = set(hc.list_books("favorites")[1])
+            except Exception:
+                loved = set()
+            s = wrapped.summarize(year, reads, month, loved=loved)
             s.update(wrapped.so_far(year, month=month), last_year=wrapped.compare(year, reads, month=month))
         except Exception as e:
             kept = self.state.get(kept_as)

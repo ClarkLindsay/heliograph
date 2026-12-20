@@ -97,7 +97,12 @@ def name_of(year, month=None):
     return f"{MONTHS[month - 1]} {year}" if month else str(year)
 
 
-def summarize(year, reads, month=None):
+def _neg(day):
+    """Sorts later days first: "2026-12-01" before "2026-03-02", a missing day last."""
+    return tuple(-ord(c) for c in day) if day else (1,)
+
+
+def summarize(year, reads, month=None, loved=()):
     """The summary of one year (or one month of it) from its finished reads (entry() each), oldest first."""
     reads = [r for r in reads if r["finished"] and r["finished"].startswith(key_of(year, month))]
     reads.sort(key=lambda r: r["finished"])
@@ -123,7 +128,16 @@ def summarize(year, reads, month=None):
     genres = Counter(g for r in reads for g in r["genres"])
     moods = Counter(m for r in reads for m in r["moods"])
     rated = [r for r in reads if r["rating"]]
-    by_rating = sorted(rated, key=lambda r: (-r["rating"], r["finished"]))
+    # favorites: one place a book, ranked by stars, then read more than once this time, then on your Hardcover
+    # Favorites list (`loved`, its book ids), then the one finished most recently
+    times = Counter(r["book_id"] or r["title"] for r in rated)
+    best = {}
+    for r in rated:
+        k = r["book_id"] or r["title"]
+        if k not in best or (r["rating"], r["finished"] or "") > (best[k]["rating"], best[k]["finished"] or ""):
+            best[k] = r
+    by_rating = sorted(best.values(), key=lambda r: (-r["rating"], -times[r["book_id"] or r["title"]],
+                                                     r["book_id"] not in loved, _neg(r["finished"])))
     paged = [r for r in reads if r["pages"]]
     timed = [r for r in reads if r["days"]]
     dated = [r for r in reads if r["year"]]

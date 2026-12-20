@@ -81,7 +81,19 @@ def test_summary_of_a_year():
     assert wrapped._tags({"cached_tags": {"Genre": [{"tag": "litrpg"}, {"tag": "LitRPG"}, {"tag": "space opera"}]}},
                          "Genre") == ["LitRPG", "Space opera"]
     assert s["average"] == round((5 + 4 + 4.5 + 5) / 4, 2) and s["five_stars"] == 2
-    assert [f["title"] for f in s["favorites"]] == ["Dune", "Dune", "Dune Messiah", "Emma"]
+    assert [f["title"] for f in s["favorites"]] == ["Dune", "Dune Messiah", "Emma"]   # a book once, however often read
+    assert s["favorites"][0]["finished"] == "2026-12-01"                                # its latest read
+    # tied at five stars: a reread first, then one on your Hardcover Favorites, then the latest finished
+    five = [read(t, d, None, 5) for t, d in (("Ash", "2026-02-01"), ("Bell", "2026-05-01"), ("Cold", "2026-09-01"))]
+    for i, r in enumerate(five):
+        r["user_book"]["book"]["id"] = 900 + i
+    ranked = lambda rows, loved=(): [f["title"] for f in wrapped.summarize(  # noqa: E731
+        2026, [wrapped.entry(r) for r in rows], loved=loved)["favorites"]]
+    assert ranked(five) == ["Cold", "Bell", "Ash"]
+    assert ranked(five, loved={900}) == ["Ash", "Cold", "Bell"]
+    again = read("Bell", "2026-06-01", None, 5)
+    again["user_book"]["book"]["id"] = 901
+    assert ranked(five + [again], loved={900}) == ["Bell", "Ash", "Cold"]
     assert s["longest"]["title"] == "Dune" and s["fastest"]["title"] == "Emma" and s["fastest"]["days"] == 3
     assert s["oldest"]["title"] == "Emma" and s["first"]["title"] == "Dune" and s["last"]["title"] == "Dune"
     assert wrapped.summarize(2024, [wrapped.entry(r) for r in rows])["books"] == 0
