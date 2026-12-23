@@ -11,6 +11,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Books → Sort**: by status, title, author, recently read, recently finished, recently added, rating or progress.
 - **Hardcover → Find edition…** in a book's window on the Books tab: the most-read editions of each format, with covers and yours marked, to switch to. Status, rating, dates and reading sessions move with it.
 - BookOrbit books to fix are listed in one place, Tools → BookOrbit, each book once; Settings shows how many.
+- **Tools → Log → Copy** copies the lines you see, filtered or not, to paste into a bug report.
 - **Books → ⊘ Skipping a service**: a filter for the books you've chosen to skip a service for.
 - **Add a book a service doesn't have.** When Pagebound has no match, **Add to Pagebound** adds the book from its
   Goodreads page. **Add to Fable** makes the book from your edition's ISBN, as Fable's browser extension does.
@@ -57,6 +58,7 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - **Backups keep a review's formatting**, such as paragraphs, bold and links, and the day you wrote it.
 
 ### Fixed
+- Copy buttons work when Heliograph is opened over plain http, not only https.
 - Fable: books its search misses are found by their ISBN.
 - Pagebound: finished books now count toward Pagebound's reading goal for the year you finished them.
 - When Hardcover or another service refused something, a reverse proxy in front of Heliograph could show only

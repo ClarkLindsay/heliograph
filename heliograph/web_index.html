@@ -408,11 +408,18 @@ function account(){const m=$('#main'),tok=tabToken;
  const mk=h('button',{class:'btn pri',onclick:async()=>{try{const r=await api('/api/admin/invite',{});render(Object.assign(await api('/api/admin/users'),r));
    const c=h('code',{style:'font-size:17px;user-select:all'},r.code);
    fill(code,h('div',{class:'msg good'},h('div',{},'New invite code (shown once; works once; expires in 7 days):'),h('div',{class:'row',style:'margin-top:6px'},c,
-    h('button',{class:'btn small',onclick:async()=>{try{await navigator.clipboard.writeText(r.code);note(out,'Copied.','good')}catch(e){getSelection().selectAllChildren(c)}}},'Copy'))))}
+    h('button',{class:'btn small',onclick:async()=>{if(await copyText(r.code))note(out,'Copied.','good');else getSelection().selectAllChildren(c)}},'Copy'))))}
   catch(e){note(out,e.message,'bad')}}},'Create invite code');
  fill(m,avCard,pwCard,apCard,h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Users'),h('p',{class:'small mut'},'Each user has their own Hardcover token, services, library and settings. New people sign up on the sign-in page with an invite code.'),users,out),
   h('div',{class:'card',style:'margin-top:12px'},h('h3',{},'Invite codes'),h('div',{class:'row'},h('span',{class:'grow small mut'},'Give a code to someone you want to let in.'),mk),code,invs));
  api('/api/admin/users').then(render).catch(e=>note(out,e.message,'bad'))}
+// The clipboard API only exists over https and on localhost; a selected text box also works over plain http.
+async function copyText(t){
+ try{await navigator.clipboard.writeText(t);return true}catch(e){}
+ const x=h('textarea',{readonly:'',style:'position:fixed;top:0;left:0;opacity:0;font-size:16px'}),was=document.activeElement;
+ x.value=t;document.body.append(x);x.focus();x.setSelectionRange(0,t.length);
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}
+ x.remove();if(was&&was.focus)was.focus({preventScroll:true});return ok}
 function note(el,text,cls){el.replaceChildren(h('div',{class:'msg '+(cls||'')},text))}
 /* A box that saves as you tick (shelves, lists): "Saved" beside the tick, and Save settings knows it's done. */
 function savedBeside(box,attr,val){const c=[...box.querySelectorAll('input')].find(i=>i.dataset[attr]===String(val));
@@ -680,12 +687,14 @@ function logTool(){const tok=tabToken;let lines=null,shown=null;
  const pre=h('pre',{style:'max-height:70vh;margin:10px 0 0'},'Loading…');
  const find=h('input',{type:'search',class:'grow',style:'min-width:14em',placeholder:'Filter: a title, a service, a word…',oninput:()=>draw()});
  const issues=h('input',{type:'checkbox',onchange:()=>draw()});
+ const copy=h('button',{class:'btn small',disabled:'',title:'Copies the lines shown below. They can include book titles and your username.',onclick:async()=>{
+  copy.textContent=await copyText(shown)?'Copied':'Can’t copy';setTimeout(()=>{copy.textContent='Copy'},2000)}},'Copy');
  function draw(){if(!lines)return;const f=find.value.trim().toLowerCase();
   const v=lines.filter(l=>(!issues.checked||/ (WARNING|ERROR|CRITICAL) /.test(l))&&(!f||l.toLowerCase().includes(f)));
-  const txt=v.length?v.join('\n'):(f||issues.checked?'Nothing matches.':'The log is empty.');if(txt===shown)return;
+  const txt=v.length?v.join('\n'):(f||issues.checked?'Nothing matches.':'The log is empty.');copy.disabled=!v.length;if(txt===shown)return;
   const atEnd=shown===null||pre.scrollTop+pre.clientHeight>=pre.scrollHeight-24;shown=txt;pre.textContent=txt;if(atEnd)pre.scrollTop=pre.scrollHeight}
  fill(toolMount,h('div',{class:'card'},h('div',{class:'row'},find,h('label',{class:'small row',style:'gap:6px'},issues,'Warnings and errors only'),
-   h('label',{class:'small row',style:'gap:6px',title:'Every book checked on every cycle: for tracking down a problem'},vb,'Verbose logging')),pre));
+   h('label',{class:'small row',style:'gap:6px',title:'Every book checked on every cycle: for tracking down a problem'},vb,'Verbose logging'),copy),pre));
  loop(async()=>{const r=await api('/api/log?n=500');if(tok!==tabToken)return;if(lines===null)vb.checked=!!r.verbose;lines=r.lines;draw();return 8000},tok)}
 async function bookorbitTool(){const tok=tabToken;let j={};try{j=await api('/api/bookorbit')}catch(e){}
  if(tok!==tabToken)return;
@@ -1183,7 +1192,7 @@ function appsCard(){const list=h('div'),out=h('div');
     fill(out,h('div',{class:'msg good small',style:'margin-top:10px'},
      h('div',{},'Connected. This key is shown only once:'),
      h('code',{style:'display:block;word-break:break-all;margin:6px 0'},r.token),
-     h('div',{class:'row',style:'gap:8px'},h('button',{class:'btn small',onclick:async e=>{try{await navigator.clipboard.writeText(r.token);e.target.textContent='Copied'}catch(x){}}},'Copy key')),
+     h('div',{class:'row',style:'gap:8px'},h('button',{class:'btn small',onclick:async e=>{e.target.textContent=await copyText(r.token)?'Copied':'Can’t copy'}},'Copy key')),
      h('div',{class:'small mut',style:'margin-top:6px'},`The app sends it with each request to ${location.origin}, as the header “Authorization: Bearer ” and then the key.`)))}
    catch(e){note(out,e.message,'bad')}}},'Make a key')),out)}
 /* Reading: your goal, statistics for any stretch of time, and your year in books. */
@@ -1421,7 +1430,7 @@ async function openBook(id){const md=$('#modal');const flash={};let cover=null,p
     ()=>{btn.disabled=false;btn.textContent=was})}
   function addForm(k,url){
    const name=svcLabels[k]||k,copy=(label,val)=>val?h('div',{class:'row',style:'margin-top:4px'},h('span',{class:'mut',style:'min-width:4.5em'},label),h('span',{class:'grow'},String(val)),
-     h('button',{class:'btn small',onclick:async e=>{try{await navigator.clipboard.writeText(String(val));e.target.textContent='Copied'}catch(x){e.target.textContent='Can’t copy'}}},'Copy')):null;
+     h('button',{class:'btn small',onclick:async e=>{e.target.textContent=await copyText(String(val))?'Copied':'Can’t copy'}},'Copy')):null;
    fill(pick,h('div',{class:'msg small',style:'margin-top:6px'},
     h('div',{},`${name} can’t be filled in from here. Copy each detail, then open its form and paste. Check them against your copy: ${name} asks for details from the book or its publisher only.`),
     copy('Title',b.title),copy('Authors',b.authors.join(', ')),copy('ISBN',b.isbn),copy('Pages',b.total_pages),
