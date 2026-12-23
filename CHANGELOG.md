@@ -2,7 +2,7 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
-## Unreleased
+## 0.14.0 (2026-12-23)
 
 ### Added
 - **Your year in books**: every page has **Share this page**, which makes a picture of that page in its own colours. The summary is now a page of its own, after the cover wall, and is still shared as one picture. Shared pictures carry Heliograph's icon, and the most-read author page shows each of their books.
