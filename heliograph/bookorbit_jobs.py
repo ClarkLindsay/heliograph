@@ -26,6 +26,7 @@ OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books adde
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
 REVIEWS_EVERY = 3600             # how often BookOrbit's Personal Reviews are checked for Hardcover
+LIBRARIES_FOR = 300              # the list of your BookOrbit libraries is looked at again after this long
 SHELVES_EVERY = 3600             # a full copy of your picked BookOrbit shelves at least this often (each sync checks
                                  # BookOrbit for changed shelves and sends those straight away)
 SHELF_ADDS = 300                 # at most this many books put on lists a run (Hardcover allows 5,000 calls a day)
@@ -176,8 +177,8 @@ class BookOrbitJobs:
                 lst = (next((x for x in lists if x["id"] == st.get("list")), None)
                        or next((x for x in lists if x["name"].strip().lower() == name.lower()), None))
                 if not lst:
-                    if not name:
-                        continue
+                    if not name or not books:            # nothing to put on it (say, only books of libraries you
+                        continue                         # don't sync): no empty list made on Hardcover
                     lst = {"id": hc.create_list(name), "name": name, "books": {}}
                     lists.append(lst)
                     last["made"].append(name)
@@ -356,8 +357,77 @@ class BookOrbitJobs:
 
     # ---- BookOrbit: right Hardcover book + edition for every book, English, language normalised
     def bookorbit(self):
+        """A BookOrbit client that sees only the books of the libraries you sync (Settings -> BookOrbit)."""
         c = self.config["bookorbit"]
-        return bookorbit.BookOrbitClient(c.get("url"), c.get("api_key"))
+        client = bookorbit.BookOrbitClient(c.get("url"), c.get("api_key"))
+        client.only = self._bo_libraries_on(client)
+        return client
+
+    # ---- which BookOrbit libraries are synced
+    def _bo_library_list(self, client, fresh=False):
+        """[{"id", "name", "books"}] of your BookOrbit libraries, looked at every LIBRARIES_FOR seconds. When
+        BookOrbit can't be asked, the last list it gave; None if it never gave one (an older BookOrbit, or a key
+        without access)."""
+        now, kept = time.time(), getattr(self, "_bo_libs", None)
+        if not fresh and kept and kept[0] == client.url and now - kept[1] < LIBRARIES_FOR:
+            return kept[2]
+        try:
+            libs = [{"id": int(x["id"]), "name": str(x.get("name") or ""), "books": x.get("bookCount")}
+                    for x in client.libraries() if x.get("id") is not None]
+            self.state.set("bo_libraries", json.dumps(libs))
+        except Exception as e:
+            self.log.debug("BookOrbit: couldn't read your libraries: %s", e)
+            libs = json.loads(self.state.get("bo_libraries") or "null")
+            if libs is None:
+                return None
+        self._bo_libs = (client.url, now, libs)
+        return libs
+
+    def _bo_libraries_seen(self, libs):
+        """The libraries you have chosen about. The first time, the ones there are then: they keep syncing as before."""
+        seen = json.loads(self.state.get("bo_libraries_seen") or "null")
+        if seen is None:
+            seen = [x["id"] for x in libs]
+            self.state.set("bo_libraries_seen", json.dumps(seen))
+        return {int(i) for i in seen}
+
+    def _bo_libraries_off(self):
+        raw = str(self.config["bookorbit"].get("libraries_off") or "")
+        return {int(x) for x in raw.split(",") if x.strip().isdigit()}
+
+    def _bo_libraries_on(self, client):
+        """The ids of the libraries whose books Heliograph works with, or None for all (BookOrbit never said which there
+        are). A library made after you chose is left out until you tick it: a new library never sends its books to
+        Hardcover by itself."""
+        libs = self._bo_library_list(client)
+        if libs is None:
+            return None
+        seen, off = self._bo_libraries_seen(libs), self._bo_libraries_off()
+        return {x["id"] for x in libs if x["id"] in seen and x["id"] not in off}
+
+    def bookorbit_libraries(self):
+        """For Settings: your libraries, which are synced, and which are new (not synced until you tick them)."""
+        c = self.config["bookorbit"]
+        client = bookorbit.BookOrbitClient(c.get("url"), c.get("api_key"))
+        libs = self._bo_library_list(client, fresh=True)
+        if libs is None:
+            raise bookorbit.BookOrbitError("BookOrbit didn't list your libraries (it may be too old, or the API key "
+                                           "can't see them): every library is synced")
+        seen, off = self._bo_libraries_seen(libs), self._bo_libraries_off()
+        return {"libraries": [dict(x, on=x["id"] in seen and x["id"] not in off, new=x["id"] not in seen)
+                              for x in libs]}
+
+    def pick_libraries(self, ids):
+        """Sync the libraries ticked (ids), and none of the others, now or later, until ticked."""
+        c = self.config["bookorbit"]
+        libs = self._bo_library_list(bookorbit.BookOrbitClient(c.get("url"), c.get("api_key")), fresh=True)
+        if libs is None:
+            raise bookorbit.BookOrbitError("BookOrbit didn't list your libraries")
+        known, on = {x["id"] for x in libs}, {int(i) for i in ids}
+        c["libraries_off"] = ",".join(str(i) for i in sorted(known - on))
+        self.config.save()
+        self.state.set("bo_libraries_seen", json.dumps(sorted(known | self._bo_libraries_seen(libs))))
+        return self.bookorbit_libraries()
 
     def _bo_seen(self):
         try:

@@ -887,6 +887,33 @@ def test_bookorbit_cover_shapes_route():
             srv.stop()
 
 
+def test_bookorbit_libraries_route():
+    """Settings -> BookOrbit -> Your libraries: lists them, and saves which are synced."""
+    from heliograph import bookorbit as bo
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, hc, p, eng, srv = setup(tmp)
+        real = bo.BookOrbitClient
+
+        class C(real):
+            def _req(self, method, path, **kw):
+                return [{"id": 2, "name": "Books", "bookCount": 9}, {"id": 5, "name": "Games", "bookCount": 3}]
+        try:
+            assert call(srv, "GET", "/api/bookorbit/libraries")[0] == 400                  # BookOrbit isn't set up
+            eng.config["bookorbit"].update(url="http://bo", api_key="k")
+            bo.BookOrbitClient = C
+            code, r = call(srv, "GET", "/api/bookorbit/libraries")
+            assert code == 200 and [(x["name"], x["on"]) for x in r["libraries"]] == [("Books", True), ("Games", True)]
+            code, r = call(srv, "POST", "/api/bookorbit/libraries", {"libraries": [2]})
+            assert code == 200 and [x["on"] for x in r["libraries"]] == [True, False], r
+            assert eng.config["bookorbit"]["libraries_off"] == "5"
+            assert call(srv, "POST", "/api/bookorbit/libraries", {"libraries": "2"})[0] == 400
+            assert call(srv, "POST", "/api/bookorbit/libraries", {"libraries": ["x"]})[0] == 400
+            assert call(srv, "GET", "/api/bookorbit/libraries", cookie="")[0] in (401, 403)
+        finally:
+            bo.BookOrbitClient = real
+            srv.stop()
+
+
 def test_new_library_tools_routes():
     """Backup and download, checkup, lists, pace, re-reads, and signing in to Hardcover."""
     from datetime import date
@@ -1390,7 +1417,7 @@ if __name__ == "__main__":
               test_settings_roundtrip, test_wake_and_refresh, test_old_database_is_upgraded,
               test_import_log_flagged_books_and_retry_failed, test_bundled_fonts, test_logo_choices,
               test_profile_pictures, test_open_on_fable_redirects, test_about_shows_versions,
-              test_bookorbit_cover_shapes_route, test_page_scripts_parse,
+              test_bookorbit_cover_shapes_route, test_bookorbit_libraries_route, test_page_scripts_parse,
               test_new_library_tools_routes):
         try:
             t()

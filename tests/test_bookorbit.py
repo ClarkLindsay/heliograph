@@ -1056,11 +1056,15 @@ def test_bookorbit_shelves_become_hardcover_lists():
         client.on["2"] = ["dracula"]
         eng.copy_shelves()
         assert 4 in hc.lst(50)["books"]
-        # all shelves, including later ones
+        # all shelves, including later ones; a shelf with nothing on Hardcover (say, only books of a library you
+        # don't sync) makes no empty list there
+        client.shelves_.append({"key": "9", "id": 9, "name": "Games", "bookCount": 2, "smart": False})
+        client.on["9"] = ["", ""]
         r = eng.pick_shelves([], every=True)
         assert r["all"] and all(x["on"] for x in r["shelves"])
         eng.copy_shelves()
         assert any(x["name"] == "Kobo" for x in hc.lists)
+        assert not any(x["name"] == "Games" for x in hc.lists)
         scifi = next(x for x in hc.lists if x["name"] == "Sci-Fi")
         assert set(scifi["books"]) == {4}
         # a smart shelf: a book that stops matching its rules comes off
@@ -1157,6 +1161,58 @@ def test_bookorbit_client_reads_shelves_and_smart_shelves():
     assert calls[-1][:2] == ("POST", "/api/v1/collections/4/books/query")
 
 
+def test_bookorbit_client_leaves_out_libraries_not_synced():
+    class C(bo.BookOrbitClient):
+        def _req(self, method, path, **kw):
+            if path == "/api/v1/libraries":
+                return [{"id": 2, "name": "Books"}, {"id": 5, "name": "Games"}]
+            return {"items": [{"id": 1, "libraryId": 2}, {"id": 2, "libraryId": 5}, {"id": 3}], "total": 3}
+
+    c = C("http://bo", "k")
+    assert [b["id"] for b in c.books()] == [1, 2, 3]                       # no choice made: every library
+    c.only = {2}
+    assert [b["id"] for b in c.books()] == [1, 3]                          # a book without a library id stays
+    assert [b["id"] for b in c.shelf_books("4")] == [1, 3]
+    assert [x["name"] for x in c.libraries()] == ["Books", "Games"]
+
+
+def test_a_library_made_later_is_not_synced_until_ticked():
+    from heliograph import bookorbit_jobs as bj
+
+    libs = [{"id": 2, "name": "Books", "bookCount": 900}]
+
+    class C(bo.BookOrbitClient):
+        def _req(self, method, path, **kw):
+            if path == "/api/v1/libraries":
+                return [dict(x) for x in libs]
+            return {"items": [{"id": 1, "libraryId": 2}, {"id": 2, "libraryId": 5}], "total": 2}
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, *_ = owned_setup(tmp, [])
+        eng.config["bookorbit"].update(url="http://bo", api_key="k")
+        real = bo.BookOrbitClient
+        bo.BookOrbitClient = C
+        try:
+            assert [b["id"] for b in eng.bookorbit().books()] == [1]        # the first look: what's there syncs
+            libs.append({"id": 5, "name": "Games", "bookCount": 30000})
+            eng._bo_libs = None
+            r = eng.bookorbit_libraries()
+            assert [(x["id"], x["on"], x["new"]) for x in r["libraries"]] == [(2, True, False), (5, False, True)]
+            assert [b["id"] for b in eng.bookorbit().books()] == [1]        # a new library stays out
+            r = eng.pick_libraries([2, 5])
+            assert [(x["on"], x["new"]) for x in r["libraries"]] == [(True, False), (True, False)]
+            assert [b["id"] for b in eng.bookorbit().books()] == [1, 2]
+            r = eng.pick_libraries([2])
+            assert eng.config["bookorbit"]["libraries_off"] == "5"
+            assert [b["id"] for b in eng.bookorbit().books()] == [1]
+            eng._bo_libs = None                                              # BookOrbit away: the last list holds
+            C._req, ok = (lambda self, m, p, **kw: (_ for _ in ()).throw(bo.BookOrbitError("down"))
+                          if p == "/api/v1/libraries" else ok(self, m, p, **kw)), C._req
+            assert eng.bookorbit().only == {2}
+        finally:
+            bo.BookOrbitClient = real
+
+
 def test_a_right_match_with_another_title_is_kept():
     look = Look()
     look.books["the-first-part"] = {"id": 3, "slug": "the-first-part", "title": "The First Part of King Oswin",
@@ -1185,6 +1241,7 @@ ALL = [test_a_right_match_with_another_title_is_kept,
        test_cawpile_scores_go_with_the_review, test_a_review_keeps_its_paragraphs,
        test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
        test_bookorbit_client_reads_shelves_and_smart_shelves,
+       test_bookorbit_client_leaves_out_libraries_not_synced, test_a_library_made_later_is_not_synced_until_ticked,
        test_add_owned_waits_for_hardcover_to_show_it,
        test_hardcover_owned_list_syncs_to_services,
        test_owned_list_leaves_a_book_it_could_not_mark_for_a_while, test_mark_bookorbit_books_as_owned,

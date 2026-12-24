@@ -2,6 +2,14 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
+## Unreleased
+
+### Added
+- **Settings → BookOrbit → Your libraries**: choose which BookOrbit libraries Heliograph works with. The books of a library you untick are left alone: no ratings, reviews, Want to Read, Owned, metadata fixes, covers or shelves. The libraries you have now stay on. A library made later is off until you tick it, so a new library never reaches Hardcover by itself. BookOrbit's own sync of reading progress to Hardcover is set in BookOrbit.
+
+### Fixed
+- A BookOrbit shelf with no books that are on Hardcover no longer makes an empty Hardcover list.
+
 ## 0.14.0 (2026-12-23)
 
 ### Added

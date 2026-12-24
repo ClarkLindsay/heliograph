@@ -29,8 +29,11 @@ class BookOrbitError(Exception):
 
 
 class BookOrbitClient:
-    def __init__(self, url, api_key, timeout=60):
+    def __init__(self, url, api_key, timeout=60, only=None):
+        """only: the ids of the BookOrbit libraries whose books Heliograph works with (None: every library). Books of
+        the others are left out of books() and shelf_books(), so nothing of theirs reaches Hardcover."""
         self.url, self.key, self.timeout = (url or "").rstrip("/"), (api_key or "").strip(), timeout
+        self.only = None if only is None else {int(i) for i in only}
         if not self.url or not self.key:
             raise BookOrbitError("Set the BookOrbit URL and API key in Settings first")
 
@@ -72,8 +75,19 @@ class BookOrbitClient:
             items = d.get("items") or []
             out += items
             if len(items) < 100 or (d.get("total") is not None and len(out) >= d["total"]):
-                return out                               # a short page is the last, whether or not a total is sent
+                return self.mine(out)                    # a short page is the last, whether or not a total is sent
             page += 1
+
+    def libraries(self):
+        """Your BookOrbit libraries: [{"id", "name", ...}]."""
+        d = self._req("GET", "/api/v1/libraries") or []
+        return d if isinstance(d, list) else d.get("items") or []
+
+    def mine(self, books):
+        """The books of the libraries Heliograph works with. A book without a library id (an older BookOrbit) stays."""
+        if self.only is None:
+            return books
+        return [b for b in books if b.get("libraryId") is None or int(b["libraryId"]) in self.only]
 
     def shelves(self):
         """Your BookOrbit shelves and smart shelves ("collections" and "smart-scopes" in its API), each with a "key":
@@ -96,7 +110,7 @@ class BookOrbitClient:
             items = d.get("items") or []
             out += items
             if len(items) < 100 or (d.get("total") is not None and len(out) >= d["total"]) or page > 500:
-                return out
+                return self.mine(out)
             page += 1
 
     def update(self, book_id, fields):

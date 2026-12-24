@@ -1627,6 +1627,7 @@ async function settings(){const m=$('#main'),tok=tabToken;fill(m,skeleton());
    views.bookorbit=[intro('Only if you use BookOrbit, the self-hosted library: Heliograph keeps it and Hardcover in step. Leave it blank otherwise.'),
     card(h('div',{class:'row'},h('h3',{class:'grow',style:'margin:0'},'BookOrbit'),...tester('bookorbit','Test login')),fs,more(S,MORE.bookorbit)),
     card(h('h3',{style:'margin-top:0'},'Books not on Hardcover yet'),pick(S,['want_to_read']).map(f=>field(S,f)),S.fields.some(f=>f.key==='url'&&f.value)?wantBox():null),
+    S.fields.some(f=>f.key==='url'&&f.value)?card(h('h3',{style:'margin-top:0'},'Your libraries'),librariesBox()):null,
     S.fields.some(f=>f.key==='url'&&f.value)?card(h('h3',{style:'margin-top:0'},'Your shelves'),shelvesBox()):null]}
   views.appearance=[appearanceCard()];
   {const ab=h('div',{class:'small mut'},'Loading…');
@@ -1693,6 +1694,20 @@ function signInBox(r,tok){const box=h('div'),out=h('div');
    r.state==='failed'?h('div',{class:'msg bad small'},r.error):null,out)};
  draw(r);return box}
 /* Your other Hardcover lists: each one ticked becomes a shelf on Goodreads and a tag on StoryGraph. Saved as you tick. */
+/* Which BookOrbit libraries Heliograph works with. A library made later is off until ticked. */
+function librariesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h('div');
+ const save=async(ids,which)=>{try{draw(await api('/api/bookorbit/libraries',{libraries:ids}));out.replaceChildren();savedBeside(box,'id',which)}catch(e){note(out,e.message,'bad');load()}};
+ const load=()=>api('/api/bookorbit/libraries').then(draw).catch(e=>setText(box,e.message));
+ const draw=r=>{if(!r.libraries.length){fill(box,h('div',{class:'small mut'},'You have no libraries in BookOrbit.'));return}
+  const boxes=r.libraries.map(x=>{const c=h('input',{type:'checkbox',checked:x.on});c.dataset.id=x.id;
+   c.addEventListener('change',()=>save(boxes.filter(b=>b.checked).map(b=>+b.dataset.id),x.id));return c});
+  const rows=r.libraries.map((x,i)=>h('label',{class:'field check'},boxes[i],h('span',{},x.name||('Library '+x.id),
+   x.books!=null?h('span',{class:'small mut'},` · ${x.books.toLocaleString()} book${x.books===1?'':'s'}`):null,
+   x.new?h('span',{class:'small mut hint'},'New: not synced until you tick it'):null)));
+  fill(box,h('div',{class:'field',style:'display:block'},
+   h('div',{class:'small mut hint',style:'margin:0 0 6px'},'Heliograph works only with the books of the libraries ticked here: their ratings and reviews, Want to Read and Owned, metadata and covers, and shelves. The books of the others are left alone. A library you make later stays off until you tick it. BookOrbit’s own sync of your reading progress to Hardcover is set separately, in BookOrbit.'),
+   rows,out))};
+ load();return box}
 /* Your BookOrbit shelves, sent to Hardcover as lists of the same name (and from there on, like any list). */
 function shelvesBox(){const box=h('div',{class:'small mut'},'Loading…'),out=h('div');
  const save=async(body,which)=>{try{draw(await api('/api/bookorbit/shelves',body));out.replaceChildren();savedBeside(box,'id',which)}catch(e){note(out,e.message,'bad');load()}};

@@ -55,6 +55,8 @@ DEFAULTS = {
         "cawpile_in_reviews": False,     # ...with your CAWPILE scores as the last line (needs reviews_to_hardcover)
         "want_to_read": False,       # BookOrbit books that aren't on Hardcover -> Want to Read there (wantlist.py)
         "mark_owned": False,         # your BookOrbit books -> your Hardcover Owned list, and owned on the services
+        "libraries_off": "",         # ids of the BookOrbit libraries NOT synced (Settings -> BookOrbit ->
+                                     # Your libraries); a library made later stays off until you tick it
         "shelves": "",               # your BookOrbit shelves -> Hardcover lists of the same name (ids, comma-separated,
                                      # or * for all of them); from there they go on like any list
     },

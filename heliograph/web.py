@@ -549,6 +549,15 @@ class Api:
         self._guard(self.e.retry_failed)
         return self.import_status()
 
+    def bookorbit_libraries(self, ids=None):
+        """Your BookOrbit libraries and which of them are synced (ids given: sync just those)."""
+        if not (self.cfg["bookorbit"].get("url") and self.cfg["bookorbit"].get("api_key")):
+            raise ApiError(400, "Set up BookOrbit first")
+        try:
+            return self.e.bookorbit_libraries() if ids is None else self.e.pick_libraries(ids)
+        except bookorbit.BookOrbitError as e:
+            raise ApiError(FAILED, f"BookOrbit: {e}")
+
     def bookorbit_shelves(self, ids=None, every=False):
         """Your BookOrbit shelves to send to Hardcover (ids given: pick them)."""
         if not (self.cfg["bookorbit"].get("url") and self.cfg["bookorbit"].get("api_key")):
@@ -1211,6 +1220,8 @@ def make_handler(hub, cfg, server_log):
                     return api.e.matching_status()
                 if path == "/api/bookorbit/owned":
                     return dict(api.e.own_job)
+                if path == "/api/bookorbit/libraries":
+                    return api.bookorbit_libraries()
                 if path == "/api/bookorbit/shelves":
                     return api.bookorbit_shelves()
                 if path == "/api/bookorbit/want":
@@ -1347,6 +1358,12 @@ def make_handler(hub, cfg, server_log):
                 if path == "/api/bookorbit/want":                # a look at which books: writes nothing
                     api._guard(wantlist.look, api.e)
                     return wantlist.view(api.e)
+                if path == "/api/bookorbit/libraries":
+                    ids = body.get("libraries")
+                    if not isinstance(ids, list) or not all(isinstance(x, int) or (isinstance(x, str) and x.isdigit())
+                                                            for x in ids) or len(ids) > 1000:
+                        raise ApiError(400, "Send libraries: the ids of the BookOrbit libraries to sync")
+                    return api.bookorbit_libraries([int(x) for x in ids])
                 if path == "/api/bookorbit/shelves":
                     ids, every = body.get("shelves") or [], body.get("all") is True
                     if not isinstance(ids, list) or not all(isinstance(x, (int, str)) and len(str(x)) < 30
