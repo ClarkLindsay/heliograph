@@ -5,7 +5,8 @@ from datetime import datetime
 from urllib.parse import quote
 import requests
 from . import firebase
-from .base import Provider, AuthError, ProviderError, Match, ReadMissing, mapped_page, clean_cover, read_to_date
+from .base import (ChallengePause, Provider, AuthError, ProviderError, Match, ReadMissing, mapped_page, clean_cover,
+                   read_to_date)
 
 API = "https://prod-pagebound-api.onrender.com"
 # Pagebound's public Firebase web key (shipped to every browser; not a secret)
@@ -65,7 +66,7 @@ def status_payload(status, existing, finished_on=None, started_on=None):
     return body
 
 
-class Pagebound(Provider):
+class Pagebound(ChallengePause, Provider):
     key, label = "pagebound", "Pagebound"
     HOME = "https://pagebound.co/"
 
@@ -112,10 +113,12 @@ class Pagebound(Provider):
             self._exchange()
 
     def _req(self, path, method="GET", body=None, _retry=True):
+        self.check_pause()
         self._ensure()
         r = requests.request(method, API + path, json=body, timeout=45, headers={
             "Authorization": "Bearer " + self.cfg["api_token"], "Accept": "application/json, text/plain, */*",
             "User-Agent": UA})
+        self.check_challenge(r)
         if r.status_code in (401, 403):
             if _retry:
                 self._ensure(force=True)

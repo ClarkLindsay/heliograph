@@ -4,7 +4,8 @@ import time
 import requests
 from . import firebase
 from urllib.parse import quote
-from .base import Provider, AuthError, NeedsAuthor, ProviderError, Match, mapped_page, clean_cover
+from .base import (ChallengePause, Provider, AuthError, NeedsAuthor, ProviderError, Match, mapped_page,
+                   clean_cover)
 from ..matching import isbn_forms
 
 API = "https://api.fable.co"
@@ -16,7 +17,7 @@ STATUS_BY_TYPE = {v: k for k, v in SYSTEM_TYPE.items()}
 UA = "HardcoverSync/0.2 (ShelfSync-compatible)"
 
 
-class Fable(Provider):
+class Fable(ChallengePause, Provider):
     key, label = "fable", "Fable"
     HOME = "https://fable.co/"
     SUPPORTED = ("want", "reading", "read", "dnf")          # Fable has no Paused list
@@ -89,9 +90,11 @@ class Fable(Provider):
         self._login()
 
     def _req(self, path, method="GET", body=None, _retry=True):
+        self.check_pause()
         self._ensure_token()
         r = requests.request(method, API + path, json=body, timeout=30, headers={
             "Authorization": "JWT " + self.cfg["id_token"], "Content-Type": "application/json", "User-Agent": UA})
+        self.check_challenge(r)
         if r.status_code in (401, 403):
             if _retry:
                 self._ensure_token(force=True)

@@ -89,6 +89,7 @@ def send(engine):
                     error = str(e)
                 except Exception as e:
                     error = str(e)
+            item["error"] = f"{p.label}, '{b.title if b else '?'}': {error}"[:300] if error else None
             if error and time.time() - item["since"] > TRY_FOR:
                 item["to"].remove(key)
                 engine.log.warning("%s: a %s on '%s' wasn't sent, and won't be tried again: %s", p.label, item["kind"],

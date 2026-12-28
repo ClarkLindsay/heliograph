@@ -3,8 +3,11 @@
 After each sync cycle, check() looks for problems:
 - the sync itself failing (Hardcover unreachable, token rejected);
 - a service whose login fails;
-- books that keep failing on a service;
-- books whose BookOrbit progress doesn't reach Hardcover.
+- a service that turns Heliograph away with a browser check;
+- books that keep failing on a service, or can't be marked there (owned, favorites, your lists);
+- books whose BookOrbit progress doesn't reach Hardcover;
+- a job beside the sync that keeps failing (JOBS), notes that aren't getting through;
+- many books gone from Hardcover at once, waiting for you to say what to do.
 
 A problem is sent once it has lasted Settings → Alerts → "after" minutes, so a blip that clears itself on the next
 cycle never alerts. The "fixed" message goes out when it's gone. What was sent is kept in the state database, so a
@@ -16,6 +19,7 @@ notification), email (SMTP) and a webhook (JSON, which Slack and Discord accept 
 import json
 import smtplib
 import ssl
+import threading
 import time
 from email.message import EmailMessage
 from urllib.parse import urlsplit, urlunsplit
@@ -29,6 +33,24 @@ STATE_KEY = "alerts"
 ADDRESS_KEY = "app_url"                       # where you last opened Heliograph (web.py keeps it)
 AUTH_KEY = "auth_failed"
 TITLES = 5                                    # books named in a "keep failing" alert
+JOBS_KEY = "jobs_failed"
+JOB_RETRY = 15 * 60                           # a job that failed runs again this soon, however rarely it usually runs
+TWICE = 2                                     # a job, or marking a book, is a problem after this many failures in a row
+NOTE_LATE = 86400                             # a note or quote still not sent after this is a problem
+# the jobs beside the sync: name -> (what it does in an alert, whether it's one of BookOrbit's)
+JOBS = {
+    "bo_ratings": ("copying ratings and reviews to BookOrbit", True),
+    "bo_reviews": ("copying your BookOrbit reviews to Hardcover", True),
+    "bo_progress": ("checking that BookOrbit's progress reaches Hardcover", True),
+    "bo_ebooks": ("checking for new ebooks of your audiobooks", True),
+    "bo_owned": ("marking your BookOrbit books as owned", True),
+    "bo_want": ("putting BookOrbit books on your Want to Read", True),
+    "bo_shelves": ("copying your BookOrbit shelves to Hardcover", True),
+    "removed": ("checking for books removed from Hardcover", False),
+    "lists": ("reading your Hardcover lists", False),
+    "notes": ("sending your notes and quotes", False),
+}
+_lock = threading.Lock()                      # jobs run in threads of their own
 
 
 DEFAULT_FOR = {"push": "alerts"}                # the digest is a long read for a notification
@@ -148,12 +170,81 @@ def note_auth(state, key, error):
     if error:
         failed[key] = str(error)[:300]
         if isinstance(error, BotCheck):                   # not the login: says what to do instead
-            failed[key] = {"check": str(error)[:300], "todo": error.todo}
+            failed[key] = {"check": str(error)[:300], "todo": error.todo, "blocked": error.blocked}
     elif key not in failed:
         return
     else:
         del failed[key]
     state.set(AUTH_KEY, json.dumps(failed))
+
+
+def _kept(state, key):
+    try:
+        return json.loads(state.get(key) or "{}")
+    except ValueError:
+        return {}
+
+
+def note_job(state, name, error, now=None):
+    """A job failed (error) or worked (None). A job that isn't due does nothing and "works", so that only counts once
+    JOB_RETRY has gone by since it failed: it has really run again by then."""
+    now = now or time.time()
+    with _lock:
+        jobs = _kept(state, JOBS_KEY)
+        was = jobs.get(name)
+        if error:
+            jobs[name] = {"error": str(error)[:300], "at": now, "n": (was or {}).get("n", 0) + 1}
+        elif not was or now - was["at"] < JOB_RETRY:
+            return
+        else:
+            del jobs[name]
+        state.set(JOBS_KEY, json.dumps(jobs))
+
+
+def forget_job(state, name):
+    """The job was turned off: it isn't failing any more."""
+    with _lock:
+        jobs = _kept(state, JOBS_KEY)
+        if jobs.pop(name, None):
+            state.set(JOBS_KEY, json.dumps(jobs))
+
+
+def _jobs(engine):
+    out = {}
+    for name, j in _kept(engine.state, JOBS_KEY).items():
+        if name in JOBS and j["n"] >= TWICE:
+            what, bo = JOBS[name]
+            out.setdefault("jobs:bookorbit" if bo else "jobs:other", []).append(f"• {what}: {j['error'][:200]}")
+    return {k: (("BookOrbit: " if k == "jobs:bookorbit" else "Heliograph: ")
+                + (f"{len(rows)} jobs keep failing" if len(rows) > 1 else "a job keeps failing"),
+                "\n".join(rows) + "\nThe rest of the sync goes on. Heliograph keeps trying; Tools → Log has more.")
+            for k, rows in out.items()}
+
+
+def _unmarked(engine, active, out):
+    """Books that couldn't be marked on a service (owned, favorites, on a list), by service and reason."""
+    marks = {**_kept(engine.state, "list_errors"), "bo_owned": _kept(engine.state, "bo_owned_errors")}
+    for p in active:
+        if f"login:{p.key}" in out:
+            continue
+        linked = {str(link["remote_id"]) for _, link in engine.state.links_for_service(p.key)
+                  if link["remote_id"] and not link["skip"]}
+        why, seen = {}, set()
+        for rows in marks.values():
+            for key, r in rows.items():
+                svc, _, rid = key.partition("|")
+                if svc != p.key or rid not in linked or r["n"] < TWICE or (rid, r["what"]) in seen:
+                    continue
+                seen.add((rid, r["what"]))
+                why.setdefault((r["what"], r["error"]), []).append(r["title"])
+        if why:
+            n = len({rid for rid, _ in seen})
+            lines = [f"• Not {what}: {', '.join(f'“{t}”' for t in ts[:TITLES])}"
+                     + (f" and {len(ts) - TITLES} more" if len(ts) > TITLES else "") + f". {error[:200]}"
+                     for (what, error), ts in sorted(why.items(), key=lambda x: -len(x[1]))[:TITLES]]
+            out[f"marks:{p.key}"] = (f"{p.label}: {n} book(s) can't be marked as on Hardcover",
+                                     "\n".join(lines) + "\nThey're tried again every few hours. If a book isn't on "
+                                     "your shelves there, open it on the Books page and press Push current status now.")
 
 
 def problems(engine):
@@ -174,7 +265,11 @@ def problems(engine):
     auth = auth_failures(engine.state)
     active = [p for p in engine.providers if p.enabled]
     for p in active:
-        if isinstance(auth.get(p.key), dict):
+        if isinstance(auth.get(p.key), dict) and auth[p.key].get("blocked"):
+            out[f"login:{p.key}"] = (f"{p.label} is blocking Heliograph",
+                                     f"{auth[p.key]['check']}.\n{auth[p.key].get('todo') or ''}\nUntil then, nothing "
+                                     f"goes to {p.label}. What's waiting is sent once it works again.")
+        elif isinstance(auth.get(p.key), dict):
             out[f"login:{p.key}"] = (f"{p.label}: browser check needed",
                                      f"{p.label} wants to see a real browser before it lets Heliograph in. "
                                      f"{auth[p.key].get('todo') or ''}\nUntil then, nothing goes to {p.label}. "
@@ -185,8 +280,9 @@ def problems(engine):
                                      f"{p.label} until it works again. Settings → {p.label} → Test login.")
     if cfg.get("failing_books", True):
         for p in active:
-            if f"login:{p.key}" in out:
-                continue                              # those books fail because of the login: one alert is enough
+            if f"login:{p.key}" in out:               # those books fail because of the login: one alert is enough,
+                unknown.update((f"books:{p.key}", f"marks:{p.key}"))      # and an earlier one isn't "fixed" by it
+                continue
             bad = [(ub, link) for ub, link in engine.state.links_for_service(p.key)
                    if link["error"] and not link["skip"]]
             if bad:
@@ -198,6 +294,19 @@ def problems(engine):
                 out[f"books:{p.key}"] = (f"{p.label}: {len(bad)} book(s) keep failing",
                                          "\n".join(names) + more + "\nThey're retried every cycle. Open each one in "
                                          "Heliograph's Books page to see more.")
+        _unmarked(engine, active, out)
+    out.update(_jobs(engine))
+    waiting = [i for i in json.loads(engine.state.get("notes_queue") or "[]")
+            if i.get("error") and i["to"] and time.time() - i["since"] > NOTE_LATE]
+    if waiting:
+        out["notes"] = (f"{len(waiting)} note(s) or quote(s) not sent",
+                        "\n".join(f"• {i['error']}" for i in waiting[:TITLES]) + "\nEach is tried for 3 days, then "
+                        "given up on.")
+    gone = json.loads(engine.state.get("removal_pending") or "[]")
+    if gone:
+        out["removals"] = (f"{len(gone)} books are gone from Hardcover",
+                           "That many at once may be a mistake, so nothing was removed from your services. Confirm or "
+                           "dismiss it under Tools → Import → Removed from Hardcover.")
     stuck = getattr(engine, "bo_stuck", None)
     if stuck is None:
         unknown.add("bookorbit:stuck")

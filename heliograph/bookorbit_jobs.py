@@ -11,7 +11,7 @@ import json
 import threading
 import time
 
-from . import bookorbit, covershape, smartmatch, wantlist
+from . import alerts, bookorbit, covershape, smartmatch, wantlist
 from .hardcover import HardcoverDailyLimit
 from .providers.base import AuthError
 
@@ -23,6 +23,7 @@ ISSUE_LABELS = {"want": "Left off Want to Read", "relink": "Wrong Hardcover book
 GOODREADS_BOOK = re.compile(r"\s*(?:https?://)?(?:www\.|m\.)?goodreads\.com/(?:\w+/)?book/show/(\d+)")
 
 OWNED_EVERY = 6 * 3600           # with "mark as owned" on, BookOrbit books added since are marked this often
+EBOOKS_EVERY = 6 * 3600          # how often audiobooks are checked for an ebook you've added since
 STUCK_EVERY = 3600               # how often BookOrbit's progress sync to Hardcover is checked
 STUCK_GAP = 2.0                  # percentage points Hardcover may trail BookOrbit by after BookOrbit says it synced
 REVIEWS_EVERY = 3600             # how often BookOrbit's Personal Reviews are checked for Hardcover
@@ -72,6 +73,30 @@ class BookOrbitJobs:
             ours.add(key)
         self.state.set("owned_marked", json.dumps(sorted(done)))
         self.state.set("owned_ours", json.dumps(sorted(ours)))
+
+    # when a job that only runs now and then last ran: name -> (state key, how often it runs)
+    JOB_CLOCKS = {"bo_reviews": ("bookorbit_reviews_at", REVIEWS_EVERY),
+                  "bo_progress": ("bookorbit_stuck_at", STUCK_EVERY),
+                  "bo_ebooks": ("bookorbit_ebooks_at", EBOOKS_EVERY),
+                  "bo_owned": ("owned_checked_at", OWNED_EVERY),
+                  "bo_shelves": ("bo_shelves_at", SHELVES_EVERY)}
+
+    def _job_ran(self, name, error=None):
+        """A job beside the sync worked, or failed (error): kept for the alerts. One that failed runs again in
+        alerts.JOB_RETRY instead of hours later."""
+        if self.dry or not name:
+            return
+        if error is not None and name in self.JOB_CLOCKS:
+            key, every = self.JOB_CLOCKS[name]
+            self.state.set(key, str(time.time() - max(0, every - alerts.JOB_RETRY)))
+        alerts.note_job(self.state, name, error)
+
+    def _owned_ran(self, error):
+        """After a run. One that failed is tried again in alerts.JOB_RETRY, not OWNED_EVERY."""
+        if error is not None:
+            self.log.error("Marking BookOrbit books as owned failed: %s (trying again in %d min)", error,
+                           alerts.JOB_RETRY // 60)
+        self._job_ran("bo_owned", error)
 
     def start_bookorbit_owned(self):
         if self.own_job.get("running"):
@@ -128,7 +153,10 @@ class BookOrbitJobs:
         picked shelf changed, a big shelf has books left to send, or the hourly full copy is due. Nothing is asked of
         Hardcover otherwise."""
         c = self.config["bookorbit"]
-        if self.dry or not (c.get("url") and c.get("api_key") and str(c.get("shelves") or "").strip()):
+        if self.dry:
+            return
+        if not (c.get("url") and c.get("api_key") and str(c.get("shelves") or "").strip()):
+            alerts.forget_job(self.state, "bo_shelves")
             return
         if self._shelves_running():
             return
@@ -136,6 +164,7 @@ class BookOrbitJobs:
             picked = self.picked_shelves(self.bookorbit().shelves())
         except Exception as e:
             self.log.debug("BookOrbit: couldn't read your shelves: %s", e)
+            self._job_ran("bo_shelves", e)
             return
         if not picked:
             return
@@ -231,7 +260,10 @@ class BookOrbitJobs:
                               last["added"], last["removed"])
         except Exception as e:
             last["errors"].append(str(e)[:200])
+            self._job_ran("bo_shelves", e)
             self.log.warning("BookOrbit: couldn't copy your shelves to Hardcover: %s", e)
+        else:                                                # a book it doesn't take: the usual wait, not 15 minutes
+            alerts.note_job(self.state, "bo_shelves", "; ".join(last["errors"][:3]) or None)
         finally:
             last["errors"] = last["errors"][:20]
             self.state.set("bo_shelves_last", json.dumps(last))
@@ -263,7 +295,11 @@ class BookOrbitJobs:
     def bookorbit_owned_auto(self):
         """With the setting on: every OWNED_EVERY, mark the BookOrbit books added since (the rest are remembered)."""
         c = self.config["bookorbit"]
-        if not (c.get("url") and c.get("api_key") and c.get("mark_owned")) or self.own_job.get("running"):
+        if not (c.get("url") and c.get("api_key") and c.get("mark_owned")):
+            alerts.forget_job(self.state, "bo_owned")
+            self.state.set("bo_owned_errors", "{}")
+            return
+        if self.own_job.get("running"):
             return
         if time.time() - float(self.state.get("owned_checked_at") or 0) < OWNED_EVERY:
             return
@@ -318,7 +354,11 @@ class BookOrbitJobs:
                         job["already"] += 1
                     else:
                         work.append((ub, title, p, link["remote_id"]))
-            job["total"], dead = len(work), set()
+            job["total"], dead, wrong = len(work), set(), {}
+            try:
+                old = json.loads(self.state.get("bo_owned_errors") or "{}")
+            except ValueError:
+                old = {}
             job["message"] = f"Marking {len(work)} book(s) as owned..." if work else "Nothing new to mark"
             for ub, title, p, rid in work:
                 if p.key in dead:
@@ -344,14 +384,24 @@ class BookOrbitJobs:
                     job["failed"] += 1
                     job["errors"].append({"title": title, "service": p.label, "error": str(e)[:200]})
                     self.log.warning("%s: couldn't mark '%s' as owned: %s", p.label, title, e)
+                    key = f"{p.key}|{rid}"
+                    wrong[key] = {"title": title, "what": "marked as owned", "error": str(e)[:300],
+                                  "n": (old.get(key) or {}).get("n", 0) + 1}
                 job["done"] += 1
             job["message"] = (f"Done: {job['marked']} marked as owned, {job['already']} already were"
                               + (f", {job['failed']} failed" if job["failed"] else ""))
             if job["marked"] or job["failed"]:
                 self.log.info("Mark as owned: %s", job["message"])
+            self.state.set("bo_owned_errors", json.dumps(wrong))
+            hc_bad = [x for x in job["errors"] if x["service"] == "Hardcover"]
+            if hc_bad:                                       # a book it doesn't take: the usual wait, not 15 minutes
+                alerts.note_job(self.state, "bo_owned",
+                                f"Hardcover didn't take '{hc_bad[0]['title']}': {hc_bad[0]['error']}")
+            else:
+                self._owned_ran(None)
         except Exception as e:
             job["message"] = f"Stopped: {e}"
-            self.log.error("Marking BookOrbit books as owned failed: %s", e)
+            self._owned_ran(e)
         finally:
             job.update(running=False, finished=time.time())
 
@@ -840,12 +890,16 @@ class BookOrbitJobs:
           "overwrite reviews" is on; deleting a review on Hardcover doesn't delete the note.
         books: the books this cycle looked at; the first run (or books=None) goes through your whole library."""
         c = self.config["bookorbit"]
-        if self.dry or not (c.get("url") and c.get("api_key") and c.get("from_hardcover")):
+        if self.dry:
+            return 0
+        if not (c.get("url") and c.get("api_key") and c.get("from_hardcover")):
+            self.state.set("bookorbit_from_hc_missed", "")
             return 0
         sent = self._bo_sent()
         first = books is None or self.state.get("bookorbit_from_hc_done") != "1"
+        missed = self.state.get("bookorbit_from_hc_missed") == "1"      # a run failed: its books are looked at again
         # ratings held back (BookOrbit out of step with Hardcover) are retried hourly: you may have fixed BookOrbit
-        retry = (any(v.get("rating_skip") for v in sent.values())
+        retry = ((missed or any(v.get("rating_skip") for v in sent.values()))
                  and time.time() - float(self.state.get("bookorbit_retry_at") or 0) > 3600)
         if first or retry:
             books = self.hc().fetch_library()
@@ -853,6 +907,7 @@ class BookOrbitJobs:
         books = [b for b in books if b.rating or b.review or str(b.ub_id) in sent]
         if not books and not first:
             return 0
+        self.state.set("bookorbit_from_hc_missed", "1")      # until this run is through
         client = self.bookorbit()
         try:                                                 # does a rating change make BookOrbit sync the book?
             hs = client.hardcover_settings()
@@ -869,7 +924,7 @@ class BookOrbitJobs:
         for bo in client.books():
             if bo.get("hardcoverId"):
                 by_hc.setdefault(str(bo["hardcoverId"]), []).append(bo)
-        n = 0
+        n, bad = 0, []
         for b in books:
             matches = by_hc.get(b.slug or "") or by_hc.get(str(b.book_id or "")) or []
             mine = sent.setdefault(str(b.ub_id), {})
@@ -879,6 +934,7 @@ class BookOrbitJobs:
                     held += bool(mine.get("rating_skip"))
                 except Exception as e:
                     self.log.warning("BookOrbit: couldn't update '%s': %s", bo.get("title") or b.title, e)
+                    bad.append(f"'{bo.get('title') or b.title}': {e}")
             if not mine:
                 sent.pop(str(b.ub_id), None)
         self.state.set("bookorbit_sent", json.dumps(sent))
@@ -890,6 +946,10 @@ class BookOrbitJobs:
         if first:
             self.state.set("bookorbit_from_hc_done", "1")
             self.log.info("BookOrbit: ratings and reviews copied from Hardcover (%d change(s))", n)
+        if bad:
+            raise RuntimeError(f"{len(bad)} book(s) not updated: {bad[0]}")
+        if first or retry or not missed:
+            self.state.set("bookorbit_from_hc_missed", "")
         return n
 
     def _bo_copy(self, client, b, bo, mine, guarded=True, halves=False):
@@ -1130,7 +1190,7 @@ class BookOrbitJobs:
         if not (c.get("url") and c.get("api_key") and c.get("auto_ebook")):
             return 0
         last = float(self.state.get("bookorbit_ebooks_at") or 0)
-        if not force and time.time() - last < 6 * 3600:
+        if not force and time.time() - last < EBOOKS_EVERY:
             return 0
         self.state.set("bookorbit_ebooks_at", str(time.time()))
         seen, n = self._bo_seen(), 0
@@ -1153,7 +1213,9 @@ class BookOrbitJobs:
                                   edit["hardcoverEditionId"])
                 seen[str(b["id"])] = bookorbit.signature(dict(b, **edit))
             self.state.set("bookorbit_seen", json.dumps(seen))
+            self._job_ran("bo_ebooks")
         except Exception as e:
+            self._job_ran("bo_ebooks", e)
             self.log.warning("BookOrbit ebook check failed: %s", e)
         return n
 

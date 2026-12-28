@@ -20,10 +20,61 @@ class AuthError(Exception):
 
 
 class BotCheck(AuthError):
-    """The login is fine, but the service wants a browser check only a person can pass. todo: what to do about it."""
-    def __init__(self, message, todo=""):
+    """The login is fine, but the service wants a browser check only a person can pass. todo: what to do about it.
+    blocked: the service turns every program away, so there's nothing for you to do but wait."""
+    def __init__(self, message, todo="", blocked=False):
         super().__init__(message)
-        self.todo = todo
+        self.todo, self.blocked = todo, blocked
+
+
+def is_challenge(r):
+    """Whether a response is Cloudflare's "Just a moment..." browser check instead of the page. Heliograph never tries
+    to get past one: it says so, and leaves the service alone for a while."""
+    if r.headers.get("cf-mitigated") == "challenge":
+        return True
+    if r.status_code not in (403, 429, 503):
+        return False
+    body = r.text or ""
+    return "Just a moment..." in body or "cf_chl_" in body
+
+
+class ChallengePause:
+    """For services behind Cloudflare: after a browser check, the service is left alone, longer each time."""
+    PAUSES = (30, 60, 180, 360)                           # minutes
+    _paused_until = 0.0
+    _pauses = 0
+
+    def _challenge_error(self, extra=""):
+        return BotCheck(f"{self.label} is showing a browser check (Cloudflare) to Heliograph{extra}",
+                        f"There's nothing wrong with your login, and new cookies won't help: {self.label} is turning "
+                        "programs away. Heliograph tries again by itself, a few times a day.", blocked=True)
+
+    def check_pause(self):
+        left = self._paused_until - time.monotonic()
+        if left > 0:
+            mins = int(left // 60) + 1
+            raise self._challenge_error(f"; trying again in {mins} min" if mins < 60 else
+                                        f"; trying again in {mins // 60} h {mins % 60} min")
+
+    def check_challenge(self, r):
+        """Call with every response: raises BotCheck, and starts a pause, when it's a browser check."""
+        if is_challenge(r):
+            mins = self.PAUSES[min(self._pauses, len(self.PAUSES) - 1)]
+            self._pauses += 1
+            self._paused_until = time.monotonic() + mins * 60
+            self.log.warning("%s: Cloudflare browser check - leaving %s alone for %d min", self.label, self.label, mins)
+            raise self._challenge_error()
+        if r.status_code < 400:
+            self._pauses = 0
+
+    def resting(self):
+        return self._paused_until > time.monotonic()
+
+    def try_now(self):
+        """Test login: don't wait for the pause to run out, and if it's still blocked, the next pause is no longer."""
+        if self.resting():
+            self._pauses = max(0, self._pauses - 1)
+        self._paused_until = 0.0
 
 
 class ProviderError(Exception):

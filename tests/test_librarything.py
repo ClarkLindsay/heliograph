@@ -150,8 +150,8 @@ def test_expired_without_password_and_cloudflare():
             try:
                 p.check_auth()
                 assert False
-            except lt.ProviderError as e:
-                assert "Cloudflare" in str(e)
+            except lt.AuthError as e:
+                assert "Cloudflare" in str(e) and p.resting()
 
 
 if __name__ == "__main__":

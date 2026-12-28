@@ -7,12 +7,15 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
-from .base import (Provider, AuthError, NeedsAuthor, ProviderError, Match, ReadMissing, mapped_page, clean_cover,
-                   is_audio, read_to_date)
+from .. import __version__
+from .base import (ChallengePause, Provider, AuthError, NeedsAuthor, ProviderError, Match, ReadMissing, mapped_page,
+                   clean_cover, is_audio, read_to_date)
 
 FORMAT_RANK = ("paperback", "hardcover", "mass market", "digital", "ebook", "kindle")   # print first, then digital
 
 BASE = "https://app.thestorygraph.com"
+# Heliograph says what it is: StoryGraph lets programs in, and stops the ones that claim to be a browser.
+UA = f"Heliograph/{__version__}"
 STATUS = {"want": "to-read", "reading": "currently-reading", "read": "read",
           "paused": "paused", "dnf": "did-not-finish"}
 JS_ACCEPT = "text/javascript, application/javascript, application/ecmascript, application/x-ecmascript, */*; q=0.01"
@@ -237,7 +240,7 @@ def _csrf(html):
     return m.group(1) if m else None
 
 
-class StoryGraph(Provider):
+class StoryGraph(ChallengePause, Provider):
     key, label = "storygraph", "StoryGraph"
     HOME = "https://app.thestorygraph.com/"
     SUPPORTED = ("want", "reading", "read", "paused", "dnf")
@@ -250,16 +253,14 @@ class StoryGraph(Provider):
         return f"remember_user_token={t or ''}; cookies_popup_seen=yes; plus_popup_seen=yes; _storygraph_session={s}"
 
     def _headers(self, extra=None):
-        h = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
-                           "Chrome/147.0.0.0 Safari/537.36",
-             "Cookie": self._cookie(),
+        h = {"User-Agent": UA, "Cookie": self._cookie(),
              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-             "Accept-Language": "en", "Origin": BASE, "DNT": "1", "Sec-Fetch-Dest": "empty",
-             "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin"}
+             "Accept-Language": "en", "Origin": BASE}
         h.update(extra or {})
         return h
 
     def _req(self, method, url, data=None, params=None, headers=None):
+        self.check_pause()
         r = requests.request(method, urljoin(BASE, url), headers=self._headers(headers), data=data,
                              params=params, allow_redirects=(method == "GET"), timeout=30)
         for resp in [*r.history, r]:                       # keep a refreshed session cookie, like the plugin
@@ -267,6 +268,7 @@ class StoryGraph(Provider):
             if new and new != self.cfg.get("session_cookie"):
                 self.cfg["session_cookie"] = new
                 self.config.save()
+        self.check_challenge(r)
         redirect = (r.headers.get("location") or "") + " " + (r.headers.get("turbo-location") or "")
         if r.status_code == 401 or (method == "GET" and "/users/sign_in" in r.url):
             raise AuthError("StoryGraph rejected the cookies (expired?)")
@@ -515,6 +517,7 @@ class StoryGraph(Provider):
                 pass
         r = requests.post(BASE + "/books", data=fields, files=files, timeout=60, allow_redirects=False,
                           headers=self._headers({"Accept": "text/html,application/xhtml+xml"}))
+        self.check_challenge(r)
         new = self.parse_ref(r.headers.get("location") or "")
         if not new:
             why = [t.get_text(" ", strip=True) for t in BeautifulSoup(r.text or "", "html.parser").select(

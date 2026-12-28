@@ -2,13 +2,23 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
-## Unreleased
+## 0.14.1 (2026-12-28)
 
 ### Added
 - **Settings → BookOrbit → Your libraries**: choose which BookOrbit libraries Heliograph works with. The books of a library you untick are left alone: no ratings, reviews, Want to Read, Owned, metadata fixes, covers or shelves. The libraries you have now stay on. A library made later is off until you tick it, so a new library never reaches Hardcover by itself. BookOrbit's own sync of reading progress to Hardcover is set in BookOrbit.
 
 ### Fixed
+- StoryGraph works again: since late December 2026 it answered Heliograph with a browser check, so nothing synced ("book page HTTP 403"). Heliograph now gives StoryGraph its own name instead of a browser's, and StoryGraph lets it in. Your cookies stay as they are, and what was waiting is sent.
 - A BookOrbit shelf with no books that are on Hardcover no longer makes an empty Hardcover list.
+- When marking your BookOrbit books as owned fails (Hardcover unreachable, say), Heliograph tries again in 15 minutes instead of 6 hours, and the log says so.
+- When StoryGraph, LibraryThing, Fable or Pagebound answers with a Cloudflare browser check, Heliograph says so (**StoryGraph is blocking Heliograph**) instead of "HTTP 403" or a failed login. It leaves the service alone for a while, from 30 minutes up to 6 hours, and the other services sync as usual.
+- Updates for a service that's down for more than a week are no longer missed: they're sent once it works again.
+- Ratings and reviews that couldn't be copied to BookOrbit because it was down are copied later.
+- The log says an update was sent only after the service took it.
+- A service's login problem is no longer called fixed just because there was nothing to send to it.
+
+### Changed
+- **Alerts** cover more: books that can't be marked as owned, as a favorite or on a list; the jobs beside the sync (BookOrbit reviews, shelves, Want to Read and so on) when they keep failing; notes and quotes that aren't getting through; and many books gone from Hardcover at once.
 
 ## 0.14.0 (2026-12-23)
 

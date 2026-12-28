@@ -12,7 +12,7 @@ import re
 import time
 from urllib.parse import quote_plus
 import requests
-from .base import Provider, AuthError, ProviderError, Match, clean_cover
+from .base import ChallengePause, Provider, AuthError, ProviderError, Match, clean_cover
 
 BASE = "https://www.librarything.com"
 APP_AUTH_URL = "https://api4.librarything.com"
@@ -27,8 +27,6 @@ COLLECTION_NAMES = {"library": "your library", "to_read": "to read",
 DEFAULT_COLLECTIONS = [(1, "Your library"), (4, "Wishlist"), (7, "Currently reading"),
                        (3, "To read"), (5, "Read but unowned"), (6, "Favorites")]
 TEST_WORK_ID = "8556314"
-CHALLENGE_ERROR = ("LibraryThing's Cloudflare protection blocked the request with a browser check; "
-                   "try again later (or set a different user_agent)")
 
 
 # ---------- helpers (ports of the plugin's)
@@ -142,7 +140,7 @@ def status_for(collections, reads, read_id):
     return None
 
 
-class LibraryThing(Provider):
+class LibraryThing(ChallengePause, Provider):
     key, label = "librarything", "LibraryThing"
     HOME = "https://www.librarything.com/"
     SUPPORTED = ("want", "reading", "read")
@@ -196,6 +194,7 @@ class LibraryThing(Provider):
             "User-Agent": APP_USER_AGENT, "Accept": "application/json", "Accept-Language": "en"},
             params={"v": 2, "app_token": APP_TOKEN, "auth_username": user, "auth_password": pw,
                     "direct_signin": APP_DIRECT_SIGNIN})
+        self.check_challenge(r)
         if r.status_code != 200:
             raise AuthError(f"LibraryThing sign-in failed (HTTP {r.status_code})")
         try:
@@ -223,6 +222,7 @@ class LibraryThing(Provider):
              "Accept": "*/*" if ajax else "text/html,application/xhtml+xml"}
         if ajax:
             h["X-Requested-With"] = "XMLHttpRequest"
+        self.check_pause()
         r = requests.request(method, BASE + path, headers=h, data=form if form is not None else None,
                              allow_redirects=False, timeout=30)
         m = re.findall(r"LTAnonSessionID=([^;,]*)", r.headers.get("set-cookie", ""))
@@ -232,9 +232,7 @@ class LibraryThing(Provider):
             self._kv_set("site_session", m[-1])
             self._new_site = True
         body = r.text
-        if r.headers.get("cf-mitigated") == "challenge" or (
-                r.status_code == 403 and ("Just a moment..." in body or "cf_chl_" in body)):
-            raise ProviderError(CHALLENGE_ERROR)
+        self.check_challenge(r)
         loc = re.sub(r"^https?://[^/]+", "", r.headers.get("location") or "")
         sign_in = r.status_code in (301, 302, 303) and re.match(r"^/(signin|enter|signup|signoutconfirm)", loc)
         signed_out = r.status_code == 200 and re.search(r"LibraryThing\.is_signed_in\s*=\s*0", body)

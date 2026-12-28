@@ -65,6 +65,7 @@ IMPORT_BREAKER = 5               # this many login failures in a row pause a ser
 IMPORT_ROUND_WAIT = 60           # pause before each end-of-import retry round
 IMPORT_ROUNDS = 2
 MAX_CURSOR_HOLD = 7 * 86400      # after this long a failing book no longer pins the incremental window
+MAX_SERVICE_HOLD = 60 * 86400    # ...but a service that's down as a whole does, so nothing is missed once it's back
 PROFILE_EVERY = 7 * 86400        # how often each service is asked where your profile is (dashboard icon link)
 REMOVAL_CHECK_EVERY = 30 * 60  # how often the whole library is compared with ours to spot removed books
 # more books than this gone at once: hold them for you to confirm (glitch / wrong account?)
@@ -160,15 +161,22 @@ class Engine(BookOrbitJobs):
             self.status["result"] = "ok" if not self._problems else f"{self._problems} update(s) failed, will retry"
             try:
                 self.bookorbit_from_hardcover(self._cycle_books)
+                if self.state.get("bookorbit_from_hc_missed") != "1":      # else what it missed is still to be done
+                    self._job_ran("bo_ratings")
             except Exception as e:
+                self._job_ran("bo_ratings", e)
                 self.log.warning("BookOrbit: couldn't copy ratings and reviews: %s", e)
             try:
                 self.bookorbit_reviews_to_hardcover()
+                self._job_ran("bo_reviews")
             except Exception as e:
+                self._job_ran("bo_reviews", e)
                 self.log.warning("BookOrbit: couldn't copy reviews to Hardcover: %s", e)
             try:
                 self.check_removed()
+                self._job_ran("removed")
             except Exception as e:
+                self._job_ran("removed", e)
                 self.log.error("Checking for books removed from Hardcover failed: %s", e)
             try:
                 self.refresh_profile_links()
@@ -177,29 +185,40 @@ class Engine(BookOrbitJobs):
             self.bookorbit_ebooks()
             try:
                 self.bookorbit_check_progress()
+                self._job_ran("bo_progress")
             except Exception as e:
+                self._job_ran("bo_progress", e)
                 self.log.debug("BookOrbit: couldn't check its progress sync: %s", e)
             try:
                 self.sync_owned()
+                self._job_ran("lists")
             except Exception as e:
+                self._job_ran("lists", e)
                 self.log.warning("Couldn't check your Hardcover Owned and Favorites lists: %s", e)
-            for what, job in (("send your notes and quotes", notes.sync), ("back up your library", backup.maybe_run)):
+            for what, job, name in (("send your notes and quotes", notes.sync, "notes"),
+                                    ("back up your library", backup.maybe_run, None)):    # it has its own alert
                 try:
                     if not self.dry:
                         job(self)
+                        self._job_ran(name)
                 except Exception as e:
+                    self._job_ran(name, e)
                     self.log.warning("Couldn't %s: %s", what, e)
             try:
                 self.bookorbit_owned_auto()
             except Exception as e:
+                self._job_ran("bo_owned", e)
                 self.log.warning("BookOrbit: couldn't start marking books as owned: %s", e)
             try:
                 wantlist.maybe_run(self)
+                self._job_ran("bo_want")
             except Exception as e:
+                self._job_ran("bo_want", e)
                 self.log.warning("BookOrbit: couldn't put books on your Hardcover Want to Read: %s", e)
             try:
                 self.bookorbit_shelves_auto()
             except Exception as e:
+                self._job_ran("bo_shelves", e)
                 self.log.warning("BookOrbit: couldn't start copying your shelves: %s", e)
             return n
         except Exception as e:
@@ -217,6 +236,26 @@ class Engine(BookOrbitJobs):
                 except Exception as e:
                     self.log.warning("Weekly digest: %s", e)
             self._cycle_lock.release()
+
+    def _logins_again(self, active, failed, worked):
+        """A service whose login failed before: fixed once it took an update this cycle, or (when there was nothing
+        to send) once it answers a login check. Not asked while it's being left alone."""
+        for p in active:
+            if p.key not in alerts.auth_failures(self.state) or p.key in failed:
+                continue
+            if p.key not in worked:
+                if p.resting():
+                    continue
+                try:
+                    with self.busy(p.key, timeout=CYCLE_WAIT, why="a login check"):
+                        p.check_auth()
+                except AuthError as e:
+                    alerts.note_auth(self.state, p.key, e)
+                    continue
+                except Exception as e:                       # can't tell: as it was
+                    self.log.debug("%s: login check: %s", p.label, e)
+                    continue
+            alerts.note_auth(self.state, p.key, None)
 
     def _date_edits(self, hc, active, seen):
         """Finished books (and books in progress, for their start date) whose dates on Hardcover differ from the dates
@@ -327,7 +366,7 @@ class Engine(BookOrbitJobs):
         self.log.info("Hardcover: %d book(s) to examine%s", len(books),
                       (f" (first run for {', '.join(sorted(firsts))}: "
                        + ("recording only, nothing pushed)" if base else "importing)")) if firsts else "")
-        failed, n, self._problems = set(), 0, 0
+        failed, worked, n, self._problems = set(), set(), 0, 0
         for b in books:
             if not self.dry:
                 old = self.state.get_book(b.ub_id)
@@ -341,17 +380,18 @@ class Engine(BookOrbitJobs):
                     continue
                 try:
                     with self.busy(p.key, timeout=CYCLE_WAIT, why="the sync cycle"):
-                        n += self._sync(b, p, base and p.key in firsts, failed, wait=True)
+                        sent = self._sync(b, p, base and p.key in firsts, failed, wait=True)
+                    n += sent
+                    if sent:
+                        worked.add(p.key)
                 except Busy:
                     # e.g. an import is waiting on this service; skip it this cycle (the Hardcover window stays open)
                     self.log.info("%s: busy with %s - skipping it this cycle", p.label,
                                   self._doing.get(p.key) or "another task")
                     failed.add(p.key)
         self._forget_waits(books)
-        if books and not self.dry:
-            for p in active:
-                if p.key not in failed:                  # it took this cycle's updates: its login works
-                    alerts.note_auth(self.state, p.key, None)
+        if not self.dry:
+            self._logins_again(active, failed, worked)
         self.status.update(examined=len(books), pushed=n)
         self.log.info("Cycle done: %d book(s) examined, %d update(s) pushed%s", len(books), n,
                       ""
@@ -362,8 +402,8 @@ class Engine(BookOrbitJobs):
             for p in active:
                 if p.key in firsts and p.key not in failed:
                     self.state.set(f"baselined:{p.key}", "1")
-            held_too_long = (bool(last_poll)
-                             and (started - datetime.fromisoformat(last_poll)).total_seconds() > MAX_CURSOR_HOLD)
+            held_too_long = (bool(last_poll) and (started - datetime.fromisoformat(last_poll)).total_seconds()
+                             > (MAX_SERVICE_HOLD if failed else MAX_CURSOR_HOLD))
             if clean or held_too_long or not last_poll:
                 self.state.set("last_poll", (started - timedelta(minutes=10)).isoformat())
             if clean and self.common.get("sync_reviews"):
@@ -670,6 +710,7 @@ class Engine(BookOrbitJobs):
             self.log.debug("%s: '%s' unchanged (Hardcover: %s p.%s/%s, last synced: %s p.%s)", p.label, b.title,
                            b.status, b.position, b.total_pages or "?", st["status"], st["pages"])
             return 0
+        resting = p.resting()
         try:
             hydrate = getattr(self.hc(), "hydrate", None)
             if hydrate:
@@ -688,8 +729,8 @@ class Engine(BookOrbitJobs):
                 return 0
             b.finished_was = self.finish_sent(b, st)
             if status_changed:
-                self.log.info("%s%s: '%s' -> %s", tag, p.label, b.title, b.status)
                 missing = None if dry else self._set_status(p, rid, b)
+                self.log.info("%s%s: '%s' -> %s", tag, p.label, b.title, b.status)
                 done += 1
                 upd["status"] = b.status
                 events.append(("status", self.STATUS_WORDS.get(b.status, b.status)))
@@ -697,9 +738,9 @@ class Engine(BookOrbitJobs):
                     events.append(("dates", f"dates not sent: {missing}"))
             if dates_changed:
                 s, f = dsig.split("|")
+                missing = None if dry else self._set_status(p, rid, b)      # the same status: it carries the dates
                 self.log.info("%s%s: '%s' read dates: %s", tag, p.label, b.title,
                               f"started {s}" if not f else f"{s} to {f}" if s else f"finished {f}")
-                missing = None if dry else self._set_status(p, rid, b)      # the same status: it carries the dates
                 done += 1
                 events.append(("dates", f"dates not sent: {missing}" if missing else
                                f"started {s}" if not f else f"{s} to {f}" if s else f"finished {f}"))
@@ -707,20 +748,20 @@ class Engine(BookOrbitJobs):
                 upd.update(dates=dsig, read_id=self.read_id(b))
             if progress_changed:
                 by_pages = (c["progress_mode"] == "pages" and not b.timed) or b.percent is None
+                if not dry:
+                    p.set_progress(rid, b, by_pages, rpages)
                 self.log.info("%s%s: '%s' progress %s", tag, p.label, b.title,
                               f"p.{b.pages}/{b.total_pages or '?'}" if by_pages else
                               f"{b.percent}% ({b.seconds // 60} of {b.total_seconds // 60} min)"
                               if b.timed else f"{b.percent}%")
-                if not dry:
-                    p.set_progress(rid, b, by_pages, rpages)
                 done += 1
                 events.append(("progress", f"page {b.pages} of {b.total_pages or '?'}" if by_pages
                                else f"{b.percent}%"))
                 upd.update(pages=b.position, unit=self.unit(b), held=None)
             if rating_changed:
-                self.log.info("%s%s: '%s' rated %s", tag, p.label, b.title, b.rating)
                 if not dry:
                     p.set_rating(rid, b.rating, b)
+                self.log.info("%s%s: '%s' rated %s", tag, p.label, b.title, b.rating)
                 done += 1
                 upd["rating"] = b.rating
                 events.append(("rating", f"{b.rating:g} stars"))
@@ -747,7 +788,9 @@ class Engine(BookOrbitJobs):
             self._history(b, p, events, now, dry)
             return done
         except AuthError as e:
-            self.log.error("%s: %s - skipping this service until next cycle", p.label, e)
+            # said when a pause starts, not again every cycle while it lasts
+            self.log.log(logging.DEBUG if resting else logging.ERROR,
+                         "%s: %s - skipping this service until next cycle", p.label, e)
             self._note(b, p, e, now, dry)
             self._history(b, p, [("login", f"login failed: {e}")], now, dry)
             if not (self.dry if dry is None else dry):
@@ -1585,6 +1628,10 @@ class Engine(BookOrbitJobs):
                 except ValueError:
                     prev = None
                 work.append((f"list:{lst['slug']}", lst["books"], prev, provs, lst["name"]))
+        # books that couldn't be marked, kept for the alerts: only of the lists still sent
+        wrong, on = self._list_errors(), {self.LISTS[w[0]][4] if w[0] in self.LISTS else w[0] for w in work}
+        if set(wrong) - on:
+            self.state.set("list_errors", json.dumps({k: v for k, v in wrong.items() if k in on}))
         if work:
             self._owned_thread = threading.Thread(target=lambda: [self._sync_list(*w) for w in work], daemon=True,
                                                   name="lists-sync")
@@ -1634,6 +1681,12 @@ class Engine(BookOrbitJobs):
         self.config.save()
         return self.other_lists()
 
+    def _list_errors(self):
+        try:
+            return json.loads(self.state.get("list_errors") or "{}")
+        except ValueError:
+            return {}
+
     def _sync_list(self, kind, on_list, prev, provs, list_name=None):
         if list_name:
             slug = prefix = kind
@@ -1652,12 +1705,17 @@ class Engine(BookOrbitJobs):
         except (ValueError, AttributeError):
             failed = {}
         dead, retry = set(), set()
+        old, wrong = self._list_errors().get(prefix) or {}, {}
         gone = (set(prev) - on_list) if prev is not None else set()      # first run: nothing counts as taken off
 
         def save():
             self.state.set(f"{prefix}_marked", json.dumps(sorted(done)))
             self.state.set(f"{prefix}_ours", json.dumps(sorted(ours)))
             self.state.set(f"{prefix}_failed", json.dumps(failed))
+
+        def note(key, b, want, e):
+            wrong[key] = {"title": b.title, "what": did if want else undid, "error": str(e)[:300],
+                          "n": (old.get(key) or {}).get("n", 0) + 1}
 
         def each(b, want):
             for p in provs:
@@ -1672,11 +1730,14 @@ class Engine(BookOrbitJobs):
                     continue
                 if key in failed:                          # failed lately: left alone for a while (keyed by edition,
                     retry.add(b.book_id)
+                    if key in old:
+                        wrong[key] = old[key]
                     continue  # so relinking the book tries again at once)
                 if not want and key not in ours:           # you marked it there yourself, not Heliograph: left alone
                     done.discard(key)
                     save()
                     continue
+                was_resting = p.resting()
                 try:
                     with self.busy(p.key, timeout=120, why=f"syncing your {name} list"):
                         changed = mark(p, link["remote_id"], b, want)
@@ -1697,10 +1758,16 @@ class Engine(BookOrbitJobs):
                 except AuthError as e:
                     dead.add(p.key)
                     retry.add(b.book_id)
-                    self.log.error("%s: %s - your %s list will be retried next cycle", p.label, e, name)
+                    if p.resting():
+                        alerts.note_auth(self.state, p.key, e)
+                    else:
+                        note(key, b, want, e)
+                    self.log.log(logging.DEBUG if was_resting else logging.ERROR,
+                                 "%s: %s - your %s list will be retried next cycle", p.label, e, name)
                 except Exception as e:
                     retry.add(b.book_id)
                     failed[key] = time.time()
+                    note(key, b, want, e)
                     save()
                     self.log.warning("%s: '%s' not %s: %s (trying again in %d h)", p.label, b.title,
                                      did if want else undid, e, LIST_RETRY_AFTER // 3600)
@@ -1714,6 +1781,8 @@ class Engine(BookOrbitJobs):
                     each(books[i], False)
             # a book whose unmarking failed stays "seen on the list", so the next run tries again
             self.state.set(f"hc_{slug}", json.dumps(sorted(on_list | (gone & retry))))
+            if old or wrong:
+                self.state.set("list_errors", json.dumps(dict(self._list_errors(), **{prefix: wrong})))
         except Exception as e:
             self.log.error("Syncing your Hardcover %s list failed: %s", name, e)
 

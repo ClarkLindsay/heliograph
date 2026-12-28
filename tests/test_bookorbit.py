@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import time
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from heliograph import bookorbit as bo, smartmatch
 
@@ -470,6 +471,39 @@ def test_mark_bookorbit_books_as_owned():
         eng.state.set("owned_checked_at", "0")
         eng.bookorbit_owned_auto()
         assert not eng.own_job["running"]
+
+
+def test_a_failed_owned_run_is_tried_again_soon_and_becomes_an_alert():
+    from heliograph import alerts, bookorbit_jobs
+    from heliograph.hardcover import Book
+
+    class Client:
+        def books(self):
+            return [book(1, "Dune", ["Frank Herbert"], ["epub"], hardcoverId="dune")]
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        eng, hc, gr, sg, plain = owned_setup(tmp, [Book(10, "Dune", status="want", slug="dune", book_id=7)])
+        eng.bookorbit = lambda: Client()
+        eng.config["bookorbit"].update(url="http://bo", api_key="k", mark_owned=True)
+
+        def run():
+            eng.state.set("owned_checked_at", "0")
+            eng.bookorbit_owned_auto()
+            wait(eng, "own_job")
+        up = hc.fetch_library
+        hc.fetch_library = lambda: (_ for _ in ()).throw(ConnectionError("SSL: UNEXPECTED EOF"))
+        run()
+        # the next try is JOB_RETRY away, not OWNED_EVERY
+        due = float(eng.state.get("owned_checked_at")) + bookorbit_jobs.OWNED_EVERY - time.time()
+        assert alerts.JOB_RETRY - 5 < due <= alerts.JOB_RETRY, due
+        assert "jobs:bookorbit" not in alerts.problems(eng)[0]                 # once may be a blip
+        run()
+        title, message = alerts.problems(eng)[0]["jobs:bookorbit"]
+        assert "marking your BookOrbit books as owned: SSL: UNEXPECTED EOF" in message, (title, message)
+        hc.fetch_library = up
+        with mock.patch.object(alerts, "JOB_RETRY", 0):
+            run()
+        assert hc.adds == [7] and "jobs:bookorbit" not in alerts.problems(eng)[0]
 
 
 def test_hardcover_owned_list_syncs_to_services():
@@ -1237,7 +1271,7 @@ def test_a_right_match_with_another_title_is_kept():
     assert "library" not in " ".join(p["why"] + [p["problem"] or ""]), p
 
 
-ALL = [test_a_right_match_with_another_title_is_kept,
+ALL = [test_a_failed_owned_run_is_tried_again_soon_and_becomes_an_alert, test_a_right_match_with_another_title_is_kept,
        test_cawpile_scores_go_with_the_review, test_a_review_keeps_its_paragraphs,
        test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
        test_bookorbit_client_reads_shelves_and_smart_shelves,
