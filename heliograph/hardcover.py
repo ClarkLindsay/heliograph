@@ -403,6 +403,9 @@ class HardcoverClient:
         rows = self._books({"user_id": {"_eq": self.user_id}, "id": {"_eq": int(ub_id)}})
         return rows[0] if rows else None
 
+    def fetch_some(self, ub_ids):
+        return self._books({"user_id": {"_eq": self.user_id}, "id": {"_in": [int(i) for i in ub_ids]}})
+
     def fetch_updated_since(self, iso_ts):
         if not iso_ts:
             return self.fetch_library()

@@ -2,6 +2,13 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
+## Unreleased
+
+### Fixed
+- A big BookOrbit library you don't sync no longer slows Heliograph down. Heliograph read all of BookOrbit's books and then left out the libraries you unticked; with tens of thousands of books that took many minutes, and syncing waited for it. It now asks only for the libraries you sync.
+- A book you link by hand is sent to that service right away. Before, its status only went out once something about the book changed on Hardcover. **Books linked by hand before this version** and still missing there: open the book and press **Push current status now**.
+- A book that couldn't be marked as owned, as a favorite or on a list because it wasn't on your shelves yet is tried again as soon as it's there, not hours later.
+
 ## 0.14.1 (2026-12-28)
 
 ### Added

@@ -580,6 +580,18 @@ def test_owned_list_leaves_a_book_it_could_not_mark_for_a_while():
         eng.sync_owned()
         wait(eng, "_owned_thread")
         assert gr.calls == ["G10", "G11"] and "G11" in gr.owned
+        eng.state.set("owned_marked", "[]")
+        gr.fail = ProviderError("it isn't on your Goodreads shelves")
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
+        gr.fail = None
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
+        assert gr.calls == ["G10", "G11", "G11"]                    # left alone again
+        eng.state.save_link(10, "goodreads", pushed_at=time.time() + 1)     # its status went out: it's on a shelf now
+        eng.sync_owned()
+        wait(eng, "_owned_thread")
+        assert gr.calls == ["G10", "G11", "G11", "G11"]
 
 
 def test_ratings_and_reviews_from_hardcover():
@@ -1195,6 +1207,53 @@ def test_bookorbit_client_reads_shelves_and_smart_shelves():
     assert calls[-1][:2] == ("POST", "/api/v1/collections/4/books/query")
 
 
+def test_bookorbit_client_asks_only_for_the_synced_libraries():
+    """A big library that isn't synced isn't read at all; whenever the filter can't be trusted, everything is asked for
+    and sorted out here."""
+    asked, libs = [], [{"id": 2, "name": "Novels"}, {"id": 5, "name": "Games"}]
+    books = [{"id": i, "libraryId": 2} for i in range(120)] + [{"id": 1000 + i, "libraryId": 5} for i in range(900)]
+    mode = {"filter": "works", "libraries": "work"}
+
+    class C(bo.BookOrbitClient):
+        def _req(self, method, path, **kw):
+            if path == "/api/v1/libraries":
+                if mode["libraries"] != "work":
+                    raise bo.BookOrbitError("no access")
+                return libs
+            ask, rows = kw["json"], books
+            asked.append(ask)
+            if ask.get("filter"):
+                if mode["filter"] == "refused":
+                    raise bo.BookOrbitError("HTTP 400")
+                if mode["filter"] == "works":
+                    rule = ask["filter"]["rules"][0]
+                    assert (rule["field"], rule["operator"]) == ("library", "includesAny")
+                    ids = {x["id"] for x in libs if x["name"] in rule["value"]}
+                    rows = [b for b in books if b["libraryId"] in ids]
+                if mode["filter"] == "nothing":
+                    rows = []
+            at = ask["pagination"]["page"] * 100
+            return {"items": rows[at:at + 100], "total": len(rows)}
+
+    def read(only, **m):
+        mode.update({"filter": "works", "libraries": "work"}, **m)
+        asked.clear()
+        c = C("http://bo", "k", only=only)
+        return len(c.books()), len(asked), any(a.get("filter") for a in asked)
+
+    assert read({2}) == (120, 2, True)                       # 2 pages, not 11
+    assert read(None) == (1020, 11, False)                   # every library
+    assert read({2, 5}) == (1020, 11, False)
+    assert read(set()) == (0, 0, False)
+    assert read({2}, filter="refused") == (120, 12, True)    # an older BookOrbit: as before
+    assert read({2}, filter="ignored") == (120, 11, True)
+    assert read({2}, filter="nothing") == (120, 12, True)    # nothing found is never believed
+    assert read({2}, libraries="refused") == (120, 11, False)
+    assert read({2, 9}) == (120, 11, False)                  # one of them is unknown
+    libs[0]["name"] = "Fiction"
+    assert read({2}) == (120, 2, True)                       # renamed
+
+
 def test_bookorbit_client_leaves_out_libraries_not_synced():
     class C(bo.BookOrbitClient):
         def _req(self, method, path, **kw):
@@ -1275,6 +1334,7 @@ ALL = [test_a_failed_owned_run_is_tried_again_soon_and_becomes_an_alert, test_a_
        test_cawpile_scores_go_with_the_review, test_a_review_keeps_its_paragraphs,
        test_bookorbit_shelves_become_hardcover_lists, test_shelves_go_when_they_change_not_every_sync,
        test_bookorbit_client_reads_shelves_and_smart_shelves,
+       test_bookorbit_client_asks_only_for_the_synced_libraries,
        test_bookorbit_client_leaves_out_libraries_not_synced, test_a_library_made_later_is_not_synced_until_ticked,
        test_add_owned_waits_for_hardcover_to_show_it,
        test_hardcover_owned_list_syncs_to_services,

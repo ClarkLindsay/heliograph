@@ -86,6 +86,7 @@ class Engine(BookOrbitJobs):
         self.log = log or logging.getLogger("heliograph")
         self._hc, self.dry, self.heartbeat = hardcover, dry_run, heartbeat
         self._cycle_lock = threading.Lock()   # only one poll cycle at a time
+        self._again_lock = threading.Lock()
         self._locks = {}                      # one lock per service: a stuck Goodreads doesn't block StoryGraph
         self._doing = {}                      # service key -> what currently holds its lock (for "busy" messages)
         self._problems = 0
@@ -355,6 +356,8 @@ class Engine(BookOrbitJobs):
                 b = hc.fetch_one(ub)
                 if b:
                     seen[b.ub_id] = b
+            for b in self._sending_again(hc, seen):   # you linked them by hand: Hardcover has nothing new to say
+                seen[b.ub_id] = b
             for ub in self._waiting_reads():          # marked Read a moment ago: their wait may be over now
                 if int(ub) not in seen:
                     b = hc.fetch_one(int(ub))
@@ -1728,7 +1731,8 @@ class Engine(BookOrbitJobs):
                 key = f"{p.key}|{link['remote_id']}"
                 if (key in done) == want:
                     continue
-                if key in failed:                          # failed lately: left alone for a while (keyed by edition,
+                # failed lately, and nothing was sent since (which may have put it on your shelves there)
+                if key in failed and (link["pushed_at"] or 0) <= failed[key]:   # left alone for a while (by edition,
                     retry.add(b.book_id)
                     if key in old:
                         wrong[key] = old[key]
@@ -2336,12 +2340,41 @@ class Engine(BookOrbitJobs):
 
     def _send_again(self, ub_id, keys=None):
         """Forget what was last sent for a book (to these services, or all), so the next sync sends it all, and run
-        one now."""
-        for p in self.providers:
-            if keys is None or p.key in keys:
-                self.state.save_link(ub_id, p.key, status=None, pages=None, unit=None, held=None, rating=None,
-                                     pushed_at=0)
+        one now. It's remembered until it has gone out: a sync only looks at books that changed on Hardcover."""
+        with self._again_lock:
+            again = self._again()
+            for p in self.providers:
+                if keys is None or p.key in keys:
+                    self.state.save_link(ub_id, p.key, status=None, pages=None, unit=None, held=None, rating=None,
+                                         pushed_at=0)
+                    again[f"{p.key}|{ub_id}"] = time.time()
+            self.state.set("send_again", json.dumps(again))
         self.request_sync()
+
+    def _again(self):
+        try:
+            again = json.loads(self.state.get("send_again") or "{}")
+        except ValueError:
+            again = {}
+        return again if isinstance(again, dict) else {}
+
+    def _sending_again(self, hc, seen):
+        """The books of _send_again that haven't gone out yet, as they are on Hardcover now. One is done with once it's
+        sent, unlinked or skipped, when its status isn't synced, or when you've been asked about it."""
+        with self._again_lock:
+            again, left, due = self._again(), {}, set()
+            for k, since in again.items():
+                key, _, ub = k.partition("|")
+                p, b, link = self.provider(key), self.state.get_book(int(ub)), self.state.link(int(ub), key)
+                asked = self._twin_shown(int(ub), key) and not self._twin_shown(int(ub), key, "answered")
+                if (p and b and link["remote_id"] and not link["skip"] and not link["status"] and not asked
+                        and self._allowed(p, b.status) and time.time() - since < MAX_SERVICE_HOLD):
+                    left[k] = since
+                    if p.enabled and not p.resting() and int(ub) not in seen:
+                        due.add(int(ub))
+            if left != again and not self.dry:
+                self.state.set("send_again", json.dumps(left))
+        return hc.fetch_some(sorted(due)) if due else []
 
     def start_edition_check(self, fix=False):
         if self.ed_job.get("running"):

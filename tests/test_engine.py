@@ -24,6 +24,8 @@ class FakeHC:
         b.hydrated = True
     def fetch_one(self, ub_id):
         return self.lib.get(ub_id)
+    def fetch_some(self, ub_ids):
+        return [self.lib[i] for i in ub_ids if i in self.lib]
     def fetch_reviewed(self):
         return [b for b in self.lib.values() if b.review]
 
@@ -1048,6 +1050,38 @@ def test_a_new_edition_is_sent_everything_and_bookorbit_follows():
         assert eng.state.link(1, p.key)["status"] is None
 
 
+def test_a_book_linked_by_hand_is_sent_though_nothing_changed_on_hardcover():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        for i in (1, 2, 3, 4, 5):
+            hc.lib[i] = Book(i, f"Book {i}", status="want", book_id=i)
+        eng.run_once()                                       # the baseline: recorded, nothing sent
+        hc.fetch_updated_since = lambda ts: []               # from here on Hardcover has nothing new to say
+        asked, some = [], hc.fetch_some
+        hc.fetch_some = lambda ids: asked.append(list(ids)) or some(ids)
+        for i in (1, 2, 3, 4, 5):
+            eng.state.save_link(i, p.key, remote_id=f"R{i}")
+        eng.run_once()
+        assert p.calls == [] and asked == []
+        for i in (1, 2, 3, 4):
+            eng._send_again(i, {p.key})
+        eng.state.save_link(2, p.key, skip=1)                # skipped, unlinked, or asked about since: not sent
+        eng.state.save_link(3, p.key, remote_id=None)
+        eng.state.save_link(4, p.key, suggest='{"twin": true}')
+        p.fail = RuntimeError("down")
+        eng.run_once()
+        assert p.calls == [] and asked == [[1]]
+        p.fail = None
+        eng.run_once()                                       # it failed: tried again until it's there
+        assert p.calls == [("status", "R1", "want")] and eng.state.link(1, p.key)["status"] == "want"
+        eng.run_once()
+        assert len(p.calls) == 1 and asked == [[1], [1]] and eng.state.get("send_again") == "{}"
+        eng.common["sync_want_to_read"] = False              # a status you don't sync isn't waited for
+        eng._send_again(5, {p.key})
+        eng.run_once()
+        assert len(p.calls) == 1 and eng.state.get("send_again") == "{}"
+
+
 def test_start_date_of_a_read_in_progress_follows_hardcover():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         hc, p, eng = make(tmp)
@@ -1079,6 +1113,7 @@ def test_start_date_of_a_read_in_progress_follows_hardcover():
 if __name__ == "__main__":
     for t in (test_every_service_lists_its_editions_and_you_pick_one,
               test_a_new_edition_is_sent_everything_and_bookorbit_follows, test_pick_another_hardcover_edition,
+              test_a_book_linked_by_hand_is_sent_though_nothing_changed_on_hardcover,
               test_start_date_of_a_read_in_progress_follows_hardcover,
               test_a_book_marked_read_waits_and_a_slip_never_goes_out, test_health_check_finds_and_fixes,
               test_dates_changed_later_and_a_rating_taken_off,

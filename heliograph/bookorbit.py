@@ -69,9 +69,40 @@ class BookOrbitClient:
         return r.content, ctype
 
     def books(self):
+        """Every book of the libraries Heliograph works with."""
+        if self.only is not None and not self.only:
+            return []
+        names = self._names_to_ask()
+        if names:
+            try:
+                out = self._all_books({"type": "group", "join": "AND", "rules": [
+                    {"type": "rule", "field": "library", "operator": "includesAny", "value": names}]})
+                if out:
+                    return out
+            except BookOrbitError:
+                pass                                 # an older BookOrbit without this filter, or it's really down:
+        return self._all_books()                     # asking for everything tells which
+
+    def _names_to_ask(self):
+        """The names of the libraries in `only`, for BookOrbit's filter (it goes by name): a big library that isn't
+        synced then isn't read at all. None when everything has to be asked for: every library is synced, or their
+        names aren't certain. Read each time, as a library may have been renamed."""
+        if self.only is None:
+            return None
+        try:
+            libs = {int(x["id"]): x.get("name") for x in self.libraries()}
+        except (BookOrbitError, AttributeError, KeyError, TypeError, ValueError):
+            return None
+        names = [libs.get(i) for i in sorted(self.only)]
+        return names if all(names) and len(names) <= 20 and set(libs) - self.only else None
+
+    def _all_books(self, where=None):
         out, page = [], 0
         while True:
-            d = self._req("POST", "/api/v1/books/query", json={"pagination": {"page": page, "size": 100}}) or {}
+            ask = {"pagination": {"page": page, "size": 100}}
+            if where:
+                ask["filter"] = where
+            d = self._req("POST", "/api/v1/books/query", json=ask) or {}
             items = d.get("items") or []
             out += items
             if len(items) < 100 or (d.get("total") is not None and len(out) >= d["total"]):
