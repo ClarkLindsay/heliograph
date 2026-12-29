@@ -33,7 +33,8 @@ DEFAULTS = {
         "home_url": "",               # where the dashboard icon links; blank = the service's homepage
         "session_info": "",           # kept by Heliograph: the session's form token and your user id
     },
-    "storygraph": {"enabled": False, "session_cookie": "", "remember_user_token": "", "home_url": ""},
+    "storygraph": {"enabled": False, "session_cookie": "", "remember_user_token": "", "home_url": "",
+                   "by_hand": False},     # with syncing off: list on Home what to change there yourself
     "fable": {"enabled": False, "email": "", "password": "", "id_token": "",
               "refresh_token": "", "token_expires_at": 0, "user_id": "", "home_url": ""},
     "pagebound": {"enabled": False, "email": "", "password": "", "id_token": "",

@@ -9,7 +9,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, unquote
-from . import alerts, backup, bookorbit, digest, emailhtml, hardcover_login, push, restore, wantlist
+from . import alerts, backup, bookorbit, byhand, digest, emailhtml, hardcover_login, push, restore, wantlist
 from .accounts import AccountError, LoginThrottle, SESSION_DAYS
 from .config import APP_DIR, LOG_PATH
 from .engine import ASKED, Busy
@@ -182,6 +182,8 @@ SPEC = {
         ("home_url", "Dashboard icon link", "str")]),
     "storygraph": ("StoryGraph", [
         ("enabled", "Sync to StoryGraph", "bool"),
+        ("by_hand", "With syncing off: list on Home what to change on StoryGraph yourself (Heliograph never "
+         "contacts it for this)", "bool"),
         ("session_cookie", "_storygraph_session", "secret"),
         ("remember_user_token", "remember_user_token", "secret"),
         ("home_url", "Dashboard icon link", "str")]),
@@ -1261,6 +1263,8 @@ def make_handler(hub, cfg, server_log):
                     return api._guard(api.e.series_next, force=(q.get("force") or [""])[0] == "1")
                 if path == "/api/next-read":
                     return api._guard(api.e.next_read)
+                if path == "/api/by-hand":
+                    return api._guard(byhand.view, api.e)
                 if path == "/api/unrated":
                     return api.e.unrated()
                 if path == "/api/pace":
@@ -1453,6 +1457,9 @@ def make_handler(hub, cfg, server_log):
                     except (KeyError, TypeError, ValueError):
                         raise ApiError(400, "Send rating: 0.5 to 5")
                     return api._guard(api.e.rate_book, int(m.group(1)), n, was)
+                m = re.fullmatch(r"/api/book/(\d+)/by-hand", path)          # you made these changes on StoryGraph
+                if m:
+                    return api._guard(byhand.done, api.e, int(m.group(1)), str(body.get("sig") or ""))
                 m = re.fullmatch(r"/api/book/(\d+)/rate/hide", path)
                 if m:
                     return api._guard(api.e.unrated_hide, int(m.group(1)))

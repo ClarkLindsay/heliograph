@@ -136,6 +136,55 @@ def test_not_asked_again():
             pass
 
 
+def test_storygraph_by_hand():
+    from heliograph import byhand
+
+    class SG:
+        key, label, enabled = "storygraph", "StoryGraph", False
+        def book_url(self, rid):
+            return "https://sg/" + rid
+        def __getattr__(self, name):
+            raise AssertionError(f"StoryGraph must not be asked: {name}")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        hc, p, eng = make(tmp)
+        eng.providers.append(SG())
+        eng.config["common"]["sync_reviews"] = True
+        done = Book(1, "Done", status="read", rating=4.5, finished_on=day(9), book_id=11, updated_at="1")
+        dune = Book(2, "Dune", status="read", rating=4.5, finished_on=day(3), book_id=12, updated_at="3")
+        dune.review = "Great <b>"
+        emma = Book(3, "Emma", status="reading", pages=50, total_pages=100, book_id=13, updated_at="2")
+        new, skipped = Book(4, "New", status="want", updated_at="0"), Book(5, "Skipped", status="want")
+        for b in (done, dune, emma, new, skipped):
+            hc.lib[b.ub_id] = b
+        save = eng.state.save_link
+        save(1, "storygraph", remote_id="a", status="read", rating=4.5, dates=eng.dates_sig(done))
+        save(2, "storygraph", remote_id="b", status="read", rating=4.0, dates=eng.dates_sig(dune))
+        save(3, "storygraph", remote_id="c", status="reading", pages=40, unit="page", remote_pages=200)
+        save(5, "storygraph", skip=1)
+        eng.state.set("hc_owned", "[13]")
+        assert byhand.view(eng) == {"on": False, "books": [], "total": 0}
+        eng.config["storygraph"]["by_hand"] = True
+        r = byhand.view(eng)
+        assert [(b["title"], b["todo"], b["url"]) for b in r["books"]] == [
+            ("Dune", ["Rating: 4.5 stars", "Review"], "https://sg/b"),
+            ("Emma", ["Progress: page 100 of 200", "Mark as owned"], "https://sg/c"), ("New", ["Set to To Read"], None)]
+        assert r["books"][0]["review"] == "Great <b>" and r["books"][1]["review"] is None
+        seen = {b["id"]: b["sig"] for b in r["books"]}
+        assert [b["id"] for b in byhand.done(eng, 2, seen[2])["books"]] == [3, 4]
+        link = eng.state.link(2, "storygraph")
+        assert link["rating"] == 4.5 and link["review"] == eng.review_sig(dune) and link["status"] == "read"
+        emma.pages = 60                                                         # read on since the list was shown
+        try:
+            byhand.done(eng, 3, seen[3])
+            raise AssertionError("what you didn't see isn't ticked off")
+        except ValueError as e:
+            assert "has changed" in str(e)
+        assert byhand.done(eng, 3, byhand.view(eng)["books"][0]["sig"])["total"] == 1
+        assert eng.state.link(3, "storygraph")["pages"] == 60 and "storygraph|c" in eng._owned_done()
+        eng.config["storygraph"]["enabled"] = True                              # syncing again: no list
+        assert byhand.view(eng)["books"] == []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

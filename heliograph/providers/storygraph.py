@@ -8,8 +8,8 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 from .. import __version__
-from .base import (ChallengePause, Provider, AuthError, NeedsAuthor, ProviderError, Match, ReadMissing, mapped_page,
-                   clean_cover, is_audio, read_to_date)
+from .base import (BotCheck, ChallengePause, Provider, AuthError, NeedsAuthor, ProviderError, Match, ReadMissing,
+                   mapped_page, clean_cover, is_audio, read_to_date)
 
 FORMAT_RANK = ("paperback", "hardcover", "mass market", "digital", "ebook", "kindle")   # print first, then digital
 
@@ -245,6 +245,44 @@ class StoryGraph(ChallengePause, Provider):
     HOME = "https://app.thestorygraph.com/"
     SUPPORTED = ("want", "reading", "read", "paused", "dnf")
     CHECKS_EDITIONS = True
+    _restricted = False
+
+    # ---- "Unusual activity detected": StoryGraph restricts access on purpose. Heliograph doesn't look for a way around
+    # it, and doesn't knock again by itself: it stops, across restarts, until you press Test login.
+    def restricted(self):
+        return self._restricted or bool(self.state and self.state.get("storygraph_restricted") == "1")
+
+    def _set_restricted(self, on):
+        self._restricted = on
+        if self.state:
+            self.state.set("storygraph_restricted", "1" if on else "")
+
+    def check_pause(self):
+        if self.restricted():
+            raise self._restricted_error()
+        super().check_pause()
+
+    def check_challenge(self, r):
+        body = (r.text or "") if r.status_code == 403 else ""
+        if "Unusual activity detected" in body or "temporarily restricted access" in body:
+            self._set_restricted(True)
+            self.log.warning("StoryGraph has restricted access for apps like Heliograph - stopped asking it, until you "
+                             "press Test login")
+            raise self._restricted_error()
+        super().check_challenge(r)
+
+    @staticmethod
+    def _restricted_error():
+        return BotCheck("StoryGraph has restricted access (\"Unusual activity detected\")",
+                        "Heliograph has stopped asking StoryGraph and won't try again by itself. Use StoryGraph's own "
+                        "app or website for now. To try again later: Settings → StoryGraph → Test login.", blocked=True)
+
+    def resting(self):
+        return self.restricted() or super().resting()
+
+    def try_now(self):
+        self._set_restricted(False)
+        super().try_now()
 
     def _cookie(self):
         s, t = self.cfg.get("session_cookie"), self.cfg.get("remember_user_token")

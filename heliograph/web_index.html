@@ -437,14 +437,14 @@ function closeModal(){$('#modal').replaceChildren();if(onClose)onClose()}
 
 function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
  function build(){
-  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),rate:h('div'),reading:h('div'),series:h('div'),readKey:null,readAt:0,
+  const u={res:h('div'),sum:h('span'),nxt:h('span',{class:'mut small'}),sec:h('div',{class:'msg warn small',style:'display:none'}),cnt:h('div',{class:'card stats'}),rate:h('div'),hand:h('div'),reading:h('div'),series:h('div'),readKey:null,readAt:0,
    imp:h('div',{class:'msg small',style:'display:none'}),back:h('div',{class:'msg warn small',style:'display:none'}),stuck:h('div',{class:'msg warn small',style:'display:none'}),start:h('div'),startSig:null,alerts:h('div',{class:'msg warn small',style:'display:none'}),cards:h('div',{class:'cards'}),refs:{},keys:''};
   u.backText=h('span');u.back.append(u.backText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();bq={q:'',status:'',flag:'back',sort:'',offset:0};setTab('books')}},'Review them on the Books tab'));
   u.impText=h('span');u.imp.append(u.impText,' ',h('a',{href:'#',onclick:e=>{e.preventDefault();setTab('import')}},'Open Tools → Import'));
   fill(m,h('div',{class:'row dashbar'},h('b',{},'Last cycle: '),u.sum,h('span',{class:'grow'}),u.nxt,
      h('button',{class:'btn pri',onclick:async()=>{try{await api('/api/sync',{});note(u.res,'Sync requested.','good');setTimeout(()=>tok===tabToken&&refresh(),3000)}catch(e){note(u.res,e.message,'bad')}}},'Sync now'),
      h('button',{class:'btn',onclick:async e=>{e.target.disabled=true;try{const r=await api('/api/refresh-library',{});note(u.res,`Library refreshed: ${r.books} books.`,'good')}catch(x){note(u.res,x.message,'bad')}e.target.disabled=false}},'Refresh library')),
-   u.start,u.alerts,u.sec,u.back,u.stuck,u.imp,u.rate,u.res,u.cnt,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'),u.reading,u.series);return u}
+   u.start,u.alerts,u.sec,u.back,u.stuck,u.imp,u.rate,u.hand,u.res,u.cnt,h('h3',{class:'sect'},'Services'),u.cards,h('p',{class:'small mut',style:'margin-top:14px'},'What Heliograph has been doing: ',h('a',{href:'#',onclick:e=>{e.preventDefault();toolSub='log';setTab('tools');scrollTo(0,0)}},'Tools → Log'),'.'),u.reading,u.series);return u}
  function cards(s){const list=[{key:'hardcover',label:'Hardcover (source)',enabled:true,counts:null,home:s.hardcover_home},...s.services];
   const keys=list.map(x=>x.key+'|'+x.home).join();
   if(keys!==ui.keys){ui.keys=keys;ui.refs={};fill(ui.cards,list.map(x=>{const r={state:h('div',{class:'small'}),counts:h('div',{class:'small mut'})};ui.refs[x.key]=r;const out=h('div',{class:'small mut'});
@@ -475,7 +475,7 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
   const nb=s.progress_back||0;ui.back.style.display=nb?'':'none';setText(ui.backText,nb?`↩ ${nb} book(s): Hardcover says your progress went backwards. It wasn't sent, so your services keep the further position until you confirm it.`:'');
   const j=s.job||{};ui.imp.style.display=j.running?'':'none';if(j.running)setText(ui.impText,`${j.dry?'Preview':'Import'} running: ${j.done}/${j.total} books — ${j.message||''}.`);
   {const st=(n,u,l)=>h('div',{},h('b',{},n,u?h('small',{},u):null),h('span',{},l));fill(ui.cnt,st(s.books??0,'','in library'),st(s.last_end?s.examined??0:'—','','examined'),st(s.last_end?s.pushed??0:'—','','pushed'),st(next>0?Math.ceil(next/60):'—',next>0?'m':'','next sync'))}cards(s);
-  if(ui.readKey!==String(s.last_end)||Date.now()-ui.readAt>60000){ui.readKey=String(s.last_end);ui.readAt=Date.now();reading();unrated()}
+  if(ui.readKey!==String(s.last_end)||Date.now()-ui.readAt>60000){ui.readKey=String(s.last_end);ui.readAt=Date.now();reading();unrated();byHand()}
   return j.running?3000:8000}
  async function reading(){let r;try{r=await api('/api/books?'+new URLSearchParams({status:'reading',limit:30,sort:'recent'}))}catch(e){return}
   if(tok!==tabToken||!ui)return;if(r.books.length)api('/api/pace').then(p=>{if(tok===tabToken&&ui&&sigOf(p.pace)!==sigOf(ui.pace)){ui.pace=p.pace;ui.readSig=null;drawReading(r)}}).catch(()=>{});
@@ -508,6 +508,19 @@ function dash(){const m=$('#main'),tok=tabToken;let ui=null;fill(m,skeleton());
     h('div',{class:'small mut'},b.authors.join(', ')+' · finished '+new Date(b.finished+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})),stars,msg),
    h('button',{class:'btn small',title:'Don’t ask about this book','aria-label':'Don’t ask about this book',onclick:async e=>{e.target.disabled=true;try{if(!x.rated)await api(`/api/book/${b.id}/rate/hide`,{});drop()}catch(err){e.target.disabled=false;note(msg,err.message,'bad')}}},'×'));
   return x}
+ /* StoryGraph with syncing off: what to change there yourself, ticked off here (byhand.py). */
+ async function byHand(){let r;try{r=await api('/api/by-hand')}catch(e){return}if(tok===tabToken&&ui)drawHand(r)}
+ function drawHand(r){const sig=sigOf(r);if(sig===ui.handSig)return;ui.handSig=sig;
+  if(!r.books.length){ui.hand.replaceChildren();return}
+  fill(ui.hand,h('div',{class:'card',style:'margin:12px 0'},h('h3',{style:'margin:0'},'To do on StoryGraph',h('span',{class:'small mut',style:'font:500 12px var(--mono);margin-left:8px'},String(r.total))),r.books.map(handRow),
+   h('p',{class:'small mut',style:'margin:8px 0 0'},(r.total>r.books.length?`The latest ${r.books.length} of ${r.total}. `:'')+'Make the changes on StoryGraph, then press Done. Heliograph doesn’t contact StoryGraph.')))}
+ function handRow(b){const msg=h('div',{class:'small'}),find='https://app.thestorygraph.com/browse?search_term='+encodeURIComponent(b.title+' '+(b.authors[0]||''));
+  return h('div',{class:'cand',style:'align-items:flex-start'},coverEl(coversOn()?b.cover:null,b.title),h('div',{class:'grow',style:'min-width:0'},
+   h('a',{href:'#',onclick:e=>{e.preventDefault();openBook(b.id)}},h('b',{},b.title)),b.todo.map(t=>h('div',{class:'small'},t)),
+   b.review?h('div',{class:'small mut',style:'white-space:pre-wrap;overflow-wrap:anywhere;max-height:4.5em;overflow:auto;margin-top:2px'},b.review):null,
+   h('div',{class:'row',style:'margin-top:8px;gap:8px'},h('a',{class:'btn small',href:safeUrl(b.url)?b.url:find,target:'_blank',rel:'noopener noreferrer'},b.url?'Open ↗':'Find it ↗'),
+    b.review?h('button',{class:'btn small',type:'button',onclick:async()=>{const ok=await copyText(b.review);note(msg,ok?'✓ Review copied':'Couldn’t copy: select the text above',ok?'good':'bad')}},'Copy review'):null,
+    h('button',{class:'btn small pri',type:'button',onclick:async e=>{e.target.disabled=true;try{drawHand(await api(`/api/book/${b.id}/by-hand`,{sig:b.sig}))}catch(x){e.target.disabled=false;note(msg,x.message,'bad')}}},'Done')),msg))}
  async function series(force,all){let r;try{r=await api('/api/series'+(force?'?force=1':''))}catch(e){return}
   if(tok!==tabToken||!ui)return;
   if(!r.next.length&&!r.coming.length&&!r.hidden){ui.series.replaceChildren();return}

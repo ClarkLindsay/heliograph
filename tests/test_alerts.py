@@ -266,6 +266,41 @@ def test_every_service_behind_cloudflare_says_so_and_is_left_alone():
                 assert not p.resting()
 
 
+def test_storygraph_restricting_access_stops_heliograph_until_you_test_the_login():
+    from heliograph.config import Config
+    from heliograph.providers import storygraph
+    from heliograph.state import State
+    page = Resp(403, "<title>Access restricted</title> Unusual activity detected")
+
+    def ask(p):
+        try:
+            p._req("GET", "/books/x")
+        except BotCheck as e:
+            return e
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        cfg, state = Config(os.path.join(tmp, "c.json")), State(os.path.join(tmp, "s.db"))
+        cfg["storygraph"].update(session_cookie="S", remember_user_token="R")
+
+        def start():
+            p = storygraph.StoryGraph(cfg, mock.Mock())
+            p.state = state
+            return p
+        p = start()
+        with mock.patch("requests.request", return_value=page) as asked:
+            for _ in range(3):
+                e = ask(p)
+                assert e.blocked and "restricted" in str(e) and "Test login" in e.todo
+            p = start()                                         # a restart doesn't knock again either
+            assert ask(p) and p.resting() and asked.call_count == 1
+            p.try_now()
+            assert ask(p) and p.resting() and asked.call_count == 2
+        with mock.patch("requests.request", return_value=Resp(200, "ok")) as asked:
+            assert ask(p) and not asked.called
+            p.try_now()
+            assert ask(p) is None and not p.resting() and not start().resting()
+
+
 def test_storygraph_is_told_who_is_asking():
     from heliograph import __version__
     from heliograph.config import Config
@@ -446,6 +481,7 @@ if __name__ == "__main__":
               test_a_blip_that_clears_itself_never_alerts, test_failing_books_and_bookorbit_and_nothing_set_up,
               test_the_sync_cycle_records_logins_and_checks_for_problems, test_dry_run_sends_nothing,
               test_every_service_behind_cloudflare_says_so_and_is_left_alone, test_storygraph_is_told_who_is_asking,
+              test_storygraph_restricting_access_stops_heliograph_until_you_test_the_login,
               test_a_service_that_blocks_heliograph_is_one_clear_alert_and_nothing_is_lost,
               test_a_service_going_down_doesnt_call_its_failing_books_fixed,
               test_a_failed_login_is_only_fixed_once_the_service_answers, test_jobs_beside_the_sync_that_keep_failing,

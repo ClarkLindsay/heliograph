@@ -9,6 +9,12 @@ What changed in each release of Heliograph. Each release's notes on GitHub are t
 - A book you link by hand is sent to that service right away. Before, its status only went out once something about the book changed on Hardcover. **Books linked by hand before this version** and still missing there: open the book and press **Push current status now**.
 - A book that couldn't be marked as owned, as a favorite or on a list because it wasn't on your shelves yet is tried again as soon as it's there, not hours later.
 
+### Added
+- **To do on StoryGraph**: with syncing to StoryGraph off, Home can list what changed on Hardcover since (status, progress, dates, rating, review, owned), with a link to each book and a button that copies your review. You make the change on StoryGraph and press **Done**. Heliograph doesn't contact StoryGraph for this. Turn it on under **Settings → StoryGraph**.
+
+### Changed
+- When StoryGraph restricts access ("Unusual activity detected"), Heliograph stops asking it and sends you an alert, instead of trying again at every sync. It doesn't look for a way around the restriction and doesn't try again by itself: **Settings → StoryGraph → Test login** does.
+
 ## 0.14.1 (2026-12-28)
 
 ### Added
