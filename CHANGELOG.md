@@ -2,7 +2,9 @@
 
 What changed in each release of Heliograph. Each release's notes on GitHub are taken from its section here.
 
-## Unreleased
+## 0.14.2 (2026-12-30)
+
+**StoryGraph is blocking automated access for now**, and that includes Heliograph. Please turn off **Settings → StoryGraph → Sync to StoryGraph** until StoryGraph allows it again, and update: earlier versions keep trying several times a day. Your other services aren't affected.
 
 ### Fixed
 - A big BookOrbit library you don't sync no longer slows Heliograph down. Heliograph read all of BookOrbit's books and then left out the libraries you unticked; with tens of thousands of books that took many minutes, and syncing waited for it. It now asks only for the libraries you sync.

@@ -14,7 +14,7 @@ from .base import (BotCheck, ChallengePause, Provider, AuthError, NeedsAuthor, P
 FORMAT_RANK = ("paperback", "hardcover", "mass market", "digital", "ebook", "kindle")   # print first, then digital
 
 BASE = "https://app.thestorygraph.com"
-# Heliograph says what it is: StoryGraph lets programs in, and stops the ones that claim to be a browser.
+# Heliograph says what it is. When StoryGraph turns programs away, it stops (see StoryGraph.restricted).
 UA = f"Heliograph/{__version__}"
 STATUS = {"want": "to-read", "reading": "currently-reading", "read": "read",
           "paused": "paused", "dnf": "did-not-finish"}
